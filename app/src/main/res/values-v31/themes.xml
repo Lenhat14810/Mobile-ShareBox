@@ -1,0 +1,6 @@
+<resources>
+    <style name="Theme.Sharebox" parent="Theme.Sharebox.Base">
+        <item name="android:windowSplashScreenBackground">@color/sb_canvas</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@mipmap/ic_launcher</item>
+    </style>
+</resources>

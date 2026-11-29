@@ -1,0 +1,4 @@
+<shape xmlns:android="http://schemas.android.com/apk/res/android">
+    <solid android:color="@color/sb_paper"/>
+    <corners android:radius="@dimen/sb_explore_category_corner"/>
+</shape>

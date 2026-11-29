@@ -2,4 +2,17 @@
 <resources>
     <color name="black">#FF000000</color>
     <color name="white">#FFFFFFFF</color>
+    <color name="sb_nav_create_deep">#1943A7</color>
+    <color name="sb_nav_create_bright">#3D72E9</color>
+    <color name="sb_nav_create_border">#AEC9FF</color>
+    <color name="sb_nav_create_ripple">#459BB8FF</color>
+    <color name="sb_calendar_busy">#FFD575</color>
+    <color name="sb_calendar_busy_text">#473000</color>
+    <color name="sb_calendar_selected">#087B58</color>
+    <color name="sb_calendar_range">#D0EFDE</color>
+    <color name="sb_calendar_range_text">#14553C</color>
+    <color name="sb_progress_complete_surface">#087B58</color>
+    <color name="sb_rating_on_gradient">#FFCD62</color>
+    <color name="sb_inbox_avatar_surface">#DDEFEF</color>
+    <color name="sb_inbox_avatar_ink">#155F65</color>
 </resources>

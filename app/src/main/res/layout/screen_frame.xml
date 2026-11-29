@@ -1,5 +1,5 @@
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@+id/screen_frame" android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical" android:background="@color/sb_canvas">
-  <LinearLayout android:id="@+id/header" android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical" android:background="@color/sb_paper" android:elevation="3dp" android:minHeight="68dp" android:paddingHorizontal="12dp" android:visibility="gone"/>
+  <LinearLayout android:id="@+id/header" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical" android:background="@color/sb_paper" android:elevation="3dp" android:minHeight="68dp" android:paddingHorizontal="12dp" android:visibility="gone"/>
   <LinearLayout android:id="@+id/above" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" />
   <FrameLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1">
     <androidx.core.widget.NestedScrollView android:id="@+id/scroll" android:layout_width="match_parent" android:layout_height="match_parent" android:fillViewport="false" android:clipToPadding="false">

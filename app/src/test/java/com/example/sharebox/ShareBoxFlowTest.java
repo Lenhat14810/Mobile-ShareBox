@@ -90,6 +90,25 @@ public final class ShareBoxFlowTest {
         assertEquals("250.000đ/ngày",s.product(1).price());
     }
 
+    @Test public void productRatingUsesReviewsFromCompletedRentals() {
+        State state=new MockShareBoxRepository().demoState();
+        assertFalse(state.productRating(1).isPresent());
+        Transaction review=rental();
+        review.review="4,2 ★  Đúng mô tả";
+        state.transactions.add(review);
+        assertFalse(state.productRating(1).isPresent());
+        for(Step step:Step.values())assertTrue(review.confirm(step,step.role));
+        assertEquals(4.2,state.productRating(1).getAsDouble(),0.0001);
+        Transaction second=new Transaction(21,1,"Người cho thuê",Role.RENTER,DEMO,1,1,0);
+        for(Step step:Step.values())assertTrue(second.confirm(step,step.role));
+        second.review="4.8 ★  Hoạt động tốt";
+        state.transactions.add(second);
+        assertEquals(4.5,state.productRating(1).getAsDouble(),0.0001);
+        second.review="6 ★  Dữ liệu không hợp lệ";
+        assertEquals(4.2,state.productRating(1).getAsDouble(),0.0001);
+        assertFalse(state.productRating(2).isPresent());
+    }
+
     @Test public void financeSeedSeparatesDepositsFromOperatingIncome() {
         State s=new MockShareBoxRepository().demoState();
         LocalDate month=DEMO.withDayOfMonth(1);

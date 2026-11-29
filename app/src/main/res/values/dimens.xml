@@ -1,1 +1,16 @@
-<resources><dimen name="sb_page">16dp</dimen><dimen name="sb_corner">16dp</dimen></resources>
+<resources>
+    <dimen name="sb_page">16dp</dimen>
+    <dimen name="sb_corner">16dp</dimen>
+    <dimen name="sb_touch_target">48dp</dimen>
+    <dimen name="sb_field_min_height">52dp</dimen>
+    <dimen name="sb_bottom_tab_min_height">60dp</dimen>
+    <dimen name="sb_home_finance_height">40dp</dimen>
+    <dimen name="sb_explore_control_corner">20dp</dimen>
+    <dimen name="sb_explore_category_corner">18dp</dimen>
+    <dimen name="sb_explore_category_inset">4dp</dimen>
+    <dimen name="sb_inbox_badge">20dp</dimen>
+    <dimen name="sb_inbox_menu_inset">6dp</dimen>
+    <dimen name="sb_nav_indicator_inset">4dp</dimen>
+    <dimen name="sb_nav_indicator_corner">14dp</dimen>
+    <dimen name="sb_carousel_button_inset">9dp</dimen>
+</resources>

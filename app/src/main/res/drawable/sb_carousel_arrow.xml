@@ -1,0 +1,9 @@
+<inset xmlns:android="http://schemas.android.com/apk/res/android" android:inset="@dimen/sb_carousel_button_inset">
+    <ripple android:color="@color/sb_stroke">
+        <item>
+            <shape android:shape="oval">
+                <solid android:color="@color/sb_paper"/>
+            </shape>
+        </item>
+    </ripple>
+</inset>

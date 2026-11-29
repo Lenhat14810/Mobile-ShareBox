@@ -27,7 +27,9 @@ public final class ShareBoxViewModel extends ViewModel {
             repository.authenticate(email,password,registration);
             main.postDelayed(()->{
                 Profile p=state.profile;
-                state.profile=new Profile(name.isEmpty()?p.name:name,email.isEmpty()?p.email:email,p.phone,p.area,p.bio,p.photo);
+                String accountEmail=email.isEmpty()?p.email:email;
+                state.profile=new Profile(name.isEmpty()?p.name:name,accountEmail,p.phone,p.area,p.bio,p.photo,
+                        accountEmail.equalsIgnoreCase(p.email)?p.rating:null);
                 state.signedIn=true;
                 changed();complete.run();
             },700);

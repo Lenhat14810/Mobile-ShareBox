@@ -21,7 +21,9 @@ import androidx.annotation.Nullable;
 import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.widget.AppCompatEditText;
 import androidx.core.content.ContextCompat;
+import androidx.core.view.ViewCompat;
 import androidx.fragment.app.Fragment;
+import androidx.lifecycle.Observer;
 import androidx.recyclerview.widget.GridLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 import com.example.sharebox.MainActivity;
@@ -43,6 +45,9 @@ import static com.example.sharebox.data.Models.*;
 
 public abstract class Page extends Fragment {
     private static final ExecutorService IMAGES=Executors.newFixedThreadPool(2);
+    private static final int[] CAMERA_GALLERY={
+            R.drawable.camera_art,R.drawable.camera_chat,R.drawable.camera_welcome,R.drawable.hero_camera
+    };
     protected ScreenFrameBinding frame;
     protected MainActivity host;
     protected ShareBoxViewModel vm;
@@ -95,7 +100,7 @@ public abstract class Page extends Fragment {
         return title==null?"":title.getText().toString();
     }
     protected void header(){header(screenTitle());}
-    protected void header(String title) {
+    protected TextView header(String title) {
         LinearLayout row=frame.header;
         row.setVisibility(View.VISIBLE);
         row.addView(icon(R.drawable.sb_ic_back,"Quay lại",this::back));
@@ -103,6 +108,7 @@ public abstract class Page extends Fragment {
         LinearLayout.LayoutParams width=new LinearLayout.LayoutParams(0,-2,1);
         width.leftMargin=dp(8);
         row.addView(label,width);
+        return label;
     }
     protected LinearLayout col(){LinearLayout l=new LinearLayout(requireContext());l.setOrientation(LinearLayout.VERTICAL);return l;}
     protected LinearLayout row(){LinearLayout l=new LinearLayout(requireContext());l.setGravity(Gravity.CENTER_VERTICAL);return l;}
@@ -132,17 +138,33 @@ public abstract class Page extends Fragment {
         click(t,primary?R.drawable.sb_blue:R.drawable.sb_card,run);
         return t;
     }
+    protected TextView textAction(String label,Runnable action){
+        TextView link=text(label,14,R.color.sb_accent,true);
+        link.setGravity(Gravity.CENTER);
+        link.setMinHeight(dp(48));
+        click(link,0,action);
+        link.setPaddingRelative(dp(8),0,dp(8),0);
+        return link;
+    }
     protected ImageButton icon(int asset,String label,Runnable run){
+        return icon(asset,label,true,run);
+    }
+    protected ImageButton icon(int asset,String label,boolean framed,Runnable run){
         ImageButton b=new ImageButton(requireContext());
         b.setImageResource(asset);b.setImageTintList(ColorStateList.valueOf(color(R.color.sb_ink)));
         b.setLayoutParams(new LinearLayout.LayoutParams(dp(48),dp(48)));
         b.setPadding(dp(12),dp(12),dp(12),dp(12));b.setScaleType(ImageView.ScaleType.FIT_CENTER);b.setContentDescription(label);
-        click(b,R.drawable.sb_card,run);
+        click(b,framed?R.drawable.sb_card:0,run);
         return b;
     }
     protected void click(View target,int background,Runnable action){
+        click(target,background,dp(14),action);
+    }
+    protected void click(View target,int background,float cornerRadius,Runnable action){
+        GradientDrawable mask=shape(WHITE,0);
+        mask.setCornerRadius(cornerRadius);
         target.setBackground(new RippleDrawable(ColorStateList.valueOf(0x24265de6),
-                background==0?null:ContextCompat.getDrawable(requireContext(),background),shape(WHITE,14)));
+                background==0?null:ContextCompat.getDrawable(requireContext(),background),mask));
         target.setClickable(true);target.setFocusable(true);
         target.setOnClickListener(v->action.run());
     }
@@ -176,18 +198,65 @@ public abstract class Page extends Fragment {
         add(p,card.getRoot(),6);
     }
     protected void chips(LinearLayout parent,String[] options,int current,Consumer<Integer> choose){
+        HorizontalScrollView scroll=chipScroll(options,current,choose);
+        add(parent,scroll,8);
+        LinearLayout row=(LinearLayout)scroll.getChildAt(0);
+        if(current>2)scroll.post(()->{if(current<row.getChildCount())scroll.smoothScrollTo(row.getChildAt(current).getLeft(),0);});
+    }
+    protected void statusFilters(LinearLayout parent,String[] options,int current,Consumer<Integer> choose){
+        HorizontalScrollView scroll=chipScroll(options,current,choose);
+        LinearLayout row=(LinearLayout)scroll.getChildAt(0);
+        add(parent,scroll,8);
+        View selected=row.getChildAt(current);
+        if(selected!=null){
+            selected.setSelected(true);
+            scroll.post(()->{
+                if(selected.getRight()>scroll.getWidth())
+                    scroll.scrollTo(selected.getRight()-scroll.getWidth(),0);
+            });
+        }
+    }
+    private HorizontalScrollView chipScroll(String[] options,int current,Consumer<Integer> choose){
         HorizontalScrollView scroll=new HorizontalScrollView(requireContext());
         scroll.setHorizontalScrollBarEnabled(false);
         LinearLayout row=row();
         for(int i=0;i<options.length;i++){
             final int n=i;
-            TextView t=button(options[i],i==current,()->choose.accept(n));
-            t.setTextSize(13);t.setBackground(new RippleDrawable(ColorStateList.valueOf(0x20265de6),
-                    shape(i==current?color(R.color.sb_blue):color(R.color.sb_paper),28),shape(WHITE,28)));
-            LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-2,-2);lp.rightMargin=dp(8);row.addView(t,lp);
+            TextView t=chip(options[i],i==current,()->choose.accept(n));
+            LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-2,-2);
+            lp.setMarginEnd(dp(8));
+            row.addView(t,lp);
         }
-        scroll.addView(row);add(parent,scroll,8);
-        if(current>2)scroll.post(()->{if(current<row.getChildCount())scroll.smoothScrollTo(row.getChildAt(current).getLeft(),0);});
+        scroll.addView(row);
+        return scroll;
+    }
+    protected void equalWidthOptions(LinearLayout parent,int available,int gapDp,TextView... options){
+        int width=0,gap=dp(gapDp);
+        for(TextView option:options){
+            int label=(int)Math.ceil(option.getPaint().measureText(option.getText().toString()));
+            width=Math.max(width,Math.max(option.getMinWidth(),
+                    label+option.getPaddingStart()+option.getPaddingEnd()));
+        }
+        width=Math.min(available,width);
+        int columns=options.length;
+        while(columns>1&&columns*width+(columns-1)*gap>available)columns=(columns+1)/2;
+        LinearLayout group=null;
+        for(int i=0;i<options.length;i++){
+            if(i%columns==0){
+                group=row();
+                add(parent,group,6);
+            }
+            LinearLayout.LayoutParams size=new LinearLayout.LayoutParams(width,-2);
+            if(i%columns!=0)size.setMarginStart(gap);
+            group.addView(options[i],size);
+        }
+    }
+    protected TextView chip(String label,boolean selected,Runnable choice){
+        TextView chip=button(label,selected,choice);
+        chip.setTextSize(13);
+        chip.setBackground(new RippleDrawable(ColorStateList.valueOf(0x20265de6),
+                shape(color(selected?R.color.sb_blue:R.color.sb_paper),28),shape(WHITE,28)));
+        return chip;
     }
     protected AppCompatEditText field(LinearLayout p,String title,String hint,String value,int type,int lines){
         ComponentFieldBinding field=ComponentFieldBinding.inflate(getLayoutInflater(),p,false);
@@ -203,18 +272,38 @@ public abstract class Page extends Fragment {
         return field.fieldInput;
     }
     protected LinearLayout searchBar(LinearLayout parent,String hint,String initial,Consumer<String> change,Consumer<String> enter) {
-        LinearLayout box=row();box.setBackgroundResource(R.drawable.sb_card);box.setPadding(dp(6),0,dp(3),0);
-        ImageButton lens=icon(R.drawable.sb_ic_search,"Tìm kiếm",()->{});
-        box.addView(lens);
+        LinearLayout box=row();
+        box.setBackgroundResource(R.drawable.sb_card);
         AppCompatEditText input=new AppCompatEditText(requireContext());
-        input.setSingleLine(true);input.setTextSize(14);input.setMinHeight(dp(50));input.setBackgroundColor(0x00000000);
-        input.setHint(hint);input.setTextColor(color(R.color.sb_ink));input.setHintTextColor(color(R.color.sb_muted));input.setText(initial);
+        input.setSingleLine(true);
+        input.setTextSize(14);
+        input.setMinHeight(dp(50));
+        input.setMinWidth(0);
+        input.setPaddingRelative(dp(2),dp(8),dp(2),dp(8));
+        input.setBackgroundColor(0x00000000);
+        input.setHint(hint);
+        input.setTextColor(color(R.color.sb_ink));
+        input.setHintTextColor(color(R.color.sb_muted));
+        input.setText(initial);
         input.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH);
+        ImageButton lens=icon(R.drawable.sb_ic_search,"Tìm kiếm",()->{});
+        click(lens,0,()->{
+            if(enter!=null)enter.accept(value(input));
+            else if(input.requestFocus()){
+                InputMethodManager manager=requireContext().getSystemService(InputMethodManager.class);
+                if(manager!=null)manager.showSoftInput(input,InputMethodManager.SHOW_IMPLICIT);
+            }
+        });
+        box.addView(lens);
         weight(box,input);
-        TextView clear=button("×",false,()->input.setText(""));clear.setContentDescription("Xóa tìm kiếm");
-        clear.setVisibility(initial.isEmpty()?View.GONE:View.VISIBLE);box.addView(clear);
-        watch(input,value->{clear.setVisibility(value.isEmpty()?View.GONE:View.VISIBLE);change.accept(value);});
-        lens.setOnClickListener(v->{if(enter!=null)enter.accept(value(input)); else input.requestFocus();});
+        ImageButton clear=icon(R.drawable.sb_ic_close,"Xóa tìm kiếm",()->{});
+        click(clear,0,()->input.setText(""));
+        clear.setVisibility(initial.isEmpty()?View.INVISIBLE:View.VISIBLE);
+        box.addView(clear);
+        watch(input,value->{
+            clear.setVisibility(value.isEmpty()?View.INVISIBLE:View.VISIBLE);
+            change.accept(value);
+        });
         input.setOnEditorActionListener((v,action,event)->{
             if(action==android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH){
                 if(enter!=null)enter.accept(value(input));keyboardHide(input);return true;
@@ -303,7 +392,16 @@ public abstract class Page extends Fragment {
         });
     }
     protected String cover(Product p){return p.images.isEmpty()?null:p.images.get(0);}
+    protected int pictureCount(Product product){
+        return product.images.isEmpty()?(product.id==1?CAMERA_GALLERY.length:1):product.images.size();
+    }
+    protected int pictureResource(Product product,int index){
+        return product.id==1&&product.images.isEmpty()?CAMERA_GALLERY[index]:artId(product.art);
+    }
     protected View productCard(Product p,boolean grid,boolean wish,Runnable repaint){
+        return productCard(p,grid,wish,repaint,null);
+    }
+    protected View productCard(Product p,boolean grid,boolean wish,Runnable repaint,Bundle pictures){
         CardProductBinding b=CardProductBinding.inflate(getLayoutInflater());
         if(!grid){
             b.getRoot().setOrientation(LinearLayout.HORIZONTAL);
@@ -312,23 +410,64 @@ public abstract class Page extends Fragment {
             b.name.setMinLines(1);
         }
         b.artFrame.setBackgroundColor(artBg(p.art));
-        load(b.image,cover(p),artId(p.art));b.image.setContentDescription(p.name);
+        if(pictures==null||pictureCount(p)==1)load(b.image,cover(p),artId(p.art));
+        else bindCardPictures(b,p,pictures);
         b.hot.setVisibility(p.hot()?View.VISIBLE:View.GONE);
         b.newTag.setVisibility(p.recent()?View.VISIBLE:View.GONE);
         b.name.setText(p.name);b.price.setText(p.price());b.price.setTextColor(color(p.rate==0?R.color.sb_success:R.color.sb_accent));
-        b.deposit.setText(p.deposit>0?"Cọc "+money(p.deposit):"Không cần cọc");
-        b.location.setText("⌖  "+p.location);b.quantity.setText("◇  Số lượng: "+p.quantity);
-        favorite(b.favorite,p);
-        click(b.favorite,R.drawable.sb_card,()->{vm.favorite(p.id);if(wish)repaint.run();else favorite(b.favorite,p);});
+        b.deposit.setText(p.deposit>0?getString(R.string.sb_product_deposit,money(p.deposit)):
+                getString(R.string.sb_product_no_deposit));
+        b.location.setText(p.location);
+        b.quantity.setText(getString(R.string.sb_product_quantity,p.quantity));
+        bindFavorite(b.favorite,p,wish?repaint:null);
         b.chatAction.setVisibility(wish?View.VISIBLE:View.GONE);
-        b.chatAction.setOnClickListener(v->openChat(p));
+        click(b.chatAction,0,()->openChat(p));
         click(b.getRoot(),R.drawable.sb_card,()->open(R.id.product,p.id));
         return b.getRoot();
     }
-    protected void favorite(TextView view,Product p){
-        boolean on=state.favorites.contains(p.id);
-        view.setText(on?"♥":"♡");view.setTextColor(on?PINK:color(R.color.sb_ink));
-        view.setContentDescription(on?"Bỏ yêu thích":"Yêu thích");
+    private void bindCardPictures(CardProductBinding card,Product product,Bundle pictures){
+        String key=Integer.toString(product.id);
+        int count=pictureCount(product);
+        card.imagePrevious.setVisibility(View.VISIBLE);
+        card.imageNext.setVisibility(View.VISIBLE);
+        card.imagePrevious.setContentDescription(getString(R.string.sb_previous_product_image,product.name));
+        card.imageNext.setContentDescription(getString(R.string.sb_next_product_image,product.name));
+        showCardPicture(card,product,Math.floorMod(pictures.getInt(key),count),count);
+        card.imagePrevious.setOnClickListener(v->advanceCardPicture(card,product,pictures,key,count,-1));
+        card.imageNext.setOnClickListener(v->advanceCardPicture(card,product,pictures,key,count,1));
+    }
+    private void advanceCardPicture(CardProductBinding card,Product product,Bundle pictures,String key,int count,int step){
+        int index=Math.floorMod(pictures.getInt(key)+step,count);
+        pictures.putInt(key,index);
+        showCardPicture(card,product,index,count);
+    }
+    private void showCardPicture(CardProductBinding card,Product product,int index,int count){
+        String source=product.images.isEmpty()?null:product.images.get(index);
+        load(card.image,source,pictureResource(product,index));
+        String position=getString(R.string.sb_product_image_position,index+1,count);
+        ViewCompat.setStateDescription(card.imagePrevious,position);
+        ViewCompat.setStateDescription(card.imageNext,position);
+    }
+    protected void bindFavorite(ImageButton view,Product product,Runnable repaint){
+        var owner=getViewLifecycleOwner();
+        Observer<State> show=updated->{
+            boolean selected=updated.favorites.contains(product.id);
+            view.setImageResource(selected?R.drawable.sb_ic_heart_filled:R.drawable.sb_ic_heart);
+            view.setImageTintList(ColorStateList.valueOf(selected?PINK:color(R.color.sb_ink)));
+            view.setSelected(selected);
+            view.setContentDescription(getString(selected?R.string.sb_remove_product_favorite:
+                    R.string.sb_add_product_favorite,product.name));
+        };
+        show.onChanged(state);
+        view.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener(){
+            @Override public void onViewAttachedToWindow(View v){vm.changes().observe(owner,show);}
+            @Override public void onViewDetachedFromWindow(View v){vm.changes().removeObserver(show);}
+        });
+        if(view.isAttachedToWindow())vm.changes().observe(owner,show);
+        click(view,R.drawable.sb_card,()->{
+            vm.favorite(product.id);
+            if(repaint!=null)repaint.run();
+        });
     }
     protected View productSummary(Product p,String second){
         LinearLayout row=row();ImageView pic=image(p.art,cover(p),false);

@@ -1,0 +1,21 @@
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:state_pressed="true">
+        <inset android:insetLeft="@dimen/sb_nav_indicator_inset" android:insetRight="@dimen/sb_nav_indicator_inset"
+            android:insetTop="@dimen/sb_nav_indicator_inset" android:insetBottom="@dimen/sb_nav_indicator_inset">
+            <shape>
+                <solid android:color="@color/sb_nav_pressed" />
+                <corners android:radius="@dimen/sb_nav_indicator_corner" />
+            </shape>
+        </inset>
+    </item>
+    <item android:state_focused="true">
+        <inset android:insetLeft="@dimen/sb_nav_indicator_inset" android:insetRight="@dimen/sb_nav_indicator_inset"
+            android:insetTop="@dimen/sb_nav_indicator_inset" android:insetBottom="@dimen/sb_nav_indicator_inset">
+            <shape>
+                <solid android:color="@color/sb_nav_pressed" />
+                <corners android:radius="@dimen/sb_nav_indicator_corner" />
+            </shape>
+        </inset>
+    </item>
+    <item android:drawable="@android:color/transparent" />
+</selector>
