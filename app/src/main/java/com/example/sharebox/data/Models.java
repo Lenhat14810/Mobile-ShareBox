@@ -1,5 +1,7 @@
 package com.example.sharebox.data;
 
+import java.time.Instant;
+
 import java.time.LocalDate;
 import java.text.NumberFormat;
 import java.text.Normalizer;
@@ -75,10 +77,26 @@ public final class Models {
         }
     }
 
+    public static final class UserRating {
+        public final double average;
+        public final int count;
+
+        public UserRating(double average,int count){
+            if(!Double.isFinite(average)||average<1||average>5||count<1)
+                throw new IllegalArgumentException("Invalid user rating summary");
+            this.average=average;
+            this.count=count;
+        }
+    }
     public static final class Profile {
         public final String name,email,phone,area,bio,photo;
+        public final UserRating rating;
         public Profile(String name,String email,String phone,String area,String bio,String photo) {
+            this(name,email,phone,area,bio,photo,null);
+        }
+        public Profile(String name,String email,String phone,String area,String bio,String photo,UserRating rating) {
             this.name=name; this.email=email; this.phone=phone; this.area=area; this.bio=bio; this.photo=photo;
+            this.rating=rating;
         }
     }
     public static final class Message {
@@ -90,12 +108,22 @@ public final class Models {
         }
         public static Message text(String text,boolean mine,String time) { return new Message(text,mine,time,null,null,false); }
     }
+    public static final class Presence {
+        public final boolean online;
+        public final Instant lastActive;
+
+        public Presence(boolean online,Instant lastActive){
+            this.online=online;
+            this.lastActive=lastActive;
+        }
+    }
     public static final class Conversation {
         public final int productId;
         public final String name, initials;
         public final List<Message> messages = new ArrayList<>();
         public int unread;
         public boolean archived, muted;
+        public Presence presence;
         public Conversation(int productId,String name,String initials,int unread,Message... seed) {
             this.productId=productId;this.name=name;this.initials=initials;this.unread=unread;
             messages.addAll(Arrays.asList(seed));
@@ -203,6 +231,22 @@ public final class Models {
         public boolean signedIn, dark, assistantBusy;
         public Product product(int id) { for (Product p:products) if(p.id==id)return p; return null; }
         public Transaction transaction(int id) { for(Transaction t:transactions) if(t.id==id)return t; return null; }
+        public OptionalDouble productRating(int id) {
+            return transactions.stream()
+                    .filter(t->t.productId==id&&t.myRole==Role.RENTER&&t.stage()==Stage.COMPLETE)
+                    .mapToDouble(t->reviewScore(t.review)).filter(Double::isFinite).average();
+        }
+        private static double reviewScore(String review) {
+            if(review==null)return Double.NaN;
+            int star=review.indexOf('★');
+            if(star<1)return Double.NaN;
+            try{
+                double value=Double.parseDouble(review.substring(0,star).trim().replace(',','.'));
+                return value>=1&&value<=5?value:Double.NaN;
+            }catch(NumberFormatException invalid){
+                return Double.NaN;
+            }
+        }
         public boolean available(int id,LocalDate start,int days) {
             if(days<1 || days>14) return false;
             Set<LocalDate> busy=unavailable.getOrDefault(id,Collections.emptySet());

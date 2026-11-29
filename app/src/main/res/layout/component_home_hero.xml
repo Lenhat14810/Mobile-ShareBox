@@ -1,0 +1,19 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="wrap_content"
+    android:orientation="horizontal" android:gravity="center_vertical"
+    android:padding="@dimen/sb_page" android:background="@drawable/sb_gradient">
+
+    <LinearLayout android:id="@+id/hero_words" android:layout_width="0dp"
+        android:layout_height="wrap_content" android:layout_weight="3"
+        android:orientation="vertical">
+        <TextView android:id="@+id/hero_title" style="@style/SbText"
+            android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:text="@string/sb_home_hero_title" android:textColor="@android:color/white"
+            android:textSize="20sp" android:textStyle="bold"/>
+    </LinearLayout>
+
+    <ImageView android:id="@+id/hero_art" android:layout_width="0dp"
+        android:layout_height="136dp" android:layout_weight="2" android:layout_marginStart="8dp"
+        android:src="@drawable/hero_camera" android:scaleType="fitCenter"
+        android:importantForAccessibility="no"/>
+</LinearLayout>

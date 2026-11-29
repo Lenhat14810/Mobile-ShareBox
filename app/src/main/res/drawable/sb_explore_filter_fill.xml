@@ -1,9 +1,4 @@
-<selector xmlns:android="http://schemas.android.com/apk/res/android">
-    <item android:state_selected="true">
-        <shape>
-            <solid android:color="@color/sb_tint" />
-            <corners android:radius="11dp" />
-        </shape>
-    </item>
-    <item android:drawable="@android:color/transparent" />
-</selector>
+<shape xmlns:android="http://schemas.android.com/apk/res/android">
+    <solid android:color="@color/sb_tint" />
+    <corners android:radius="@dimen/sb_explore_category_corner" />
+</shape>

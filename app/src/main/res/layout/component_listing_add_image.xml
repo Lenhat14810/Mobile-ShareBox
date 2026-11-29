@@ -1,0 +1,16 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="85dp" android:layout_height="82dp"
+    android:orientation="vertical" android:gravity="center"
+    android:paddingStart="8dp" android:paddingEnd="8dp"
+    android:contentDescription="@string/sb_add_listing_image">
+    <androidx.appcompat.widget.AppCompatImageView
+        android:layout_width="24dp" android:layout_height="24dp"
+        android:src="@drawable/sb_ic_image" app:tint="@color/sb_ink"
+        android:importantForAccessibility="no"/>
+    <TextView style="@style/SbText"
+        android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:layout_marginTop="4dp" android:gravity="center"
+        android:includeFontPadding="false" android:textStyle="bold"
+        android:text="@string/sb_add_listing_image" android:importantForAccessibility="no"/>
+</LinearLayout>

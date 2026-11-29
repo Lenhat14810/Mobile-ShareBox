@@ -9,9 +9,12 @@ import android.widget.*;
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.appcompat.app.AlertDialog;
+import androidx.core.view.ViewCompat;
 import com.example.sharebox.R;
+import com.example.sharebox.databinding.ComponentTransactionMilestoneBinding;
 import java.time.LocalDate;
 import java.util.*;
+import java.util.function.Consumer;
 import java.util.stream.Collectors;
 import static com.example.sharebox.data.Models.*;
 
@@ -136,7 +139,7 @@ public final class TransactionPages {
                 labels[i]+=" "+state.transactions.stream().filter(t->matches(t,tab)).count();
             }
             frame.above.setPadding(dp(16),0,dp(16),dp(5));
-            flatFilters(frame.above,labels,i->i==memory.getInt("filter"),i->{memory.putInt("filter",i);refresh();});
+            statusFilters(frame.above,labels,filter,i->{memory.putInt("filter",i);refresh();});
             List<Transaction> visible=state.transactions.stream().filter(t->matches(t,filter)).collect(Collectors.toList());
             if(visible.isEmpty())empty(frame.content,"◇","Chưa có giao dịch","Giao dịch sẽ xuất hiện tại đây.","",null);
             else pageList(visible,1,this::card);
@@ -189,21 +192,7 @@ public final class TransactionPages {
             LinearLayout costs=panel();totals(costs,t.fee(),t.deposit);
             add(costs,button("Xem thanh toán & đặt cọc  ›",false,()->open(R.id.payment,t.id)),10);
             add(frame.content,costs,12);
-            LinearLayout flow=panel();add(flow,title("Tiến trình giao dịch"),0);
-            line(flow,"1","Gửi yêu cầu",true);
-            line(flow,"2","Chủ đồ chấp nhận",t.done(Step.ACCEPT));
-            line(flow,"3","Thanh toán & đặt cọc",t.done(Step.RECEIVED_MONEY));
-            status(flow,"Người thuê đã thanh toán",t.done(Step.PAID));
-            status(flow,"Chủ đồ đã nhận tiền",t.done(Step.RECEIVED_MONEY));
-            line(flow,"4","Bàn giao đồ",t.done(Step.HANDED)&&t.done(Step.RECEIVED_ITEM));
-            status(flow,"Chủ đồ đã giao đồ",t.done(Step.HANDED));
-            status(flow,"Người thuê đã nhận đồ",t.done(Step.RECEIVED_ITEM));
-            line(flow,"5",t.rate==0?"Đang mượn":"Đang thuê",t.done(Step.HANDED)&&t.done(Step.RECEIVED_ITEM));
-            line(flow,"6","Trả đồ",t.done(Step.RETURNED)&&t.done(Step.RECEIVED_BACK));
-            status(flow,"Người thuê đã trả đồ",t.done(Step.RETURNED));
-            status(flow,"Chủ đồ đã nhận lại",t.done(Step.RECEIVED_BACK));
-            line(flow,"7","Hoàn tất",t.stage()==Stage.COMPLETE);
-            add(frame.content,flow,12);
+            add(frame.content,progress(t),12);
             if(t.stage()==Stage.COMPLETE){
                 note(frame.content,"Cả hai bên đã xác nhận. Giao dịch hoàn tất.",R.color.sb_success);
                 if(t.deposit>0){details(frame.content,"Đã hoàn cọc",money(t.refund()));details(frame.content,"Khấu trừ",money(t.deduction));}
@@ -235,8 +224,82 @@ public final class TransactionPages {
             add(frame.content,button("Hủy giao dịch",false,()->confirm("Hủy giao dịch?","Trạng thái sẽ đổi thành Đã hủy.","Hủy giao dịch",()->{t.cancel();vm.changed();refresh();})),10);
             footer("⚐  Báo tranh chấp",false,()->dispute(t));
         }
-        private void line(LinearLayout card,String number,String step,boolean done){
-            add(card,text((done?"✓":number)+"   "+step,14,done?R.color.sb_success:R.color.sb_ink,true),12);
+        private View progress(Transaction t){
+            LinearLayout flow=panel();
+            TextView heading=title(getString(R.string.sb_transaction_progress));
+            ViewCompat.setAccessibilityHeading(heading,true);
+            add(flow,heading,0);
+
+            boolean accepted=t.done(Step.ACCEPT);
+            boolean paid=t.done(Step.PAID)&&t.done(Step.RECEIVED_MONEY);
+            boolean handedOver=t.done(Step.HANDED)&&t.done(Step.RECEIVED_ITEM);
+            boolean returning=t.done(Step.RETURNED)||t.done(Step.RECEIVED_BACK);
+            boolean finished=t.stage()==Stage.COMPLETE;
+            milestone(flow,t,R.string.sb_progress_requested,accepted,true,false,checks->
+                    confirmation(checks,t,R.string.sb_progress_accepted,Step.ACCEPT));
+            milestone(flow,t,R.string.sb_progress_payment,paid,accepted,false,checks->{
+                confirmation(checks,t,R.string.sb_progress_renter_paid,Step.PAID);
+                confirmation(checks,t,R.string.sb_progress_owner_paid,Step.RECEIVED_MONEY);
+            });
+            milestone(flow,t,R.string.sb_progress_handover,handedOver,paid,false,checks->{
+                confirmation(checks,t,R.string.sb_progress_owner_handed,Step.HANDED);
+                confirmation(checks,t,R.string.sb_progress_renter_received,Step.RECEIVED_ITEM);
+            });
+            milestone(flow,t,t.rate==0?R.string.sb_progress_borrowing:R.string.sb_progress_renting,
+                    returning,handedOver,false,null);
+            milestone(flow,t,R.string.sb_progress_return,finished,returning,false,checks->{
+                confirmation(checks,t,R.string.sb_progress_renter_returned,Step.RETURNED);
+                confirmation(checks,t,R.string.sb_progress_owner_received_back,Step.RECEIVED_BACK);
+            });
+            milestone(flow,t,R.string.sb_progress_complete,finished,finished,true,null);
+            return flow;
+        }
+
+        private void milestone(LinearLayout flow,Transaction t,int label,boolean completed,boolean reached,boolean last,
+                Consumer<LinearLayout> confirmations){
+            var item=ComponentTransactionMilestoneBinding.inflate(getLayoutInflater(),flow,false);
+            var railSize=(FrameLayout.LayoutParams)item.milestoneConnector.getLayoutParams();
+            if(flow.getChildCount()==1)railSize.topMargin=dp(24);
+            if(last)railSize.height=dp(24);
+            item.milestoneConnector.setLayoutParams(railSize);
+
+            boolean cancelled=t.stage()==Stage.CANCELLED;
+            int tone=completed?R.color.sb_success:!reached?R.color.sb_muted:cancelled?R.color.sb_error:
+                    t.disputed()?R.color.sb_warning:R.color.sb_accent;
+            int fill=completed?R.color.sb_progress_complete_surface:reached?R.color.sb_tint:R.color.sb_paper;
+            var marker=shape(color(fill),12);
+            if(completed)item.milestoneMarker.setImageResource(R.drawable.sb_ic_progress_check);
+            else marker.setStroke(dp(reached?2:1),color(reached?tone:R.color.sb_progress_line));
+            item.milestoneMarker.setBackground(marker);
+            item.milestoneTitle.setText(label);
+            if(!reached)item.milestoneTitle.setTextColor(color(R.color.sb_muted));
+            ViewCompat.setAccessibilityHeading(item.milestoneTitle,true);
+            if(!last||!completed){
+                int status=completed?R.string.sb_progress_complete:!reached?R.string.sb_progress_upcoming:
+                        cancelled?R.string.sb_progress_cancelled:t.disputed()?R.string.sb_progress_paused:
+                        label==R.string.sb_progress_requested?R.string.sb_progress_sent:R.string.sb_progress_current;
+                item.milestoneState.setText(status);
+                item.milestoneState.setTextColor(color(tone));
+                item.milestoneState.setVisibility(View.VISIBLE);
+            }
+            if(reached&&confirmations!=null)confirmations.accept(item.milestoneContent);
+            flow.addView(item.getRoot());
+        }
+
+        private void confirmation(LinearLayout group,Transaction t,int label,Step step){
+            LinearLayout row=row();
+            row.setGravity(Gravity.TOP);
+            weight(row,step==Step.ACCEPT?meta(getString(label)):body(getString(label)));
+            boolean done=t.done(step),cancelled=t.stage()==Stage.CANCELLED;
+            int status=done?R.string.sb_progress_complete:cancelled?R.string.sb_progress_cancelled:
+                    t.disputed()?R.string.sb_progress_paused:R.string.sb_progress_pending;
+            TextView state=text(getString(status),12,done?R.color.sb_success:
+                    cancelled?R.color.sb_error:R.color.sb_warning,true);
+            state.setGravity(Gravity.END);
+            state.setPaddingRelative(dp(8),0,0,0);
+            state.setMaxWidth(dp(104));
+            row.addView(state,new LinearLayout.LayoutParams(-2,-2));
+            add(group,row,7);
         }
         private void step(Transaction t,Step step){
             if(step!=Step.RECEIVED_BACK||t.deposit==0){confirmStep(t,step);return;}

@@ -3,12 +3,30 @@
         android:layout_width="0dp" android:layout_height="0dp" app:defaultNavHost="true" app:navGraph="@navigation/sharebox_graph"
         app:layout_constraintTop_toTopOf="parent" app:layout_constraintBottom_toTopOf="@id/bottom_nav"
         app:layout_constraintStart_toStartOf="parent" app:layout_constraintEnd_toEndOf="parent"/>
-    <LinearLayout android:id="@+id/bottom_nav" android:layout_width="0dp" android:layout_height="60dp"
-        android:background="@color/sb_paper" android:elevation="6dp" android:gravity="center"
-        app:layout_constraintBottom_toBottomOf="parent" app:layout_constraintStart_toStartOf="parent" app:layout_constraintEnd_toEndOf="parent">
-        <TextView android:id="@+id/nav_home" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:gravity="center" android:textSize="12sp" android:maxLines="2" android:clickable="true" android:focusable="true" android:background="@drawable/sb_bottom_tab" android:foreground="?attr/selectableItemBackground" android:text="@string/sb_home"/><TextView android:id="@+id/nav_explore" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:gravity="center" android:textSize="12sp" android:maxLines="2" android:clickable="true" android:focusable="true" android:background="@drawable/sb_bottom_tab" android:foreground="?attr/selectableItemBackground" android:text="@string/sb_explore"/><TextView android:id="@+id/nav_create" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1"
-            android:gravity="center" android:textSize="12sp" android:maxLines="2" android:clickable="true" android:focusable="true"
-            android:background="@drawable/sb_bottom_tab" android:foreground="?attr/selectableItemBackground"
-            android:text="@string/sb_create" android:contentDescription="@string/sb_create_listing"/><TextView android:id="@+id/nav_chat" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:gravity="center" android:textSize="12sp" android:maxLines="2" android:clickable="true" android:focusable="true" android:background="@drawable/sb_bottom_tab" android:foreground="?attr/selectableItemBackground" android:text="@string/sb_chat"/><TextView android:id="@+id/nav_profile" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:gravity="center" android:textSize="12sp" android:maxLines="2" android:clickable="true" android:focusable="true" android:background="@drawable/sb_bottom_tab" android:foreground="?attr/selectableItemBackground" android:text="@string/sb_profile"/>
-    </LinearLayout>
+    <com.example.sharebox.BottomNavBar android:id="@+id/bottom_nav"
+        android:layout_width="0dp" android:layout_height="wrap_content"
+        android:background="@color/sb_paper" android:elevation="6dp"
+        app:layout_constraintBottom_toBottomOf="parent"
+        app:layout_constraintStart_toStartOf="parent" app:layout_constraintEnd_toEndOf="parent">
+
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:orientation="horizontal" android:gravity="center_vertical">
+            <TextView android:id="@+id/nav_home" style="@style/SbBottomTab"
+                android:text="@string/sb_home"/>
+            <TextView android:id="@+id/nav_explore" style="@style/SbBottomTab"
+                android:text="@string/sb_explore"/>
+            <Space android:layout_width="0dp" android:layout_height="0dp" android:layout_weight="1"/>
+            <TextView android:id="@+id/nav_chat" style="@style/SbBottomTab"
+                android:text="@string/sb_chat"/>
+            <TextView android:id="@+id/nav_profile" style="@style/SbBottomTab"
+                android:text="@string/sb_profile"/>
+        </LinearLayout>
+        <androidx.appcompat.widget.AppCompatImageButton android:id="@+id/nav_create"
+            android:layout_width="@dimen/sb_touch_target" android:layout_height="@dimen/sb_touch_target"
+            android:layout_gravity="center" android:padding="12dp"
+            android:src="@drawable/sb_ic_plus" app:tint="@android:color/white" android:scaleType="fitCenter"
+            android:background="@drawable/sb_nav_create" android:contentDescription="@string/sb_create_listing"
+            android:clickable="true" android:focusable="true"
+            android:accessibilityTraversalAfter="@id/nav_explore" android:accessibilityTraversalBefore="@id/nav_chat"/>
+    </com.example.sharebox.BottomNavBar>
 </androidx.constraintlayout.widget.ConstraintLayout>

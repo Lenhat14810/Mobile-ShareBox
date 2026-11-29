@@ -73,8 +73,8 @@ public final class AuthPages {
             EditText name=registration?field(frame.content,"Họ và tên","Nguyễn Minh Anh","",InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_CAP_WORDS,1):null;
             EditText email=field(frame.content,"Email","minhanh@gmail.com",memory.getString("email",""),InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS,1);
             watch(email,s->memory.putString("email",s));
-            EditText pass=recover?null:password("Mật khẩu");
-            EditText again=registration?password("Xác nhận mật khẩu"):null;
+            EditText pass=recover?null:password(R.string.sb_password_label);
+            EditText again=registration?password(R.string.sb_password_confirmation_label):null;
             if(again!=null)watch(again,s->{if(!s.isEmpty()&&!s.equals(value(pass)))again.setError("Mật khẩu xác nhận không khớp");else again.setError(null);});
             if(!registration&&!recover)add(frame.content,link("Quên mật khẩu?",Gravity.END,()->mode(2)),4);
             TextView feedback=text("",13,R.color.sb_success,true);
@@ -118,7 +118,7 @@ public final class AuthPages {
             link.setGravity(gravity|Gravity.CENTER_VERTICAL);link.setMinHeight(dp(48));
             click(link,0,action);return link;
         }
-        private EditText password(String title){
+        private EditText password(int title){
             ComponentPasswordBinding form=ComponentPasswordBinding.inflate(getLayoutInflater(),frame.content,false);
             form.passwordLabel.setText(title);
             form.passwordInput.setTypeface(android.graphics.Typeface.DEFAULT);

@@ -78,10 +78,17 @@ public final class MainActivity extends AppCompatActivity {
         binding.bottomNav.setVisibility(navVisibility);
         navIcon(binding.navHome,R.drawable.sb_ic_home,R.id.home);
         navIcon(binding.navExplore,R.drawable.sb_ic_explore,R.id.explore);
-        navIcon(binding.navCreate,R.drawable.sb_ic_plus,R.id.create_product);
+        binding.navCreate.setSelected(current==R.id.create_product);
         navIcon(binding.navChat,R.drawable.sb_ic_chat,R.id.chats);
         navIcon(binding.navProfile,R.drawable.sb_ic_profile,R.id.profile);
-
+        binding.bottomNav.showSelection(navVisibility==View.VISIBLE?selectedNavItem():null);
+    }
+    private View selectedNavItem(){
+        if(binding.navCreate.isSelected())return binding.navCreate;
+        if(binding.navExplore.isSelected())return binding.navExplore;
+        if(binding.navChat.isSelected())return binding.navChat;
+        if(binding.navProfile.isSelected())return binding.navProfile;
+        return binding.navHome;
     }
     private void navIcon(TextView v,int icon,int destination){
         boolean selected=current==R.id.create_product?destination==R.id.create_product:tab==destination;

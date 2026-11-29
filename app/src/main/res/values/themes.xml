@@ -1,15 +1,43 @@
 <resources>
-  <style name="Theme.Sharebox" parent="Theme.AppCompat.DayNight.NoActionBar">
+  <style name="Theme.Sharebox" parent="Theme.Sharebox.Base"/>
+  <style name="Theme.Sharebox.Base" parent="Theme.AppCompat.DayNight.NoActionBar">
     <item name="colorAccent">@color/sb_accent</item>
     <item name="android:windowBackground">@color/sb_canvas</item>
     <item name="android:statusBarColor">@color/sb_canvas</item>
     <item name="android:navigationBarColor">@color/sb_paper</item>
     <item name="android:fontFamily">sans</item>
     <item name="android:windowLightStatusBar">true</item>
-    <item name="android:windowLightNavigationBar">true</item>
   </style>
   <style name="SbText">
     <item name="android:textColor">@color/sb_ink</item>
     <item name="android:textSize">14sp</item>
+  </style>
+  <style name="SbMetadata" parent="SbText">
+    <item name="android:textColor">@color/sb_muted</item>
+    <item name="android:textSize">12sp</item>
+  </style>
+  <style name="SbBottomTab">
+    <item name="android:layout_width">0dp</item>
+    <item name="android:layout_height">wrap_content</item>
+    <item name="android:layout_weight">1</item>
+    <item name="android:minHeight">@dimen/sb_bottom_tab_min_height</item>
+    <item name="android:gravity">center</item>
+    <item name="android:textSize">12sp</item>
+    <item name="android:clickable">true</item>
+    <item name="android:focusable">true</item>
+    <item name="android:background">@drawable/sb_bottom_tab</item>
+  </style>
+  <style name="SbCarouselArrow">
+    <item name="android:layout_width">@dimen/sb_touch_target</item>
+    <item name="android:layout_height">@dimen/sb_touch_target</item>
+    <item name="android:layout_marginTop">14dp</item>
+    <item name="android:padding">14dp</item>
+    <item name="android:scaleType">fitCenter</item>
+    <item name="android:src">@drawable/sb_ic_back</item>
+    <item name="tint">@color/sb_ink</item>
+    <item name="android:background">@drawable/sb_carousel_arrow</item>
+    <item name="android:clickable">true</item>
+    <item name="android:focusable">true</item>
+    <item name="android:visibility">gone</item>
   </style>
 </resources>

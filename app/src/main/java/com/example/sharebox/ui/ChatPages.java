@@ -1,8 +1,10 @@
 package com.example.sharebox.ui;
 
 import android.content.res.ColorStateList;
+import android.graphics.drawable.InsetDrawable;
 import android.graphics.drawable.RippleDrawable;
 import android.net.Uri;
+import android.text.TextUtils;
 import android.view.Gravity;
 import android.view.View;
 import android.view.inputmethod.EditorInfo;
@@ -12,6 +14,10 @@ import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.appcompat.app.AlertDialog;
 import com.example.sharebox.R;
 import com.example.sharebox.databinding.ComponentComposerBinding;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.*;
 import java.util.function.Consumer;
 import java.util.stream.Collectors;
@@ -103,6 +109,12 @@ public final class ChatPages {
     public static final class Inbox extends ConversationPage{
         private LinearLayout heading;
         public Inbox(){super(R.layout.screen_chats);}
+        @Override public void onResume(){
+            super.onResume();
+            if(frame==null)return;
+            var adapter=frame.items.getAdapter();
+            if(adapter!=null)adapter.notifyItemRangeChanged(0,adapter.getItemCount());
+        }
         @Override protected void render(){
             frame.above.setPadding(dp(16),dp(16),dp(16),dp(5));
             LinearLayout ai=panel();ai.setBackgroundResource(R.drawable.sb_gradient);
@@ -135,39 +147,108 @@ public final class ChatPages {
         }
         private View conversationCard(Conversation c){
             Product product=state.product(c.productId);Message latest=c.latest();
-            LinearLayout panel=panel(), row=row();row.addView(avatar(c.initials));
-            LinearLayout words=col();words.setPadding(dp(10),0,dp(4),0);
-            LinearLayout title=row();
+            LinearLayout panel=panel(), row=row();
+            panel.setPaddingRelative(dp(10),dp(3),dp(10),dp(3));
+            FrameLayout avatarFrame=new FrameLayout(requireContext());
+            TextView participant=avatar(c.initials);
+            participant.setBackground(shape(color(R.color.sb_inbox_avatar_surface),100));
+            participant.setTextColor(color(R.color.sb_inbox_avatar_ink));
+            avatarFrame.addView(participant,new FrameLayout.LayoutParams(participant.getLayoutParams()));
+            if(c.presence!=null&&c.presence.online){
+                View online=new View(requireContext());
+                online.setBackground(shape(color(R.color.sb_success),10));
+                online.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+                avatarFrame.addView(online,new FrameLayout.LayoutParams(dp(10),dp(10),Gravity.BOTTOM|Gravity.END));
+            }
+            row.addView(avatarFrame);
+            LinearLayout words=col();
+            words.setPaddingRelative(dp(8),0,0,0);
+            LinearLayout actions=row();
             boolean unread=c.unread>0;
-            TextView name=text(c.name,14,unread?R.color.sb_accent:R.color.sb_ink,unread);
-            name.setPaddingRelative(0,0,dp(4),0);
-            weight(title,name);
-            title.addView(meta(latest.time));add(words,title,0);
-            add(words,meta("◇  "+product.name+(c.muted?"  ·  Đã tắt thông báo":"")),5);
-            TextView line=text(vm.blocked(product)?"Bạn đã chặn người dùng này":(latest.mine?"Bạn: ":"")+latest.text,
-                    12,vm.blocked(product)?R.color.sb_error:R.color.sb_muted,c.unread>0);
-            line.setMaxLines(2);add(words,line,5);weight(row,words);
+            TextView name=text(c.name,14,R.color.sb_ink,unread);
+            TextView preview=text(vm.blocked(product)?"Bạn đã chặn người dùng này":(latest.mine?"Bạn: ":"")+latest.text,
+                    12,vm.blocked(product)?R.color.sb_error:R.color.sb_muted,unread);
+            preview.setLineSpacing(0,1f);
+            LinearLayout.LayoutParams previewSize=inboxTextSize(preview,-1,0,2,0);
+            LinearLayout.LayoutParams nameSize=inboxTextSize(name,-2,0,1,0);
+            // Keep the original name slot so the avatar and the rows below it stay in place.
+            nameSize.height=Math.max(previewSize.height,name.getLineHeight()+dp(6));
+            name.setTextSize(15);
+            name.setPaddingRelative(0,Math.min(dp(8),Math.max(0,nameSize.height-name.getLineHeight())),0,0);
+            name.setGravity(Gravity.CENTER_VERTICAL);
+            words.addView(name,nameSize);
+            String activity=activityLabel(c.presence,Instant.now());
+            if(activity!=null)add(words,meta(activity),0);
+
+            TextView listing=meta("◇  "+product.name+(c.muted?"  ·  Đã tắt thông báo":""));
+            listing.setPaddingRelative(0,0,dp(4),0);
+            actions.addView(listing,inboxTextSize(listing,0,1,1,0));
+            TextView timestamp=meta(latest.time);
+            timestamp.setSingleLine(true);
+            LinearLayout.LayoutParams timeSize=new LinearLayout.LayoutParams(-2,-2);
+            timeSize.setMarginEnd(dp(3));
+            actions.addView(timestamp,timeSize);
+
             if(unread){
-                TextView badge=text(c.unread>99?"99+":Integer.toString(c.unread),11,R.color.sb_paper,true);
+                TextView badge=text(c.unread>99?"99+":Integer.toString(c.unread),10,R.color.sb_paper,true);
                 badge.setTextColor(WHITE);
                 badge.setGravity(Gravity.CENTER);
                 badge.setMaxLines(1);
-                badge.setAutoSizeTextTypeUniformWithConfiguration(8,11,1,android.util.TypedValue.COMPLEX_UNIT_SP);
+                badge.setAutoSizeTextTypeUniformWithConfiguration(8,10,1,android.util.TypedValue.COMPLEX_UNIT_SP);
                 badge.setBackgroundResource(R.drawable.sb_unread_badge);
                 badge.setContentDescription(getResources().getQuantityString(
                         R.plurals.sb_conversation_unread,c.unread,c.unread));
-                row.addView(badge,new LinearLayout.LayoutParams(dp(28),dp(28)));
+                int badgeSide=getResources().getDimensionPixelSize(R.dimen.sb_inbox_badge);
+                LinearLayout.LayoutParams badgeSize=new LinearLayout.LayoutParams(badgeSide,badgeSide);
+                badgeSize.setMarginStart(dp(4));
+                actions.addView(badge,badgeSize);
             }
+
             ImageButton menu=icon(R.drawable.sb_ic_more,getString(R.string.sb_conversation_options,c.name),
                     false,()->options(c,this::update));
-            menu.setBackground(new RippleDrawable(ColorStateList.valueOf(color(R.color.sb_stroke)),
-                    shape(color(unread?R.color.sb_paper:R.color.sb_tint),24),null));
-            LinearLayout.LayoutParams menuSize=new LinearLayout.LayoutParams(dp(48),dp(48));
-            menuSize.setMarginStart(dp(10));
-            row.addView(menu,menuSize);
+            RippleDrawable indicator=new RippleDrawable(ColorStateList.valueOf(color(R.color.sb_stroke)),
+                    shape(color(unread?R.color.sb_paper:R.color.sb_tint),18),null);
+            int menuInset=getResources().getDimensionPixelSize(R.dimen.sb_inbox_menu_inset);
+            menu.setBackground(new InsetDrawable(indicator,menuInset));
+            menu.setPadding(dp(13),dp(13),dp(13),dp(13));
+            actions.addView(menu);
+            add(words,actions,0);
+            words.addView(preview,previewSize);
+            weight(row,words);
             add(panel,row,0);
             click(panel,unread?R.drawable.sb_tint:R.drawable.sb_card,()->openChat(product));
             return panel;
+        }
+
+        private String activityLabel(Presence presence,Instant now){
+            if(presence==null)return null;
+            if(presence.online)return getString(R.string.sb_presence_online);
+            Instant lastActive=presence.lastActive;
+            if(lastActive==null||lastActive.isAfter(now))return null;
+            Duration elapsed=Duration.between(lastActive,now);
+            if(elapsed.toMinutes()==0)return getString(R.string.sb_presence_recent);
+            if(elapsed.toHours()==0){
+                int minutes=(int)elapsed.toMinutes();
+                return getResources().getQuantityString(R.plurals.sb_presence_minutes,minutes,minutes);
+            }
+            ZoneId zone=ZoneId.systemDefault();
+            LocalDate today=now.atZone(zone).toLocalDate();
+            if(lastActive.atZone(zone).toLocalDate().equals(today.minusDays(1)))
+                return getString(R.string.sb_presence_yesterday);
+            if(elapsed.toDays()==0){
+                int hours=(int)elapsed.toHours();
+                return getResources().getQuantityString(R.plurals.sb_presence_hours,hours,hours);
+            }
+            long days=elapsed.toDays();
+            return getResources().getQuantityString(R.plurals.sb_presence_days,(int)Math.min(days,Integer.MAX_VALUE),days);
+        }
+
+        private LinearLayout.LayoutParams inboxTextSize(TextView text,int width,float weight,int lines,int top){
+            text.setMaxLines(lines);
+            text.setEllipsize(TextUtils.TruncateAt.END);
+            LinearLayout.LayoutParams size=new LinearLayout.LayoutParams(width,text.getLineHeight()*lines,weight);
+            size.topMargin=dp(top);
+            return size;
         }
     }
 
