@@ -118,17 +118,25 @@ public final class Models {
         }
     }
     public static final class Conversation {
-        public final int productId;
+        public final int id, productId;
         public final String name, initials;
+        public final Message preview;
         public final List<Message> messages = new ArrayList<>();
         public int unread;
         public boolean archived, muted;
         public Presence presence;
         public Conversation(int productId,String name,String initials,int unread,Message... seed) {
-            this.productId=productId;this.name=name;this.initials=initials;this.unread=unread;
+            this(productId,productId,name,initials,unread,null);
             messages.addAll(Arrays.asList(seed));
         }
-        public Message latest() { return messages.isEmpty() ? Message.text("Bắt đầu trò chuyện",false,"") : messages.get(messages.size()-1); }
+        public Conversation(int id,int productId,String name,String initials,int unread,Message preview){
+            this.id=id;this.productId=productId;this.name=name;this.initials=initials;this.unread=unread;
+            this.preview=preview;
+        }
+        public Message latest() {
+            if(!messages.isEmpty())return messages.get(messages.size()-1);
+            return preview==null?Message.text("Bắt đầu trò chuyện",false,""):preview;
+        }
     }
 
     public static final class Transaction {
@@ -206,12 +214,15 @@ public final class Models {
         }
     }
     public static final class Entry {
-        public final String title;
+        public final String title, sourceType;
         public final long amount;
         public final EntryType type;
         public final LocalDate date;
         public Entry(String title,long amount,EntryType type,LocalDate date) {
-            this.title=title;this.amount=amount;this.type=type;this.date=date;
+            this(title,amount,type,date,type.label);
+        }
+        public Entry(String title,long amount,EntryType type,LocalDate date,String sourceType) {
+            this.title=title;this.amount=amount;this.type=type;this.date=date;this.sourceType=sourceType;
         }
     }
     public static final class State {

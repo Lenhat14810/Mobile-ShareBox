@@ -36,6 +36,7 @@ import com.example.sharebox.databinding.ScreenFrameBinding;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.io.InputStream;
+import com.example.sharebox.data.SupabaseClient;
 import java.util.*;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -56,7 +57,8 @@ public abstract class Page extends Fragment {
     protected static final int WHITE=0xffffffff;
     protected static final int PINK=0xffea5578;
 
-    protected Page(int layout){super(layout);}
+    private final int layout;
+    protected Page(int layout){super(layout);this.layout=layout;}
     @Override public final void onViewCreated(@NonNull View view,@Nullable Bundle saved) {
         super.onViewCreated(view,saved);
         frame=ScreenFrameBinding.bind(view.findViewById(R.id.screen_frame));
@@ -64,19 +66,41 @@ public abstract class Page extends Fragment {
         vm=host.model;state=vm.state;
         if(saved!=null && saved.getBundle("inputs")!=null)memory.putAll(saved.getBundle("inputs"));
         render();
+        if(!ShareBoxViewModel.demo() && cloudScreen()){
+            vm.cloudChanges().observe(getViewLifecycleOwner(),revision->refresh());
+            vm.cloudFeedback().observe(getViewLifecycleOwner(),message->{
+                if(message!=null){shortNote(getString(message));vm.clearFeedback();}
+            });
+        }
+        if(!ShareBoxViewModel.demo()&&layout==R.layout.screen_chat)vm.openLiveChat(itemId());
+    }
+    private boolean cloudScreen(){
+        return layout==R.layout.screen_home||layout==R.layout.screen_explore||layout==R.layout.screen_product
+                ||layout==R.layout.screen_wishlist||layout==R.layout.screen_my_products
+                ||layout==R.layout.screen_notifications||layout==R.layout.screen_finance||layout==R.layout.screen_profile
+                ||layout==R.layout.screen_chat||layout==R.layout.screen_chats||layout==R.layout.screen_transactions
+                ||layout==R.layout.screen_tx_detail||layout==R.layout.screen_payment;
     }
     protected abstract void render();
     protected void refresh(){
         if(frame==null)return;
+        state=vm.state;
         int top=frame.scroll.getScrollY();
         frame.header.removeAllViews();frame.header.setVisibility(View.GONE);
         frame.above.removeAllViews();frame.content.removeAllViews();frame.footer.removeAllViews();
         frame.scroll.setVisibility(View.VISIBLE);frame.items.setVisibility(View.GONE);frame.items.setAdapter(null);
         render();
+        if(!ShareBoxViewModel.demo() && cloudScreen()){
+            if(vm.loading())add(frame.above,meta(getString(R.string.sb_live_loading)),8);
+            else if(vm.loadFailed())add(frame.above,button(getString(R.string.sb_live_retry),false,vm::reload),8);
+        }
         frame.scroll.post(()->{if(frame!=null)frame.scroll.scrollTo(0,top);});
     }
     @Override public void onSaveInstanceState(@NonNull Bundle out){out.putBundle("inputs",memory);super.onSaveInstanceState(out);}
-    @Override public void onDestroyView(){frame=null;super.onDestroyView();}
+    @Override public void onDestroyView(){
+        if(!ShareBoxViewModel.demo()&&layout==R.layout.screen_chat)vm.closeLiveChat(itemId());
+        frame=null;super.onDestroyView();
+    }
     protected int dp(float n){return Math.round(n*getResources().getDisplayMetrics().density);}
     protected int color(int res){return ContextCompat.getColor(requireContext(),res);}
     protected Bundle args(){return getArguments()==null?Bundle.EMPTY:getArguments();}
@@ -86,12 +110,20 @@ public abstract class Page extends Fragment {
     protected void open(int route){host.open(route,null);}
     protected void open(int route,int id){Bundle b=new Bundle();b.putInt("id",id);host.open(route,b);}
     protected void openRequest(Product p,LocalDate start,int days){
+        if(!ShareBoxViewModel.demo()){shortNote(getString(R.string.sb_live_operation_unavailable));return;}
         if(vm.blocked(p)){shortNote("Bạn không thể gửi yêu cầu cho người dùng này.");return;}
         vm.chat(p);
         Bundle b=new Bundle();b.putInt("id",p.id);b.putLong("start",start.toEpochDay());b.putInt("days",days);
         host.open(R.id.tx_request,b);
     }
     protected void openChat(Product p){
+        if(!ShareBoxViewModel.demo()){
+            List<Conversation> existing=state.chats.values().stream().filter(c->c.productId==p.id).collect(java.util.stream.Collectors.toList());
+            if(existing.size()==1)open(R.id.chat,existing.get(0).id);
+            else if(existing.size()>1)host.openTab(R.id.chats);
+            else shortNote(getString(R.string.sb_live_operation_unavailable));
+            return;
+        }
         Conversation c=vm.chat(p);c.unread=0;vm.changed();open(R.id.chat,p.id);
     }
     protected void back(){if(!host.back())host.openTab(R.id.home);}
@@ -377,7 +409,17 @@ public abstract class Page extends Fragment {
             Bitmap result=null;
             try {
                 Uri uri=Uri.parse(source);
-                if(Build.VERSION.SDK_INT>=28){
+                if("https".equals(uri.getScheme())){
+                    byte[] image=SupabaseClient.image(source);
+                    if(image!=null){
+                        BitmapFactory.Options options=new BitmapFactory.Options();
+                        options.inJustDecodeBounds=true;
+                        BitmapFactory.decodeByteArray(image,0,image.length,options);
+                        options.inSampleSize=Math.max(1,Math.max(options.outWidth,options.outHeight)/1000);
+                        options.inJustDecodeBounds=false;
+                        result=BitmapFactory.decodeByteArray(image,0,image.length,options);
+                    }
+                }else if(Build.VERSION.SDK_INT>=28){
                     result=ImageDecoder.decodeBitmap(ImageDecoder.createSource(ctx.getContentResolver(),uri),(decoder,info,d)->{
                         decoder.setAllocator(ImageDecoder.ALLOCATOR_SOFTWARE);
                         decoder.setTargetSampleSize(Math.max(1,Math.max(info.getSize().getWidth(),info.getSize().getHeight())/1000));

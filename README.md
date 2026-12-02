@@ -1,22 +1,32 @@
 # ShareBox Android — Java + XML
 
-ShareBox là bản mô phỏng giao diện Android cho thuê và mượn đồ. Dự án tiếp tục từ bản ShareBox hiện có, với cùng mã ứng dụng `com.example.sharebox`, cấu hình SDK và bộ minh họa sản phẩm. Bố cục bám theo **ShareBox – Android UI UX-selection.pdf**. Điều hướng và nghiệp vụ bám theo **ShareBox_Luong_xu_ly_man_hinh.pdf**.
+ShareBox là ứng dụng Android cho thuê đồ với mã ứng dụng `com.example.sharebox`. Bản mặc định lấy dữ liệu sản phẩm, yêu thích, chat, giao dịch, tài chính và thông báo từ Supabase. Xem [báo cáo chuyển đổi](SUPABASE_MIGRATION_REPORT.md) để biết phạm vi đã chạy và các thao tác đang chờ backend.
 
 ## Mở và chạy
 
 1. Giải nén `ShareBox-Java-Frontend.zip`, mở thư mục `Sharebox` bằng Android Studio.
-2. Cài SDK Platform 37.0 và Android SDK Build-Tools 36.0.0. Dùng JDK 25 cho Gradle. Chạy trên thiết bị hoặc trình mô phỏng từ API 26.
-3. Chạy ứng dụng hoặc dùng Gradle wrapper. File APK gỡ lỗi nằm tại `app/build/outputs/apk/debug/app-debug.apk`.
+2. Cài SDK Platform 37.0 và Android SDK Build-Tools 36.0.0. Dùng JDK 17 cho Gradle. Chạy trên thiết bị hoặc trình mô phỏng từ API 26.
+3. Đặt `supabase.publishableKey=sb_publishable_...` trong `local.properties` hoặc biến môi trường `SUPABASE_PUBLISHABLE_KEY`. Có thể đặt `supabase.url` hoặc `SUPABASE_URL` để chọn project khác. Dùng publishable key của đúng project.
+4. Chạy ứng dụng hoặc dùng Gradle wrapper. File APK gỡ lỗi nằm tại `app/build/outputs/apk/debug/app-debug.apk`.
 
 ```bat
 gradlew.bat assembleDebug
 gradlew.bat testDebugUnitTest
-gradlew.bat connectedDebugAndroidTest
 ```
 
 Trên macOS/Linux, dùng `./gradlew` với các tác vụ tương ứng. Kiểm thử thiết bị cần một thiết bị hoặc trình mô phỏng đã khởi động. Lần đồng bộ Gradle đầu tiên cần truy cập các kho thư viện.
 
-Có thể đăng nhập bằng một email hợp lệ và mật khẩu mẫu tối thiểu 6 ký tự, hoặc bấm **Tiếp tục với Google** để dùng tài khoản mẫu. Kho dữ liệu cục bộ giữ thay đổi trong phiên chạy. Không cần cấu hình máy chủ. Mốc ngày và dữ liệu tài chính mẫu dùng tháng 12/2026 theo tài liệu.
+## Supabase Authentication và hồ sơ
+
+Bản Debug và Release dùng Supabase Auth của project `eonfzgegfdlppsifiqge`. Sau khi mở liên kết xác minh trong hộp thư, quay lại màn **Xác minh email**, nhập mật khẩu và chọn **Kiểm tra xác minh**, kể cả khi trình duyệt báo lỗi khi mở trang chuyển hướng. Chỉ tài khoản đã xác minh và có hồ sơ hợp lệ mới vào được Trang chủ.
+
+Trigger hiện có trên `auth.users` tạo hồ sơ và cài đặt theo UID. **Cá nhân → Chỉnh sửa hồ sơ** lưu tên, khu vực và giới thiệu vào `profiles`. Email hiển thị từ Supabase Auth. **Cá nhân → Đăng xuất** xóa phiên trên thiết bị. Phiên được mã hóa bằng Android Keystore và được khôi phục khi mở lại ứng dụng.
+
+```powershell
+.\gradlew.bat :app:installDebug
+```
+
+Dùng tài khoản Supabase đã xác minh khi chạy các bài kiểm thử UI cần phiên đăng nhập. Ở **Quên mật khẩu**, nhập email, chọn **Gửi mã xác minh**, nhập mã từ email rồi lưu mật khẩu mới và đăng nhập lại. Trong Supabase **Authentication → Email → Reset password**, mẫu email cần hiển thị `{{ .Token }}` để gửi mã đặt lại.
 
 ## Màn hình
 
@@ -62,7 +72,9 @@ Các tệp Java mới:
 
 Các XML dùng chung gồm `activity_main`, `screen_frame`, `card_product`, `component_field`, `component_panel`, `component_composer`, `component_gradient_banner` `component_system_error`, `component_auth_header` và `component_password`. Bộ màu sáng/tối, kích thước, vector, hình minh họa, selector và văn bản XML nằm trong `res`. Fragment gắn dữ liệu và tạo các phần lặp theo trạng thái.
 
-## Giao dịch mẫu
+## Kiểm thử giao diện bằng dữ liệu mẫu
+
+Bản Debug có thể bật kịch bản mô phỏng bằng `gradlew.bat :app:installDebug -PshareboxDemoMode=true`. Dùng cùng thuộc tính khi chạy các bài kiểm thử UI dựa vào dữ liệu mẫu. Auth vẫn dùng Supabase. Bản Release luôn dùng dữ liệu thật.
 
 Mở máy ảnh Canon, chat với chủ đồ và tạo yêu cầu. Màn xác nhận gửi cung cấp nút **Xem giao dịch của tôi**. Trong chi tiết có các nút gắn nhãn **Mô phỏng** cho phía còn lại. Thanh toán, giao đồ và trả đồ lưu xác nhận của từng bên. Tranh chấp tạm dừng các bước đang dở cho tới khi hủy báo. Phí thuê và cọc được tách riêng trong bảng tiền và sổ tài chính. Ảnh và QR được chọn từ thiết bị. ShareBox không xác minh chuyển tiền.
 

@@ -68,9 +68,6 @@ public final class MockShareBoxRepository implements ShareBoxRepository {
         s.assistant.add(Message.text("Bạn có thể tham khảo Acer Aspire 5 và Dell Inspiron 15. Bạn muốn nhận đồ ở khu vực nào?",false,"10:00"));
         return s;
     }
-    @Override public void authenticate(String email,String password,boolean registration) {
-        // Demo authentication accepts validated inputs and never stores the password.
-    }
     @Override public String answer(String question) {
         String q=search(question);
         if(q.contains("coc")) return "Tiền cọc tách riêng khỏi phí thuê, được hoàn lại khi hai bên xác nhận đã trả đồ. Có thể khấu trừ nếu hai bên thống nhất.";

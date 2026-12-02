@@ -9,7 +9,6 @@
     <string name="sb_password_label">Mật khẩu</string>
     <string name="sb_password_confirmation_label">Xác nhận mật khẩu</string>
     <string name="sb_password_hint">Tối thiểu 6 ký tự</string>
-    <string name="sb_loading_progress">%1$d%%  ·  Đang tải</string>
     <string name="sb_conversation_options">Tùy chọn cho %1$s</string>
     <plurals name="sb_conversation_unread">
         <item quantity="one">%1$d tin nhắn chưa đọc</item>
