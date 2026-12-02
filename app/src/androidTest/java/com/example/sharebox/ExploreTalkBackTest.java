@@ -42,6 +42,7 @@ public final class ExploreTalkBackTest {
         assumeTrue("Enable TalkBack touch exploration",manager!=null&&manager.isTouchExplorationEnabled()
                 &&manager.getEnabledAccessibilityServiceList(AccessibilityServiceInfo.FEEDBACK_SPOKEN).stream()
                 .anyMatch(service->service.getResolveInfo().serviceInfo.packageName.equals("com.google.android.marvin.talkback")));
+        ShareBoxInstrumentedTest.requireSession(activity.getScenario(),true);
         automation=instrumentation.getUiAutomation(UiAutomation.FLAG_DONT_SUPPRESS_ACCESSIBILITY_SERVICES);
         traceSpeech="true".equals(InstrumentationRegistry.getArguments().getString("traceSpeech"));
         try{

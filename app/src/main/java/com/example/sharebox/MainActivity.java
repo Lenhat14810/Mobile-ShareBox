@@ -18,6 +18,7 @@ import androidx.navigation.NavController;
 import androidx.navigation.NavOptions;
 import androidx.navigation.fragment.NavHostFragment;
 import com.example.sharebox.databinding.ActivityMainBinding;
+import com.example.sharebox.ui.SupabaseSessionViewModel;
 import com.example.sharebox.ui.ProfilePages;
 import com.example.sharebox.ui.ShareBoxViewModel;
 
@@ -26,12 +27,18 @@ public final class MainActivity extends AppCompatActivity {
     private NavController nav;
     private NavHostFragment navHost;
     public ShareBoxViewModel model;
+    private SupabaseSessionViewModel authSession;
     private int current = R.id.splash, tab = R.id.home;
     private boolean keyboard;
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
-        model=new ViewModelProvider(this).get(ShareBoxViewModel.class);
+        ViewModelProvider models=new ViewModelProvider(this);
+        model=models.get(ShareBoxViewModel.class);
+        authSession=models.get(SupabaseSessionViewModel.class);
+        model.attach(authSession);
+        SupabaseSessionViewModel.State session=authSession.current();
+        model.setSessionIdentity(session.account);
         if(state!=null)tab=state.getInt("tab",R.id.home);
         binding=ActivityMainBinding.inflate(getLayoutInflater());
         setContentView(binding.getRoot());
@@ -52,14 +59,48 @@ public final class MainActivity extends AppCompatActivity {
         nav=navHost.getNavController();
         nav.addOnDestinationChangedListener((controller,destination,args)->{
             current=destination.getId();
+            binding.navHost.setVisibility(accessible(current)?View.VISIBLE:View.INVISIBLE);
+            if(!accessible(current)){
+                binding.root.post(()->{
+                    if(!isFinishing()&&!isDestroyed()&&!accessible(current))reset(authDestination());
+                });
+            }
             if(isTab(current))tab=current;
             chrome();
+            if(current==R.id.notifications||current==R.id.finance)model.reload();
+            if(current==R.id.chats)model.reloadChats();
         });
         binding.navHome.setOnClickListener(v->openTab(R.id.home));
         binding.navExplore.setOnClickListener(v->openTab(R.id.explore));
         binding.navChat.setOnClickListener(v->openTab(R.id.chats));
         binding.navProfile.setOnClickListener(v->openTab(R.id.profile));
         binding.navCreate.setOnClickListener(v->{if(current!=R.id.create_product)open(R.id.create_product,null);});
+        authSession.observe().observe(this,this::updateSessionNavigation);
+    }
+    public SupabaseSessionViewModel authSession(){
+        return authSession;
+    }
+    private boolean accessible(int destination){
+        return destination==R.id.splash||destination==R.id.auth||
+                authSession.current().stage==SupabaseSessionViewModel.Stage.READY;
+    }
+    private int authDestination(){
+        return authSession.current().stage==SupabaseSessionViewModel.Stage.CHECKING
+                ?R.id.splash:R.id.auth;
+    }
+    private void updateSessionNavigation(SupabaseSessionViewModel.State session){
+        boolean changedAccount=model.setSessionIdentity(session.account);
+        if(changedAccount){
+            for(int route:new int[]{R.id.home,R.id.explore,R.id.chats,R.id.profile}){
+                nav.clearBackStack(route);
+            }
+        }
+        if(session.stage==SupabaseSessionViewModel.Stage.READY){
+            if(current==R.id.auth||current==R.id.splash||changedAccount)reset(R.id.home);
+        }else{
+            int destination=authDestination();
+            if(current!=destination)reset(destination);
+        }
     }
     public boolean showsHomeAiShortcut(){
         return getPreferences(MODE_PRIVATE).getBoolean("home_ai_shortcut",false);
@@ -74,7 +115,7 @@ public final class MainActivity extends AppCompatActivity {
     }
     private void chrome(){
         if(binding==null||model==null)return;
-        int navVisibility=!keyboard&&bottom(current)?View.VISIBLE:View.GONE;
+        int navVisibility=!keyboard&&bottom(current)&&accessible(current)?View.VISIBLE:View.GONE;
         binding.bottomNav.setVisibility(navVisibility);
         navIcon(binding.navHome,R.drawable.sb_ic_home,R.id.home);
         navIcon(binding.navExplore,R.drawable.sb_ic_explore,R.id.explore);
@@ -103,6 +144,7 @@ public final class MainActivity extends AppCompatActivity {
     }
     private int dp(int px){return (int)(px*getResources().getDisplayMetrics().density+.5f);}
     public void open(int destination,Bundle args){
+        if(!accessible(destination))return;
         if(destination==current&&args==null)return;
         NavOptions.Builder options=new NavOptions.Builder().setLaunchSingleTop(true);
         if(current==R.id.create_product&&destination==R.id.my_products){
@@ -116,6 +158,7 @@ public final class MainActivity extends AppCompatActivity {
         nav.navigate(destination,args,options.build());
     }
     public void openTab(int destination){
+        if(!accessible(destination))return;
         var screen=navHost.getChildFragmentManager().getPrimaryNavigationFragment();
         if(current==R.id.create_product&&screen instanceof ProfilePages.Create){
             ((ProfilePages.Create)screen).requestLeave(()->openTabAfterDiscard(destination));
@@ -135,6 +178,7 @@ public final class MainActivity extends AppCompatActivity {
         if(current==R.id.create_product)nav.popBackStack();
     }
     public void reset(int destination){
+        if(!accessible(destination))destination=authDestination();
         nav.navigate(destination,null,new NavOptions.Builder().setPopUpTo(R.id.sharebox_graph,true)
                 .setLaunchSingleTop(true).build());
     }

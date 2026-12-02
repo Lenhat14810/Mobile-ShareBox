@@ -2,13 +2,13 @@ package com.example.sharebox.ui;
 
 import android.annotation.SuppressLint;
 import android.content.Intent;
-import android.graphics.Bitmap;
 import android.graphics.Color;
 import android.graphics.Rect;
 import android.net.Uri;
 import android.os.Bundle;
 import android.text.InputFilter;
 import android.text.InputType;
+import android.text.method.PasswordTransformationMethod;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
@@ -23,9 +23,6 @@ import androidx.core.view.ViewCompat;
 import androidx.core.widget.TextViewCompat;
 import com.example.sharebox.R;
 import com.example.sharebox.data.ListingFilters.Condition;
-import java.io.File;
-import java.io.FileOutputStream;
-import java.io.IOException;
 import java.time.LocalDate;
 import java.util.*;
 import java.util.stream.Collectors;
@@ -77,7 +74,7 @@ public final class ProfilePages {
         }
         protected void logout(){
             confirm("Đăng xuất?","Bạn sẽ trở về màn hình đăng nhập.","Đăng xuất",()->{
-                state.signedIn=false;vm.changed();host.reset(R.id.auth);
+                host.authSession().signOut();
             });
         }
         protected View profileAvatar(Profile profile,int size){
@@ -124,73 +121,73 @@ public final class ProfilePages {
     }
 
     public static final class Edit extends AccountPage {
-        private final ActivityResultLauncher<String> choosePhoto=registerForActivityResult(new ActivityResultContracts.GetContent(),uri->{
-            if(uri!=null&&frame!=null){memory.putString("photo",uri.toString());refresh();}
-        });
-        private final ActivityResultLauncher<Void> camera=registerForActivityResult(new ActivityResultContracts.TakePicturePreview(),this::saveCamera);
         public Edit(){super(R.layout.screen_edit_profile);}
+
         @Override protected void render(){
             header();
             Profile saved=state.profile;
-            String photo=memory.containsKey("photo")?memory.getString("photo"):saved.photo;
-            LinearLayout portrait=row();portrait.setGravity(Gravity.CENTER);
-            portrait.addView(profileAvatar(new Profile(memory.getString("name",saved.name),saved.email,"","","",photo),88));
-            portrait.addView(button("✎",false,()->choose("Ảnh đại diện",new String[]{"Chọn từ thư viện","Chụp ảnh mới","Xóa ảnh hiện tại"},i->{
-                if(i==0)choosePhoto.launch("image/*");
-                else if(i==1){try{camera.launch(null);}catch(android.content.ActivityNotFoundException e){shortNote("Thiết bị chưa có ứng dụng máy ảnh.");}}
-                else {memory.putString("photo",null);refresh();}
-            })));
+            LinearLayout portrait=row();
+            portrait.setGravity(Gravity.CENTER);
+            portrait.addView(profileAvatar(saved,88));
             add(frame.content,portrait,10);
-            EditText name=editable("Họ và tên",memory.getString("name",saved.name),InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_CAP_WORDS);
+
+            EditText name=field(frame.content,"Họ và tên","",memory.getString("name",saved.name),
+                    InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_CAP_WORDS,1);
             EditText email=field(frame.content,"Email · Đã xác minh","",saved.email,InputType.TYPE_CLASS_TEXT,1);
-            email.setKeyListener(null);email.setFocusable(false);
+            email.setKeyListener(null);
+            email.setFocusable(false);
             add(frame.content,meta(EMAIL_NOTE),5);
-            EditText phone=editable("Số điện thoại",memory.getString("phone",saved.phone),InputType.TYPE_CLASS_PHONE);
-            EditText area=editable("Khu vực",memory.getString("area",saved.area),InputType.TYPE_CLASS_TEXT);
-            EditText bio=field(frame.content,"Giới thiệu bản thân","Chưa cập nhật",memory.getString("bio",saved.bio),InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_MULTI_LINE,3);
+            EditText area=field(frame.content,"Khu vực","Chưa cập nhật",memory.getString("area",saved.area),
+                    InputType.TYPE_CLASS_TEXT,1);
+            EditText bio=field(frame.content,"Giới thiệu bản thân","Chưa cập nhật",memory.getString("bio",saved.bio),
+                    InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_MULTI_LINE,3);
             bio.setFilters(new InputFilter[]{new InputFilter.LengthFilter(150)});
-            TextView remaining=meta(bio.length()+"/150");remaining.setGravity(Gravity.END);add(frame.content,remaining,3);
-            footer("Lưu thay đổi",true,()->{
-                boolean valid=true;
-                if(value(name).isEmpty()){name.setError("Vui lòng nhập họ và tên");valid=false;}
-                if(!value(phone).matches("0[0-9]{9}")){phone.setError("Số điện thoại gồm 10 chữ số, bắt đầu bằng 0");valid=false;}
-                if(!valid)return;
-                state.profile=new Profile(value(name),saved.email,value(phone),value(area),value(bio),photo,saved.rating);
-                vm.changed();memory.clear();keyboardHide(name);shortNote("Đã lưu hồ sơ của bạn");refresh();
+            TextView remaining=meta(bio.length()+"/150");
+            remaining.setGravity(Gravity.END);
+            add(frame.content,remaining,3);
+            TextView feedback=text("",13,R.color.sb_error,true);
+            feedback.setVisibility(View.GONE);
+            feedback.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+            add(frame.content,feedback,6);
+            var profileFrame=frame;
+            TextView save=button("Lưu thay đổi",true,()->{});
+            frame.footer.setPadding(dp(16),dp(3),dp(16),dp(8));
+            add(frame.footer,save,5);
+            save.setOnClickListener(v->{
+                if(value(name).isEmpty()){
+                    name.setError("Vui lòng nhập họ và tên");
+                    return;
+                }
+                if(host.authSession().current().busy)return;
+                save.setEnabled(false);
+                name.setEnabled(false);
+                area.setEnabled(false);
+                bio.setEnabled(false);
+                feedback.setVisibility(View.GONE);
+                keyboardHide(name);
+                host.authSession().saveProfile(value(name),value(area),value(bio),(profile,error)->{
+                    if(frame!=profileFrame)return;
+                    save.setEnabled(true);
+                    name.setEnabled(true);
+                    area.setEnabled(true);
+                    bio.setEnabled(true);
+                    if(error!=null){
+                        feedback.setText(SupabaseSessionViewModel.errorMessage(error));
+                        feedback.setVisibility(View.VISIBLE);
+                        return;
+                    }
+                    memory.clear();
+                    shortNote("Đã lưu hồ sơ của bạn");
+                    refresh();
+                });
             });
             Runnable visibility=()->frame.footer.setVisibility(
-                    value(name).equals(saved.name)&&value(phone).equals(saved.phone)&&value(area).equals(saved.area)&&
-                            value(bio).equals(saved.bio)&&Objects.equals(photo,saved.photo)?View.GONE:View.VISIBLE);
+                    value(name).equals(saved.name)&&value(area).equals(saved.area)&&value(bio).equals(saved.bio)
+                            ?View.GONE:View.VISIBLE);
             watch(name,s->{memory.putString("name",s);visibility.run();});
-            watch(phone,s->{memory.putString("phone",s);visibility.run();});
             watch(area,s->{memory.putString("area",s);visibility.run();});
             watch(bio,s->{memory.putString("bio",s);remaining.setText(s.length()+"/150");visibility.run();});
             visibility.run();
-        }
-        private EditText editable(String label,String value,int type){
-            EditText field=field(frame.content,label,"Chưa cập nhật",value,type,1);
-            field.setFocusable(false);field.setFocusableInTouchMode(false);
-            final boolean[] editing={false};
-            TextView edit=button("✎  Sửa "+label.toLowerCase(Locale.ROOT),false,()->{});
-            edit.setOnClickListener(v->{
-                editing[0]=!editing[0];field.setFocusable(editing[0]);field.setFocusableInTouchMode(editing[0]);
-                if(editing[0]){
-                    field.requestFocus();field.setSelection(field.length());edit.setText("✓  Xong");
-                    android.view.inputmethod.InputMethodManager keyboard=(android.view.inputmethod.InputMethodManager)requireContext()
-                            .getSystemService(android.content.Context.INPUT_METHOD_SERVICE);
-                    if(keyboard!=null)keyboard.showSoftInput(field,android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT);
-                }else{keyboardHide(field);field.clearFocus();edit.setText("✎  Sửa "+label.toLowerCase(Locale.ROOT));}
-            });
-            add(frame.content,edit,2);
-            return field;
-        }
-        private void saveCamera(Bitmap bmp){
-            if(bmp==null||frame==null)return;
-            try{
-                File f=File.createTempFile("avatar-", ".jpg",requireContext().getCacheDir());
-                try(FileOutputStream out=new FileOutputStream(f)){bmp.compress(Bitmap.CompressFormat.JPEG,90,out);}
-                memory.putString("photo",Uri.fromFile(f).toString());refresh();
-            }catch(IOException e){shortNote("Không thể mở ảnh đã chụp.");}
         }
     }
 
@@ -220,13 +217,19 @@ public final class ProfilePages {
             LinearLayout action=row();
             weight(action,button("✎  Sửa",false,()->open(R.id.create_product,p.id)));
             weight(action,button(p.status==Status.ACTIVE?"Ẩn tin":"Hiện tin",false,()->{
-                vm.listing(p.status(p.status==Status.ACTIVE?Status.HIDDEN:Status.ACTIVE));shortNote(p.status==Status.ACTIVE?"Đã ẩn tin":"Đã hiện tin");refresh();
+                updateStatus(p.status(p.status==Status.ACTIVE?Status.HIDDEN:Status.ACTIVE),p.status==Status.ACTIVE?"Đã ẩn tin":"Đã hiện tin");
             }));
             TextView delete=button("×",false,()->confirm("Gỡ tin?","Tin sẽ biến mất khỏi Khám phá.","Gỡ tin",()->{
-                vm.listing(p.status(Status.REMOVED));shortNote("Đã gỡ tin");refresh();
+                updateStatus(p.status(Status.REMOVED),"Đã gỡ tin");
             }));
             delete.setTextColor(color(R.color.sb_error));delete.setContentDescription("Xóa tin");action.addView(delete);
             add(card,action,9);return card;
+        }
+        private void updateStatus(Product p,String success){
+            if(ShareBoxViewModel.demo()){vm.listing(p);shortNote(success);refresh();return;}
+            vm.saveLiveListing(p,false,true,error->{
+                if(frame!=null)shortNote(error==0?success:getString(error));
+            });
         }
     }
 
@@ -297,7 +300,8 @@ public final class ProfilePages {
             return !memory.getString(key,initial).trim().equals(initial.trim());
         }
         private int initialCategory(Product p){
-            return p==null?0:Math.max(0,Arrays.asList(CATEGORIES).indexOf(p.category));
+            String[] categories=ShareBoxViewModel.demo()?CATEGORIES:vm.liveCategories();
+            return p==null?0:Math.max(0,Arrays.asList(categories).indexOf(p.category));
         }
         private ArrayList<String> images(){
             ArrayList<String> value=memory.getStringArrayList("photos");
@@ -322,39 +326,44 @@ public final class ProfilePages {
             EditText name=draft(view,"Tên sản phẩm","Ví dụ: Máy ảnh Canon EOS 200D","name",p==null?"":p.name,InputType.TYPE_CLASS_TEXT,1);
             TextView nameError=validationMessage(view,name);
             EditText desc=draft(view,"Mô tả","Tình trạng, phụ kiện đi kèm, lưu ý khi sử dụng…","description",p==null?"":p.description,InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_MULTI_LINE,3);
-            int category=memory.getInt("category",initialCategory(p));
+            String[] categories=ShareBoxViewModel.demo()?CATEGORIES:vm.liveCategories();
+            int category=Math.min(memory.getInt("category",initialCategory(p)),Math.max(0,categories.length-1));
             Condition previous=p==null?Condition.NEW:Condition.fromStored(p.condition);
             String savedCondition=memory.getString("listing_condition");
             int condition=savedCondition==null?(previous==null?-1:previous.ordinal()):
                     Condition.valueOf(savedCondition).ordinal();
-            add(view,body("Danh mục"),14);chips(view,CATEGORIES,category,i->{memory.putInt("category",i);refresh();});
+            add(view,body("Danh mục"),14);
+            if(categories.length==0)add(view,meta(getString(R.string.sb_live_category_unavailable)),6);
+            else chips(view,categories,category,i->{memory.putInt("category",i);refresh();});
             add(view,body("Tình trạng sản phẩm"),14);
             conditionButtons(view,condition);
             EditText area=draft(view,"Khu vực","Thủ Đức, TP.HCM","area",p==null?state.profile.area:p.location,InputType.TYPE_CLASS_TEXT,1);
-            LinearLayout fees=panel();add(fees,title("Thuê / mượn"),0);
-            boolean free=memory.getBoolean("free",p!=null&&p.rate==0);
+            LinearLayout fees=panel();add(fees,title(ShareBoxViewModel.demo()?"Thuê / mượn":"Giá thuê"),0);
+            boolean free=ShareBoxViewModel.demo()&&memory.getBoolean("free",p!=null&&p.rate==0);
             Switch type=new Switch(requireContext());type.setText("Cho mượn miễn phí");type.setTextColor(color(R.color.sb_ink));
             type.setMinHeight(dp(48));type.setChecked(free);
             type.setOnCheckedChangeListener((b,v)->{memory.putBoolean("free",v);refresh();});
-            add(fees,type,7);
+            if(ShareBoxViewModel.demo())add(fees,type,7);
             if(free)add(fees,text("Miễn phí",15,R.color.sb_success,true),4);
             EditText price=free?null:draft(fees,"Giá thuê mỗi ngày (đ)","250000","price",p==null||p.rate==0?"":""+p.rate,InputType.TYPE_CLASS_NUMBER,1);
             TextView priceError=price==null?null:validationMessage(fees,price);
             EditText deposit=draft(fees,"Tiền đặt cọc (tùy chọn)","Không cần cọc","deposit",p==null||p.deposit==0?"":""+p.deposit,InputType.TYPE_CLASS_NUMBER,1);
             add(fees,meta("Tiền cọc hiển thị riêng, hoàn lại khi trả đồ."),6);
-            EditText quantity=draft(fees,"Số lượng","1","quantity",p==null?"1":""+p.quantity,InputType.TYPE_CLASS_NUMBER,1);
-            TextView quantityError=validationMessage(fees,quantity);
+            EditText quantity=ShareBoxViewModel.demo()?draft(fees,"Số lượng","1","quantity",p==null?"1":""+p.quantity,InputType.TYPE_CLASS_NUMBER,1):null;
+            TextView quantityError=quantity==null?null:validationMessage(fees,quantity);
             if(price!=null)price.setFilters(new InputFilter[]{new InputFilter.LengthFilter(9)});
             deposit.setFilters(new InputFilter[]{new InputFilter.LengthFilter(9)});
-            quantity.setFilters(new InputFilter[]{new InputFilter.LengthFilter(3)});
+            if(quantity!=null)quantity.setFilters(new InputFilter[]{new InputFilter.LengthFilter(3)});
             add(view,fees,14);
             footer(p==null?"Đăng tin":"Lưu thay đổi",true,()->{
+                if(categories.length==0){shortNote(getString(R.string.sb_live_category_unavailable));return;}
+                if(memory.getBoolean("saving"))return;
                 boolean invalidName=value(name).isEmpty();
                 boolean invalidPrice=price!=null&&number(price)<=0;
-                boolean invalidQuantity=number(quantity)<=0||number(quantity)>999;
+                boolean invalidQuantity=quantity!=null&&(number(quantity)<=0||number(quantity)>999);
                 showValidation(nameError,invalidName?"Vui lòng nhập tên sản phẩm":null);
                 if(priceError!=null)showValidation(priceError,invalidPrice?"Nhập giá thuê mỗi ngày":null);
-                showValidation(quantityError,invalidQuantity?"Nhập số lượng từ 1 đến 999":null);
+                if(quantityError!=null)showValidation(quantityError,invalidQuantity?"Nhập số lượng từ 1 đến 999":null);
                 if(invalidName||invalidPrice||invalidQuantity){
                     EditText first=invalidName?name:invalidPrice?price:quantity;
                     TextView message=invalidName?nameError:invalidPrice?priceError:quantityError;
@@ -367,13 +376,21 @@ public final class ProfilePages {
                     });
                     return;
                 }
-                Art art=p==null?art(CATEGORIES[category]):p.art;
+                Art art=p==null?art(categories[category]):p.art;
                 Product result=new Product(p==null?vm.nextProduct():p.id,value(name),art,price==null?0:number(price),number(deposit),
-                        value(area).isEmpty()?state.profile.area:value(area),(int)number(quantity),p==null?state.profile.name:p.owner,
-                        CATEGORIES[category],p!=null&&savedCondition==null?p.condition:CONDITIONS[condition].label,
+                        value(area).isEmpty()?state.profile.area:value(area),quantity==null?1:(int)number(quantity),p==null?state.profile.name:p.owner,
+                        categories[category],p!=null&&savedCondition==null?p.condition:CONDITIONS[condition].label,
                         value(desc),true,p==null?Status.ACTIVE:p.status,
-                        p==null?DEMO:p.posted,p==null?0:p.goodReviews,p==null?0:p.rentals,images(),p==null?"":p.note);
-                keyboardHide(name);vm.listing(result);memory.putBoolean("saved",true);refresh();
+                        p==null?(ShareBoxViewModel.demo()?DEMO:LocalDate.now()):p.posted,p==null?0:p.goodReviews,p==null?0:p.rentals,images(),p==null?"":p.note);
+                keyboardHide(name);
+                if(ShareBoxViewModel.demo()){vm.listing(result);memory.putBoolean("saved",true);refresh();return;}
+                memory.putBoolean("saving",true);
+                vm.saveLiveListing(result,p==null,false,error->{
+                    memory.remove("saving");
+                    if(frame==null)return;
+                    if(error!=0){shortNote(getString(error));return;}
+                    memory.putBoolean("saved",true);refresh();
+                });
             });
         }
         private void conditionButtons(LinearLayout parent,int selected){
@@ -468,6 +485,17 @@ public final class ProfilePages {
             header();
             int period=memory.getInt("period"),filter=memory.getInt("filter");
             chips(frame.content,new String[]{"Tháng này","Quý này","Năm nay"},period,i->{memory.putInt("period",i);refresh();});
+            if(!ShareBoxViewModel.demo()){
+                LocalDate today=LocalDate.now();
+                LocalDate start=period==0?today.withDayOfMonth(1):period==1
+                        ?LocalDate.of(today.getYear(),(today.getMonthValue()-1)/3*3+1,1):today.withDayOfYear(1);
+                List<Entry> rows=state.entries.stream().filter(e->!e.date.isBefore(start)).collect(Collectors.toList());
+                add(frame.content,title("Lịch sử"),15);
+                if(rows.isEmpty())empty(frame.content,"▣","Chưa có dữ liệu","Lịch sử sẽ xuất hiện khi có giao dịch phù hợp.","",null);
+                else embedded(frame.content,rows,1,this::entryRow);
+                add(frame.content,meta("ShareBox không giữ hay chuyển tiền."),10);
+                return;
+            }
             LocalDate from=period==0?DEMO.withDayOfMonth(1):period==1?LocalDate.of(DEMO.getYear(),10,1):DEMO.withDayOfYear(1);
             List<Entry> entries=state.entries.stream().filter(e->!e.date.isBefore(from)).sorted(Comparator.comparing((Entry e)->e.date).reversed()).collect(Collectors.toList());
             long income=sum(entries,EntryType.INCOME), expense=-sum(entries,EntryType.EXPENSE);
@@ -537,7 +565,7 @@ public final class ProfilePages {
         }
         private View entryRow(Entry e){
             LinearLayout card=panel(),row=row();
-            LinearLayout text=col();add(text,body(e.title),0);add(text,meta(date(e.date)+" · "+e.type.label),4);weight(row,text);
+            LinearLayout text=col();add(text,body(e.title),0);add(text,meta(date(e.date)+" · "+e.sourceType),4);weight(row,text);
             row.addView(text((e.amount>=0?"+":"")+money(e.amount),13,e.amount>=0?R.color.sb_success:R.color.sb_warning,true));
             add(card,row,0);return card;
         }
@@ -548,7 +576,8 @@ public final class ProfilePages {
         @Override protected void render(){
             header();
             ImageButton read=icon(R.drawable.sb_ic_mark_read,getString(R.string.sb_mark_notifications_read),()->{
-                state.notices.forEach(n->n.read=true);vm.changed();shortNote("Đã đánh dấu tất cả đã đọc");refresh();
+                vm.markNotifications(null);
+                if(ShareBoxViewModel.demo()){shortNote("Đã đánh dấu tất cả đã đọc");refresh();}
             });
             frame.header.addView(read);
             int filter=memory.getInt("filter");
@@ -577,10 +606,18 @@ public final class ProfilePages {
                 title.addView(dot,size);
             }
             add(card,title,0);add(card,meta(n.body),6);
+            if(!ShareBoxViewModel.demo()){
+                click(card,bg,()->{
+                    vm.markNotifications(n);
+                    if(n.type==NoticeType.CHAT&&state.chats.containsKey(n.target))open(R.id.chat,n.target);
+                    else if(vm.liveRentals.containsKey(n.target))open(n.type==NoticeType.PAYMENT?R.id.payment:R.id.tx_detail,n.target);
+                });
+                return card;
+            }
             String action=n.type==NoticeType.CHAT?"Mở cuộc trò chuyện":n.type==NoticeType.PAYMENT?"Xem thanh toán":n.type==NoticeType.REQUEST?"Xem yêu cầu":"Xem giao dịch";
             add(card,text(action,12,R.color.sb_accent,true),7);
             click(card,bg,()->{
-                n.read=true;vm.changed();
+                vm.markNotifications(n);
                 switch(n.type){
                     case CHAT:Product p=state.product(n.target);if(p!=null)openChat(p);break;
                     case REQUEST:open(R.id.transactions);break;
@@ -604,7 +641,7 @@ public final class ProfilePages {
             section("TÀI KHOẢN",p->{
                 menu(p,R.drawable.sb_ic_profile,"Thông tin tài khoản","",0,()->open(R.id.edit_profile));
                 menu(p,R.drawable.sb_ic_lock,"Đổi mật khẩu","",0,this::changePassword);
-                menu(p,R.drawable.sb_ic_pin,"Địa chỉ của tôi",state.profile.area+" · Mặc định",0,false,this::address);
+                menu(p,R.drawable.sb_ic_pin,"Khu vực",state.profile.area+" · Mặc định",0,false,()->open(R.id.edit_profile));
             });
             section("THÔNG BÁO",p->{
                 for(String name:new String[]{"Tin nhắn mới","Yêu cầu & trạng thái giao dịch","Xác nhận thanh toán","Nhắc bàn giao và trả đồ"})pref(p,name,"");
@@ -658,26 +695,38 @@ public final class ProfilePages {
                 state.reports.add(value(input));vm.changed();shortNote("Đã gửi báo cáo mẫu");return true;
             });
         }
-        private void address(){
-            LinearLayout v=dialogBody();EditText area=field(v,"Địa chỉ mặc định","Thủ Đức, TP.HCM",state.profile.area,InputType.TYPE_CLASS_TEXT,1);
-            validatedDialog("Địa chỉ của tôi",v,"Lưu",()->{
-                if(value(area).isEmpty()){area.setError("Vui lòng nhập địa chỉ");return false;}
-                Profile p=state.profile;state.profile=new Profile(p.name,p.email,p.phone,value(area),p.bio,p.photo,p.rating);
-                vm.changed();refresh();return true;
-            });
-        }
         private void changePassword(){
             LinearLayout v=dialogBody();
-            int password=InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_PASSWORD;
-            EditText old=field(v,"Mật khẩu hiện tại","Tối thiểu 6 ký tự","",password,1);
-            EditText next=field(v,"Mật khẩu mới","Tối thiểu 6 ký tự","",password,1);
-            EditText again=field(v,"Xác nhận mật khẩu","Nhập lại mật khẩu mới","",password,1);
-            validatedDialog("Đổi mật khẩu",v,"Lưu",()->{
-                if(value(old).length()<6){old.setError("Mật khẩu cần ít nhất 6 ký tự");return false;}
-                if(value(next).length()<6){next.setError("Mật khẩu cần ít nhất 6 ký tự");return false;}
-                if(!value(next).equals(value(again))){again.setError("Mật khẩu xác nhận không khớp");return false;}
-                shortNote("Đã mô phỏng đổi mật khẩu");return true;
-            });
+            EditText old=maskedPasswordField(v,"Mật khẩu hiện tại","Tối thiểu 6 ký tự");
+            EditText next=maskedPasswordField(v,"Mật khẩu mới","Tối thiểu 6 ký tự");
+            EditText again=maskedPasswordField(v,"Xác nhận mật khẩu","Nhập lại mật khẩu mới");
+
+            AlertDialog dialog=new AlertDialog.Builder(requireContext()).setTitle("Đổi mật khẩu")
+                    .setView(v).setPositiveButton("Lưu",null).setNegativeButton("Hủy",null).create();
+            dialog.setOnShowListener(unused->dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(save->{
+                String current=old.getText().toString(), password=next.getText().toString();
+                if(current.length()<6){old.setError(getString(R.string.sb_auth_weak_password));return;}
+                if(password.length()<6){next.setError(getString(R.string.sb_auth_weak_password));return;}
+                if(!password.equals(again.getText().toString())){again.setError("Mật khẩu xác nhận không khớp");return;}
+                save.setEnabled(false);
+                host.authSession().changePassword(current,password,(ignored,error)->{
+                    if(!dialog.isShowing()||!isAdded()||frame==null)return;
+                    save.setEnabled(true);
+                    if(error==null){
+                        dialog.dismiss();
+                        shortNote(getString(R.string.sb_auth_password_changed));
+                    }else old.setError(getString(SupabaseSessionViewModel.errorMessage(error)));
+                });
+            }));
+            dialog.show();
+        }
+        private EditText maskedPasswordField(LinearLayout parent,String label,String hint){
+            int inputType=InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_PASSWORD;
+            EditText input=field(parent,label,hint,"",inputType,1);
+            // field() sets single-line mode, which can replace the password transformation.
+            input.setTransformationMethod(PasswordTransformationMethod.getInstance());
+            input.setSaveEnabled(false);
+            return input;
         }
         private void privacy(){
             LinearLayout v=dialogBody();

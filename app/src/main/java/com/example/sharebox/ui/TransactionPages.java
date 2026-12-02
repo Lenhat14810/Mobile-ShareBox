@@ -11,6 +11,7 @@ import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.appcompat.app.AlertDialog;
 import androidx.core.view.ViewCompat;
 import com.example.sharebox.R;
+import com.example.sharebox.data.SupabaseDataRepository.Rental;
 import com.example.sharebox.databinding.ComponentTransactionMilestoneBinding;
 import java.time.LocalDate;
 import java.util.*;
@@ -23,6 +24,36 @@ public final class TransactionPages {
 
     private abstract static class TransactionPage extends Page {
         TransactionPage(int layout){super(layout);}
+        void liveSummary(LinearLayout card,Rental rental){
+            Product listing=state.product(rental.productId);
+            if(listing!=null)add(card,productSummary(listing,rental.owner?"Bạn cho thuê":"Bạn thuê"),0);
+            else add(card,body(rental.owner?"Bạn cho thuê":"Bạn thuê"),0);
+            details(card,"Trạng thái",rental.status);
+            details(card,"Ngày nhận",date(rental.start));
+            details(card,"Ngày trả",date(rental.end));
+            details(card,"Phí thuê",money(rental.fee));
+            details(card,"Tiền cọc",money(rental.deposit));
+        }
+        void liveDetail(boolean payment){
+            Rental rental=vm.liveRentals.get(itemId());
+            if(rental==null){missing("Không tìm thấy giao dịch");return;}
+            header();
+            LinearLayout summary=panel();
+            liveSummary(summary,rental);
+            add(frame.content,summary,5);
+            if(payment){
+                note(frame.content,EXTERNAL_PAYMENT,R.color.sb_warning);
+                for(var obligation:rental.obligations){
+                    LinearLayout card=panel();
+                    details(card,obligation.type,money(obligation.amount));
+                    details(card,obligation.payable?"Bạn thanh toán":"Bạn nhận",obligation.status);
+                    add(frame.content,card,8);
+                }
+            }else{
+                add(frame.content,button("Xem thanh toán",false,()->open(R.id.payment,rental.id)),8);
+            }
+            note(frame.content,getString(R.string.sb_live_operation_unavailable),R.color.sb_muted);
+        }
         int tone(Transaction t){
             if(t.disputed()||t.stage()==Stage.CANCELLED)return R.color.sb_error;
             if(t.stage()==Stage.COMPLETE)return R.color.sb_success;
@@ -134,6 +165,22 @@ public final class TransactionPages {
             header();frame.header.addView(icon(R.drawable.sb_ic_finance,"Tài chính",()->open(R.id.finance)));
             int filter=memory.getInt("filter");
             String[] labels={"Tất cả","Chờ xác nhận","Đang diễn ra","Hoàn tất","Đã hủy"};
+            if(!ShareBoxViewModel.demo()){
+                List<Rental> visible=vm.liveRentals.values().stream().filter(row->liveMatches(row,filter)).collect(Collectors.toList());
+                for(int i=0;i<labels.length;i++){
+                    int tab=i;
+                    labels[i]+=" "+vm.liveRentals.values().stream().filter(row->liveMatches(row,tab)).count();
+                }
+                statusFilters(frame.above,labels,filter,i->{memory.putInt("filter",i);refresh();});
+                if(visible.isEmpty())empty(frame.content,"◇","Chưa có giao dịch","Giao dịch sẽ xuất hiện tại đây.","",null);
+                else pageList(visible,1,rental->{
+                    LinearLayout card=panel();
+                    liveSummary(card,rental);
+                    click(card,R.drawable.sb_card,()->open(R.id.tx_detail,rental.id));
+                    return card;
+                });
+                return;
+            }
             for(int i=0;i<labels.length;i++){
                 final int tab=i;
                 labels[i]+=" "+state.transactions.stream().filter(t->matches(t,tab)).count();
@@ -143,6 +190,17 @@ public final class TransactionPages {
             List<Transaction> visible=state.transactions.stream().filter(t->matches(t,filter)).collect(Collectors.toList());
             if(visible.isEmpty())empty(frame.content,"◇","Chưa có giao dịch","Giao dịch sẽ xuất hiện tại đây.","",null);
             else pageList(visible,1,this::card);
+        }
+        private boolean liveMatches(Rental row,int tab){
+            if(tab==0)return true;
+            switch(row.status){
+                case "PENDING": return tab==1;
+                case "COMPLETED": return tab==3;
+                case "CANCELLED":
+                case "EXPIRED":
+                case "REJECTED": return tab==4;
+                default: return tab==2;
+            }
         }
         boolean matches(Transaction t,int tab){
             if(tab==0)return true;
@@ -174,6 +232,7 @@ public final class TransactionPages {
     public static final class Detail extends TransactionPage {
         public Detail(){super(R.layout.screen_tx_detail);}
         @Override protected void render(){
+            if(!ShareBoxViewModel.demo()){liveDetail(false);return;}
             Transaction t=transaction();
             if(t==null){missing("Không tìm thấy giao dịch");return;}
             header();
@@ -342,6 +401,7 @@ public final class TransactionPages {
         private final ActivityResultLauncher<String> attach=registerForActivityResult(new ActivityResultContracts.GetContent(),this::received);
         public Payment(){super(R.layout.screen_payment);}
         @Override protected void render(){
+            if(!ShareBoxViewModel.demo()){liveDetail(true);return;}
             Transaction t=transaction();
             if(t==null){missing("Không tìm thấy giao dịch");return;}
             Product p=state.product(t.productId);

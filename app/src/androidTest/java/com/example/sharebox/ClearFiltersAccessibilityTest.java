@@ -20,6 +20,7 @@ public final class ClearFiltersAccessibilityTest {
     private UiAutomation automation;
 
     @Test public void clearFiltersRestoresTalkBackFocusInBothThemes() throws java.util.concurrent.TimeoutException {
+        ShareBoxInstrumentedTest.requireSession(activity.getScenario(),true);
         var instrumentation=InstrumentationRegistry.getInstrumentation();
         var manager=instrumentation.getTargetContext().getSystemService(AccessibilityManager.class);
         assumeTrue("Enable TalkBack before running this test",manager!=null&&manager.isTouchExplorationEnabled()

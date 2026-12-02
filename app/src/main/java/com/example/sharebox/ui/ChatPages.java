@@ -130,7 +130,7 @@ public final class ChatPages {
             String q=search(memory.getString("query",""));
             List<Conversation> data=state.chats.values().stream().filter(c->{
                 Product p=state.product(c.productId);
-                return p!=null&&c.archived==archived&&search(c.name+" "+p.name).contains(q);
+                return c.archived==archived&&search(c.name+" "+(p==null?"":p.name)).contains(q);
             }).collect(Collectors.toList());
             heading.removeAllViews();weight(heading,title(archived?"Đã lưu trữ":"Chat"));
             long count=state.chats.values().stream().filter(c->c.archived).count();
@@ -147,6 +147,7 @@ public final class ChatPages {
         }
         private View conversationCard(Conversation c){
             Product product=state.product(c.productId);Message latest=c.latest();
+            boolean blocked=product!=null&&vm.blocked(product);
             LinearLayout panel=panel(), row=row();
             panel.setPaddingRelative(dp(10),dp(3),dp(10),dp(3));
             FrameLayout avatarFrame=new FrameLayout(requireContext());
@@ -166,8 +167,8 @@ public final class ChatPages {
             LinearLayout actions=row();
             boolean unread=c.unread>0;
             TextView name=text(c.name,14,R.color.sb_ink,unread);
-            TextView preview=text(vm.blocked(product)?"Bạn đã chặn người dùng này":(latest.mine?"Bạn: ":"")+latest.text,
-                    12,vm.blocked(product)?R.color.sb_error:R.color.sb_muted,unread);
+            TextView preview=text(blocked?"Bạn đã chặn người dùng này":(latest.mine?"Bạn: ":"")+latest.text,
+                    12,blocked?R.color.sb_error:R.color.sb_muted,unread);
             preview.setLineSpacing(0,1f);
             LinearLayout.LayoutParams previewSize=inboxTextSize(preview,-1,0,2,0);
             LinearLayout.LayoutParams nameSize=inboxTextSize(name,-2,0,1,0);
@@ -180,7 +181,7 @@ public final class ChatPages {
             String activity=activityLabel(c.presence,Instant.now());
             if(activity!=null)add(words,meta(activity),0);
 
-            TextView listing=meta("◇  "+product.name+(c.muted?"  ·  Đã tắt thông báo":""));
+            TextView listing=meta("◇  "+(product==null?"Sản phẩm":product.name)+(c.muted?"  ·  Đã tắt thông báo":""));
             listing.setPaddingRelative(0,0,dp(4),0);
             actions.addView(listing,inboxTextSize(listing,0,1,1,0));
             TextView timestamp=meta(latest.time);
@@ -190,14 +191,14 @@ public final class ChatPages {
             actions.addView(timestamp,timeSize);
 
             if(unread){
-                TextView badge=text(c.unread>99?"99+":Integer.toString(c.unread),10,R.color.sb_paper,true);
+                TextView badge=text(ShareBoxViewModel.demo()?(c.unread>99?"99+":Integer.toString(c.unread)):"",10,R.color.sb_paper,true);
                 badge.setTextColor(WHITE);
                 badge.setGravity(Gravity.CENTER);
                 badge.setMaxLines(1);
                 badge.setAutoSizeTextTypeUniformWithConfiguration(8,10,1,android.util.TypedValue.COMPLEX_UNIT_SP);
                 badge.setBackgroundResource(R.drawable.sb_unread_badge);
-                badge.setContentDescription(getResources().getQuantityString(
-                        R.plurals.sb_conversation_unread,c.unread,c.unread));
+                badge.setContentDescription(ShareBoxViewModel.demo()?getResources().getQuantityString(
+                        R.plurals.sb_conversation_unread,c.unread,c.unread):getString(R.string.sb_notification_unread));
                 int badgeSide=getResources().getDimensionPixelSize(R.dimen.sb_inbox_badge);
                 LinearLayout.LayoutParams badgeSize=new LinearLayout.LayoutParams(badgeSide,badgeSide);
                 badgeSize.setMarginStart(dp(4));
@@ -211,12 +212,15 @@ public final class ChatPages {
             int menuInset=getResources().getDimensionPixelSize(R.dimen.sb_inbox_menu_inset);
             menu.setBackground(new InsetDrawable(indicator,menuInset));
             menu.setPadding(dp(13),dp(13),dp(13),dp(13));
-            actions.addView(menu);
+            if(ShareBoxViewModel.demo())actions.addView(menu);
             add(words,actions,0);
             words.addView(preview,previewSize);
             weight(row,words);
             add(panel,row,0);
-            click(panel,unread?R.drawable.sb_tint:R.drawable.sb_card,()->openChat(product));
+            click(panel,unread?R.drawable.sb_tint:R.drawable.sb_card,()->{
+                if(ShareBoxViewModel.demo()&&product!=null)openChat(product);
+                else open(R.id.chat,c.id);
+            });
             return panel;
         }
 
@@ -257,6 +261,21 @@ public final class ChatPages {
         private final ActivityResultLauncher<String> imagePicker=registerForActivityResult(new ActivityResultContracts.GetContent(),this::attach);
         public Chat(){super(R.layout.screen_chat);}
         @Override protected void render(){
+            if(!ShareBoxViewModel.demo()){
+                Conversation thread=state.chats.get(itemId());
+                if(thread==null){missing("Không tìm thấy cuộc trò chuyện");return;}
+                header(thread.name);
+                Product listing=state.product(thread.productId);
+                if(listing!=null){
+                    LinearLayout info=panel();
+                    add(info,productSummary(listing,listing.price()),0);
+                    click(info,R.drawable.sb_card,()->open(R.id.product,listing.id));
+                    add(frame.above,info,2);
+                }
+                renderMessages(thread,false);
+                note(frame.footer,getString(R.string.sb_live_operation_unavailable),R.color.sb_warning);
+                return;
+            }
             Product p=product();
             if(p==null){missing("Không tìm thấy cuộc trò chuyện");return;}
             Conversation c=vm.chat(p);

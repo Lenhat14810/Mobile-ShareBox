@@ -1,7 +1,6 @@
 package com.example.sharebox.ui;
 
-import android.os.Handler;
-import android.os.Looper;
+import android.text.InputFilter;
 import android.text.InputType;
 import android.text.method.HideReturnsTransformationMethod;
 import android.text.method.PasswordTransformationMethod;
@@ -17,101 +16,218 @@ import com.example.sharebox.databinding.ComponentPasswordBinding;
 public final class AuthPages {
     private AuthPages(){}
     public static final class Splash extends Page {
-        private final Handler timer=new Handler(Looper.getMainLooper());
-        private int value;
-        private final Runnable progress=new Runnable(){
-            @Override public void run(){
-                value=Math.min(100,value+(value<65?8:4));
-                updateProgress();
-                if(value<100)timer.postDelayed(this,80);
-                else timer.postDelayed(finish,300);
-            }
-        };
-        private final Runnable finish=()->host.reset(R.id.auth);
         public Splash(){super(R.layout.screen_splash);}
-        @Override protected void render(){updateProgress();}
-        private void updateProgress(){
+        @Override protected void render(){
             ProgressBar bar=requireView().findViewById(R.id.splash_progress);
             TextView hint=requireView().findViewById(R.id.splash_hint);
-            bar.setProgress(value);
-            hint.setText(getString(R.string.sb_loading_progress,value));
-        }
-        @Override public void onResume(){
-            super.onResume();
-            // The demo repository initializes synchronously when the Activity creates its ViewModel.
-            if(value<100)timer.post(progress);
-            else timer.postDelayed(finish,300);
-        }
-        @Override public void onPause(){
-            timer.removeCallbacksAndMessages(null);
-            super.onPause();
+            bar.setIndeterminate(true);
+            hint.setText(R.string.sb_auth_checking);
         }
     }
 
     public static final class Auth extends Page {
-        private boolean submitting;
+        private boolean observingSession;
         private OnBackPressedCallback backToLogin;
+        private SupabaseSessionViewModel.Stage renderedStage;
+        private TextView authFeedback, authSubmit, authResend;
         public Auth(){super(R.layout.screen_auth);}
+        @Override public void onStart(){
+            super.onStart();
+            if(!observingSession){
+                observingSession=true;
+                host.authSession().observe().observe(getViewLifecycleOwner(),session->{
+                    if(session.stage==SupabaseSessionViewModel.Stage.READY)return;
+                    if(session.stage==SupabaseSessionViewModel.Stage.SIGNED_OUT && isRecovering()){
+                        memory.putInt("mode",0);
+                        memory.putString("email",session.email);
+                    }
+                    if(session.stage!=renderedStage)refresh();
+                    else showAuthFeedback(session);
+                });
+            }
+        }
         @Override protected void render(){
-            int mode=memory.getInt("mode");
+            SupabaseSessionViewModel auth=host.authSession();
+            renderedStage=auth.current().stage;
+            authFeedback=authSubmit=authResend=null;
+            if(renderedStage==SupabaseSessionViewModel.Stage.VERIFY_EMAIL){
+                if(backToLogin!=null)backToLogin.setEnabled(false);
+                verification(auth);
+                return;
+            }
+            boolean retry=renderedStage==SupabaseSessionViewModel.Stage.RETRY;
+            int mode=retry?0:memory.getInt("mode");
             if(backToLogin==null){
-                backToLogin=new OnBackPressedCallback(mode!=0){
-                    @Override public void handleOnBackPressed(){mode(0);}
+                backToLogin=new OnBackPressedCallback(false){
+                    @Override public void handleOnBackPressed(){returnToLogin();}
                 };
                 host.getOnBackPressedDispatcher().addCallback(getViewLifecycleOwner(),backToLogin);
             }
-            backToLogin.setEnabled(mode!=0);
-            boolean registration=mode==1, recover=mode==2;
-            if(mode!=0){
+            boolean recovering=isRecovering();
+            backToLogin.setEnabled(mode!=0||recovering);
+            if(mode!=0||recovering){
                 frame.header.setVisibility(View.VISIBLE);
-                frame.header.addView(icon(R.drawable.sb_ic_back,"Về đăng nhập",()->mode(0)));
+                frame.header.addView(icon(R.drawable.sb_ic_back,getString(R.string.sb_auth_back_to_login),this::returnToLogin));
             }
+            if(recovering){
+                recovery(auth);
+                return;
+            }
+            boolean registration=mode==1, recover=mode==2;
             ComponentAuthHeaderBinding brand=ComponentAuthHeaderBinding.inflate(getLayoutInflater(),frame.above,false);
             brand.authTitle.setText(registration?"Tạo tài khoản":recover?"Quên mật khẩu":"Chào mừng trở lại");
             brand.authSubtitle.setText(registration?"Bắt đầu chia sẻ cùng ShareBox":recover?"Nhập email đăng nhập của bạn":"Đăng nhập để tiếp tục chia sẻ");
             frame.above.addView(brand.getRoot());
+            if(retry){
+                sessionActions(auth, R.string.sb_auth_retry, auth::retry);
+                return;
+            }
             EditText name=registration?field(frame.content,"Họ và tên","Nguyễn Minh Anh","",InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_CAP_WORDS,1):null;
             EditText email=field(frame.content,"Email","minhanh@gmail.com",memory.getString("email",""),InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS,1);
             watch(email,s->memory.putString("email",s));
             EditText pass=recover?null:password(R.string.sb_password_label);
             EditText again=registration?password(R.string.sb_password_confirmation_label):null;
-            if(again!=null)watch(again,s->{if(!s.isEmpty()&&!s.equals(value(pass)))again.setError("Mật khẩu xác nhận không khớp");else again.setError(null);});
+            if(again!=null)watch(again,s->{if(!s.isEmpty()&&!s.equals(pass.getText().toString()))again.setError("Mật khẩu xác nhận không khớp");else again.setError(null);});
             if(!registration&&!recover)add(frame.content,link("Quên mật khẩu?",Gravity.END,()->mode(2)),4);
             TextView feedback=text("",13,R.color.sb_success,true);
-            TextView submit=button(registration?"Đăng ký":recover?"Gửi liên kết":"Đăng nhập",true,()->{
+            TextView submit=button(registration?"Đăng ký":recover?getString(R.string.sb_auth_recovery_send):"Đăng nhập",true,()->{
                 boolean ok=true;
+                String password=pass==null?"":pass.getText().toString();
+                String confirmation=again==null?"":again.getText().toString();
                 if(name!=null && value(name).isEmpty()){name.setError("Vui lòng nhập họ và tên");ok=false;}
                 if(!Patterns.EMAIL_ADDRESS.matcher(value(email)).matches()){email.setError("Email không hợp lệ, ví dụ: ten@gmail.com");ok=false;}
-                if(pass!=null&&value(pass).length()<6){pass.setError("Mật khẩu cần ít nhất 6 ký tự");ok=false;}
-                if(again!=null&&(value(again).isEmpty()||!value(again).equals(value(pass)))){
-                    again.setError(value(again).isEmpty()?"Vui lòng nhập lại mật khẩu":"Mật khẩu xác nhận không khớp");ok=false;
+                if(pass!=null&&password.length()<6){pass.setError("Mật khẩu cần ít nhất 6 ký tự");ok=false;}
+                if(again!=null&&(confirmation.isEmpty()||!confirmation.equals(password))){
+                    again.setError(confirmation.isEmpty()?"Vui lòng nhập lại mật khẩu":"Mật khẩu xác nhận không khớp");ok=false;
                 }
-                if(!ok||submitting)return;
+                if(!ok||auth.current().busy)return;
                 keyboardHide(email);
-                if(recover){
-                    feedback.setText("Đã mô phỏng gửi liên kết đặt lại mật khẩu tới "+value(email)+".");
-                    return;
-                }
-                submitting=true;
-                feedback.setText((registration?"Đăng ký":"Đăng nhập")+" thành công! Đang vào Trang chủ…");
-                feedback.setOnClickListener(v->{if(state.signedIn&&isAdded())host.reset(R.id.home);});
-                vm.authenticate(value(email),name==null?"":value(name),value(pass),registration,()->{
-                    if(frame!=null&&isAdded())host.reset(R.id.home);
-                });
+                if(recover)auth.requestPasswordReset(value(email));
+                else auth.authenticate(value(email),name==null?"":value(name),password,registration);
             });
             add(frame.content,submit,14);
             if(!registration)add(frame.content,feedback,10);
             if(mode==0){
                 TextView or=meta("────────       hoặc       ────────");or.setGravity(Gravity.CENTER);add(frame.content,or,10);
                 add(frame.content,button("G   Tiếp tục với Google",false,()->{
-                    if(submitting)return;
-                    submitting=true;feedback.setText("Đăng nhập mô phỏng thành công! Đang vào Trang chủ…");
-                    vm.authenticate("","","",false,()->{if(frame!=null&&isAdded())host.reset(R.id.home);});
+                    if(auth.current().busy)return;
+                    feedback.setVisibility(View.VISIBLE);
+                    feedback.setText(R.string.sb_auth_google_unavailable);
+                    feedback.setTextColor(color(R.color.sb_muted));
                 }),12);
             }
             add(frame.content,link(mode==0?"Chưa có tài khoản? Đăng ký":"Đã có tài khoản? Đăng nhập",Gravity.CENTER,
                     ()->mode(mode==0?1:0)),registration?0:14);
             if(registration)add(frame.content,feedback,0);
+            authSubmit=submit;
+            authFeedback=feedback;
+            feedback.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+            showAuthFeedback(auth.current());
+        }
+        private boolean isRecovering(){
+            return renderedStage==SupabaseSessionViewModel.Stage.RECOVERY_CODE
+                    || renderedStage==SupabaseSessionViewModel.Stage.RECOVERY_PASSWORD;
+        }
+
+        private void returnToLogin(){
+            if(isRecovering())host.authSession().cancelPasswordReset();
+            else mode(0);
+        }
+
+        private void recovery(SupabaseSessionViewModel auth){
+            SupabaseSessionViewModel.State session=auth.current();
+            boolean enterCode=session.stage==SupabaseSessionViewModel.Stage.RECOVERY_CODE;
+            ComponentAuthHeaderBinding brand=ComponentAuthHeaderBinding.inflate(getLayoutInflater(),frame.above,false);
+            brand.authTitle.setText(enterCode?R.string.sb_auth_recovery_code_title:R.string.sb_auth_recovery_password_title);
+            brand.authSubtitle.setText(enterCode?getString(R.string.sb_auth_recovery_code_instruction,session.email)
+                    :getString(R.string.sb_auth_recovery_password_instruction));
+            frame.above.addView(brand.getRoot());
+
+            if(enterCode){
+                EditText code=field(frame.content,getString(R.string.sb_auth_recovery_code_label),
+                        getString(R.string.sb_auth_recovery_code_hint),"",InputType.TYPE_CLASS_NUMBER,1);
+                code.setFilters(new InputFilter[]{new InputFilter.LengthFilter(10)});
+                code.setSaveEnabled(false);
+                sessionSubmit(R.string.sb_auth_recovery_verify,()->{
+                    if(auth.current().busy)return;
+                    String otp=value(code);
+                    if(!otp.matches("[0-9]{6,10}")){
+                        code.setError(getString(R.string.sb_auth_recovery_code_format));
+                        return;
+                    }
+                    keyboardHide(code);
+                    auth.verifyPasswordResetCode(otp);
+                });
+                authResend=button(getString(R.string.sb_auth_recovery_resend),false,()->auth.requestPasswordReset(session.email));
+                add(frame.content,authResend,8);
+            }else{
+                EditText next=password(R.string.sb_auth_recovery_new_password);
+                EditText again=password(R.string.sb_password_confirmation_label);
+                sessionSubmit(R.string.sb_auth_recovery_save,()->{
+                    if(auth.current().busy)return;
+                    String newPassword=next.getText().toString();
+                    if(newPassword.length()<6){
+                        next.setError(getString(R.string.sb_auth_weak_password));
+                        return;
+                    }
+                    if(!newPassword.equals(again.getText().toString())){
+                        again.setError(getString(R.string.sb_auth_recovery_password_mismatch));
+                        return;
+                    }
+                    keyboardHide(again);
+                    auth.completePasswordReset(newPassword);
+                });
+            }
+            showAuthFeedback(session);
+        }
+
+        private void verification(SupabaseSessionViewModel auth){
+            SupabaseSessionViewModel.State session=auth.current();
+            ComponentAuthHeaderBinding brand=ComponentAuthHeaderBinding.inflate(getLayoutInflater(),frame.above,false);
+            brand.authTitle.setText(R.string.sb_auth_verify_title);
+            brand.authSubtitle.setText(getString(R.string.sb_auth_verify_instruction,session.email));
+            frame.above.addView(brand.getRoot());
+            EditText pass = password(R.string.sb_password_label);
+            sessionActions(auth, R.string.sb_auth_verify_check, () -> {
+                if (auth.current().busy) return;
+                String password = pass.getText().toString();
+                if (password.length() < 6) {
+                    pass.setError(getString(R.string.sb_auth_weak_password));
+                    return;
+                }
+                keyboardHide(pass);
+                auth.signInAfterVerification(password);
+            });
+        }
+
+        private void sessionSubmit(int submitLabel,Runnable submit){
+            authFeedback=meta("");
+            authFeedback.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+            add(frame.content,authFeedback,0);
+            authSubmit=button(getString(submitLabel),true,submit);
+            add(frame.content,authSubmit,12);
+        }
+
+        private void sessionActions(SupabaseSessionViewModel auth, int submitLabel, Runnable submit){
+            sessionSubmit(submitLabel,submit);
+            if(renderedStage==SupabaseSessionViewModel.Stage.VERIFY_EMAIL){
+                authResend=button(getString(R.string.sb_auth_verify_resend),false,auth::resend);
+                add(frame.content,authResend,8);
+            }
+            add(frame.content,button(getString(R.string.sb_auth_sign_out),false,()->{
+                memory.clear();
+                auth.signOut();
+            }),8);
+            showAuthFeedback(auth.current());
+        }
+        private void showAuthFeedback(SupabaseSessionViewModel.State session){
+            if(authSubmit!=null)authSubmit.setEnabled(!session.busy);
+            if(authResend!=null)authResend.setEnabled(!session.busy);
+            if(authFeedback!=null){
+                authFeedback.setVisibility(session.message==0?View.GONE:View.VISIBLE);
+                if(session.message!=0)authFeedback.setText(session.message);
+                authFeedback.setTextColor(color(session.failure?R.color.sb_error:R.color.sb_muted));
+            }
         }
         private TextView link(String label,int gravity,Runnable action){
             TextView link=text(label,14,R.color.sb_ink,true);
@@ -122,6 +238,7 @@ public final class AuthPages {
             ComponentPasswordBinding form=ComponentPasswordBinding.inflate(getLayoutInflater(),frame.content,false);
             form.passwordLabel.setText(title);
             form.passwordInput.setTypeface(android.graphics.Typeface.DEFAULT);
+            form.passwordInput.setSaveEnabled(false);
             EditText p=form.passwordInput;
             form.passwordVisibility.setOnClickListener(v->{
                 boolean show=p.getTransformationMethod() instanceof PasswordTransformationMethod;
@@ -134,7 +251,16 @@ public final class AuthPages {
             add(frame.content,form.getRoot(),12);
             return p;
         }
-        private void mode(int mode){if(!submitting){memory.putInt("mode",mode);refresh();}}
-        @Override public void onDestroyView(){backToLogin=null;super.onDestroyView();}
+        private void mode(int mode){
+            if(host.authSession().current().busy)return;
+            memory.putInt("mode",mode);
+            refresh();
+        }
+        @Override public void onDestroyView(){
+            backToLogin=null;
+            observingSession=false;
+            authFeedback=authSubmit=authResend=null;
+            super.onDestroyView();
+        }
     }
 }

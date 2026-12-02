@@ -9,6 +9,7 @@ import android.graphics.drawable.RippleDrawable;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.InsetDrawable;
 import android.os.Bundle;
+import android.os.SystemClock;
 import android.text.method.PasswordTransformationMethod;
 import android.view.View;
 import android.widget.EditText;
@@ -17,10 +18,15 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 import androidx.core.graphics.ColorUtils;
 import androidx.navigation.fragment.NavHostFragment;
+import androidx.test.core.app.ActivityScenario;
 import androidx.test.ext.junit.rules.ActivityScenarioRule;
 import androidx.test.ext.junit.runners.AndroidJUnit4;
 import androidx.test.espresso.NoMatchingViewException;
+import org.junit.Before;
+import com.example.sharebox.ui.SupabaseSessionViewModel;
+import java.util.concurrent.atomic.AtomicReference;
 import org.junit.Rule;
+import org.junit.rules.TestName;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import static androidx.test.espresso.Espresso.onView;
@@ -53,15 +59,40 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertSame;
+import static org.junit.Assume.assumeTrue;
 import static com.example.sharebox.data.Models.*;
 
 @RunWith(AndroidJUnit4.class)
 public final class ShareBoxInstrumentedTest {
     @Rule public final ActivityScenarioRule<MainActivity> activity=new ActivityScenarioRule<>(MainActivity.class);
 
+    @Rule public final TestName testName=new TestName();
+
+    @Before public void requireExpectedSupabaseSession(){
+        String method=testName.getMethodName();
+        boolean signedOut="splashOpensLoginWithoutAStartupBackStack".equals(method)
+                ||"registrationTogglesPasswordIconAndMask".equals(method);
+        requireSession(activity.getScenario(),!signedOut);
+    }
+
+    static void requireSession(ActivityScenario<MainActivity> scenario,boolean signedIn){
+        var expected=signedIn?SupabaseSessionViewModel.Stage.READY:SupabaseSessionViewModel.Stage.SIGNED_OUT;
+        var current=new AtomicReference<SupabaseSessionViewModel.State>();
+        long deadline=SystemClock.uptimeMillis()+30000;
+        do{
+            scenario.onActivity(a->current.set(a.authSession().current()));
+            var state=current.get();
+            if(!state.busy){
+                assumeTrue(signedIn?"Sign in with a verified Supabase test account first":"Use a signed-out test device",
+                        state.stage==expected);
+                return;
+            }
+            SystemClock.sleep(100);
+        }while(SystemClock.uptimeMillis()<deadline);
+        throw new AssertionError("Supabase session did not settle before the UI test");
+    }
+
     @Test public void authenticationAndFeatureDestinations() {
-        shown("Chào mừng trở lại");
-        tap("G   Tiếp tục với Google");
         shown("Sản phẩm nổi bật");
         tap("Khám phá");
         onView(withText("7 kết quả")).check(doesNotExist());
@@ -175,6 +206,8 @@ public final class ShareBoxInstrumentedTest {
         onView(withText("Chạm để tiếp tục")).check(doesNotExist());
         shown("Chào mừng trở lại");
         shown("Đăng nhập");
+        tap("G   Tiếp tục với Google");
+        onView(withText(R.string.sb_auth_google_unavailable)).check(matches(isDisplayed()));
         onView(withText("Khám phá đồ dùng")).check(doesNotExist());
         activity.getScenario().onActivity(a->{
             var host=(NavHostFragment)a.getSupportFragmentManager().findFragmentById(R.id.nav_host);
@@ -1039,7 +1072,7 @@ public final class ShareBoxInstrumentedTest {
             assertTextFits(finance);
             assertEquals(touchTarget,view.getWidth());
             assertEquals(touchTarget,avatar.getWidth());
-            assertEquals("Mở hồ sơ của Nguyễn Minh Anh",avatar.getContentDescription());
+            assertEquals("Mở hồ sơ của "+username.getText(),avatar.getContentDescription());
             assertEquals(avatar.getWidth(),avatar.getHeight());
             assertTrue(avatar.getClipToOutline());
             Outline outline=new Outline();
