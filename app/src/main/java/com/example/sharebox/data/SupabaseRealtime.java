@@ -1,9 +1,9 @@
-package com.example.sharebox.data;
+package com.example.shareboxapp.data;
 
 import android.os.Handler;
 import android.os.Looper;
 
-import com.example.sharebox.BuildConfig;
+import com.example.shareboxapp.BuildConfig;
 
 import org.json.JSONArray;
 import org.json.JSONException;

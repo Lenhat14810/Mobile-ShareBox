@@ -1,4 +1,4 @@
-package com.example.sharebox.ui;
+package com.example.shareboxapp.ui;
 
 import android.graphics.drawable.ClipDrawable;
 import android.graphics.drawable.Drawable;
@@ -9,8 +9,8 @@ import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import androidx.appcompat.content.res.AppCompatResources;
-import com.example.sharebox.R;
-import com.example.sharebox.data.Models.UserRating;
+import com.example.shareboxapp.R;
+import com.example.shareboxapp.data.Models.UserRating;
 import java.text.NumberFormat;
 import java.util.Locale;
 import java.util.OptionalDouble;

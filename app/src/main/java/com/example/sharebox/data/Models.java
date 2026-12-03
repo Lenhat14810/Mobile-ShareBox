@@ -1,4 +1,4 @@
-package com.example.sharebox.data;
+package com.example.shareboxapp.data;
 
 import java.time.Instant;
 

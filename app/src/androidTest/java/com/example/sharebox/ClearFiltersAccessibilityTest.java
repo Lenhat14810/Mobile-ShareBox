@@ -1,4 +1,4 @@
-package com.example.sharebox;
+package com.example.shareboxapp;
 
 import android.accessibilityservice.AccessibilityServiceInfo;
 import android.app.UiAutomation;
@@ -38,7 +38,7 @@ public final class ClearFiltersAccessibilityTest {
     private void verifyClearFilters(boolean dark) throws java.util.concurrent.TimeoutException {
         activity.getScenario().onActivity(a->{a.reset(R.id.home);a.dark(dark);});
         awaitNode(n->(dark?"Chế độ sáng":"Chế độ tối").contentEquals(description(n)));
-        click(awaitNode(n->"com.example.sharebox:id/nav_explore".equals(n.getViewIdResourceName())));
+        click(awaitNode(n->"com.example.shareboxapp:id/nav_explore".equals(n.getViewIdResourceName())));
         activity.getScenario().onActivity(a->assertTrue(
                 (a.getResources().getConfiguration().uiMode&Configuration.UI_MODE_NIGHT_MASK)==
                         (dark?Configuration.UI_MODE_NIGHT_YES:Configuration.UI_MODE_NIGHT_NO)));

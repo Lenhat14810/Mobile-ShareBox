@@ -1,6 +1,6 @@
-package com.example.sharebox.data;
+package com.example.shareboxapp.data;
 
-import com.example.sharebox.BuildConfig;
+import com.example.shareboxapp.BuildConfig;
 
 import java.io.IOException;
 

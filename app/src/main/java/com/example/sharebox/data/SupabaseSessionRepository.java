@@ -1,12 +1,19 @@
-package com.example.sharebox.data;
+package com.example.shareboxapp.data;
 
 import android.content.Context;
+
+import com.example.shareboxapp.BuildConfig;
 
 import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.security.SecureRandom;
+import java.util.Base64;
 import java.util.concurrent.TimeUnit;
 
 import javax.crypto.AEADBadTagException;
@@ -27,32 +34,53 @@ import retrofit2.http.POST;
 import retrofit2.http.PUT;
 import retrofit2.http.Query;
 
-import static com.example.sharebox.data.Models.Profile;
-import static com.example.sharebox.data.Models.UserRating;
+import static com.example.shareboxapp.data.Models.Profile;
+import static com.example.shareboxapp.data.Models.UserRating;
 
 public final class SupabaseSessionRepository {
+    private static final String EMAIL_CONFIRM_REDIRECT = "https://lenhat14810.github.io/sharebox-confirm/";
+    public static final String EMAIL_CONFIRM_CALLBACK = BuildConfig.APPLICATION_ID + "://auth/confirm";
+    private static final int EMAIL_RESEND_SECONDS = 60;
     private static final String PROFILE_COLUMNS = "id,display_name,region,bio,rating_average,rating_count";
     private static final MediaType JSON = MediaType.get("application/json; charset=utf-8");
     private final Api api;
-    private final Api signupApi;
+    private final Api emailRequestApi;
     private final SupabaseSessionStore store;
+    private final SupabaseSessionStore pendingConfirmation;
     private JSONObject tokens;
     private String recoveryToken;
 
     public static final class Failure extends IOException {
         public final int status;
         public final String code;
+        public final int retryAfterSeconds;
 
         Failure(int status, String code) {
+            this(status, code, 0);
+        }
+
+        private Failure(int status, String code, int retryAfterSeconds) {
             super(code);
             this.status = status;
             this.code = code;
+            this.retryAfterSeconds = retryAfterSeconds;
+        }
+
+        public boolean rateLimited() {
+            return status == 429 || "over_email_send_rate_limit".equals(code)
+                    || "over_request_rate_limit".equals(code);
         }
 
         public boolean invalidSession() {
             return status == 401 || "refresh_token_not_found".equals(code)
                     || "refresh_token_already_used".equals(code) || "session_not_found".equals(code)
                     || "bad_jwt".equals(code) || "user_not_found".equals(code) || "user_banned".equals(code);
+        }
+    }
+
+    public static final class EmailRequestUncertain extends IOException {
+        private EmailRequestUncertain(Exception cause) {
+            super(cause);
         }
     }
 
@@ -66,10 +94,23 @@ public final class SupabaseSessionRepository {
         }
     }
 
+    public static final class PendingEmail {
+        public final String email;
+        public final long resendDelayMillis;
+
+        private PendingEmail(String email, long resendDelayMillis) {
+            this.email = email;
+            this.resendDelayMillis = resendDelayMillis;
+        }
+    }
+
     public interface Api {
-        @POST("auth/v1/signup") Call<ResponseBody> signUp(@Body RequestBody body);
+        @POST("auth/v1/signup") Call<ResponseBody> signUp(@Query("redirect_to") String redirect,
+                @Body RequestBody body);
         @POST("auth/v1/token") Call<ResponseBody> token(@Query("grant_type") String grant, @Body RequestBody body);
-        @POST("auth/v1/resend") Call<ResponseBody> resend(@Body RequestBody body);
+        @POST("auth/v1/resend") Call<ResponseBody> resendConfirmation(@Query("redirect_to") String redirect,
+                @Body RequestBody body);
+        @POST("functions/v1/sharebox-email-verification") Call<ResponseBody> emailVerification(@Body RequestBody body);
         @POST("auth/v1/recover") Call<ResponseBody> recover(@Body RequestBody body);
         @POST("auth/v1/verify") Call<ResponseBody> verify(@Body RequestBody body);
         @POST("auth/v1/logout") Call<ResponseBody> signOut(@Header("Authorization") String authorization,
@@ -86,22 +127,166 @@ public final class SupabaseSessionRepository {
 
     public SupabaseSessionRepository(Context context) {
         store = new SupabaseSessionStore(context);
+        pendingConfirmation = new SupabaseSessionStore(context, "supabase-email-confirmation-v1");
         api = SupabaseClient.REST.create(Api.class);
-        signupApi = SupabaseClient.REST.newBuilder().client(signupClient(SupabaseClient.HTTP)).build().create(Api.class);
+        emailRequestApi = SupabaseClient.REST.newBuilder()
+                .client(emailRequestClient(SupabaseClient.HTTP)).build().create(Api.class);
     }
 
     public void register(String email, String name, String password) throws Exception {
-        RequestBody request = body("email", email, "password", password,
-                "data", new JSONObject().put("display_name", name));
-        JSONObject response = object(signupApi.signUp(oneShotSignup(request)));
-        if (!response.optString("access_token").isEmpty()) {
+        String verifier = randomProof();
+        String statusProof = randomProof();
+        EmailRequestBody request = new EmailRequestBody(body("email", email, "password", password,
+                "data", new JSONObject().put("display_name", name)
+                        .put("sharebox_verification_hash", pkceChallenge(statusProof)),
+                "code_challenge", pkceChallenge(verifier), "code_challenge_method", "s256"));
+        String previous = readPendingConfirmation();
+        JSONObject pending = new JSONObject().put("email", email).put("verifier", verifier)
+                .put("proof", statusProof).put("waiting", true);
+        saveResendDeadline(pending, EMAIL_RESEND_SECONDS);
+
+        String result;
+        try {
+            result = executeEmailRequest(emailRequestApi.signUp(EMAIL_CONFIRM_REDIRECT, request), request);
+        } catch (EmailRequestUncertain error) {
+            // Supabase could already have sent the email for this verifier.
+            throw error;
+        } catch (IOException error) {
+            restorePendingConfirmation(previous);
+            throw error;
+        }
+        JSONObject response;
+        try {
+            response = new JSONObject(result);
+        } catch (JSONException error) {
+            throw new EmailRequestUncertain(error);
+        }
+        String token = value(response, "access_token");
+        if (!token.isEmpty()) {
             // Confirmation is required for ShareBox. Discard any session returned by a misconfigured project.
-            revoke(response.getString("access_token"));
+            revoke(token);
+            restorePendingConfirmation(previous);
             throw new Failure(0, "confirmation_required");
+        }
+        JSONArray identities = response.optJSONArray("identities");
+        if (identities != null && identities.length() == 0) {
+            restorePendingConfirmation(previous);
+            throw new Failure(0, "signup_not_completed");
+        }
+        String id = value(response, "id");
+        if (!id.isEmpty()) {
+            try {
+                pending.put("user_id", id);
+                saveResendDeadline(pending, EMAIL_RESEND_SECONDS);
+            } catch (Exception error) {
+                throw new EmailRequestUncertain(error);
+            }
         }
     }
 
-    static OkHttpClient signupClient(OkHttpClient base) {
+    public PendingEmail pendingEmailWaiting() throws Exception {
+        JSONObject pending = pendingEmail();
+        if (pending == null || !pending.optBoolean("waiting", true)) return null;
+        String email = value(pending, "email");
+        if (email.isEmpty()) return null;
+        long remaining = Math.max(0, pending.optLong("resend_at") - System.currentTimeMillis());
+        return new PendingEmail(email, remaining);
+    }
+
+    public void dismissEmailWaiting() throws Exception {
+        JSONObject pending = pendingEmail();
+        if (pending != null) pendingConfirmation.write(pending.put("waiting", false).toString());
+    }
+
+    public String checkEmailConfirmation() throws Exception {
+        JSONObject pending = pendingEmail();
+        if (pending == null) return null;
+        String userId = value(pending, "user_id");
+        String proof = value(pending, "proof");
+        if (userId.isEmpty() || proof.isEmpty()) return null;
+        JSONObject result = object(api.emailVerification(body("action", "status", "user_id", userId, "proof", proof)));
+        if (!result.optBoolean("verified")) return null;
+        String email = pending.getString("email");
+        pendingConfirmation.clear();
+        return email;
+    }
+
+    public boolean verifyEmailTicket(String ticket) throws Exception {
+        return object(api.emailVerification(body("action", "result", "ticket", ticket))).optBoolean("verified");
+    }
+
+    public void resendEmailConfirmation() throws Exception {
+        JSONObject pending = pendingEmail();
+        if (pending == null) throw new Failure(0, "confirmation_not_pending");
+        EmailRequestBody request = new EmailRequestBody(body("type", "signup", "email", pending.getString("email"),
+                "code_challenge", pkceChallenge(pending.getString("verifier")), "code_challenge_method", "s256"));
+        saveResendDeadline(pending, EMAIL_RESEND_SECONDS);
+        try {
+            executeEmailRequest(emailRequestApi.resendConfirmation(EMAIL_CONFIRM_REDIRECT, request), request);
+        } catch (Failure failure) {
+            if (failure.retryAfterSeconds > EMAIL_RESEND_SECONDS) {
+                saveResendDeadline(pending, failure.retryAfterSeconds);
+            }
+            throw failure;
+        }
+    }
+
+    private JSONObject pendingEmail() throws Exception {
+        String saved = readPendingConfirmation();
+        return saved == null ? null : new JSONObject(saved);
+    }
+
+    private void saveResendDeadline(JSONObject pending, int seconds) throws Exception {
+        pendingConfirmation.write(pending.put("resend_at", System.currentTimeMillis() + seconds * 1000L).toString());
+    }
+
+    private static String randomProof() {
+        byte[] entropy = new byte[32];
+        new SecureRandom().nextBytes(entropy);
+        return Base64.getUrlEncoder().withoutPadding().encodeToString(entropy);
+    }
+
+    public String confirmEmail(String code) throws Exception {
+        String saved = readPendingConfirmation();
+        if (saved == null) throw new Failure(0, "confirmation_not_pending");
+        JSONObject pending = new JSONObject(saved);
+        JSONObject response = object(api.token("pkce",
+                body("auth_code", code, "code_verifier", pending.getString("verifier"))));
+        try {
+            JSONObject user = response.getJSONObject("user");
+            verifyUser(user);
+            String email = value(user, "email");
+            if (email.isEmpty() || !pending.getString("email").equalsIgnoreCase(email)) {
+                throw new Failure(403, "confirmation_email_mismatch");
+            }
+            pendingConfirmation.clear();
+            return email;
+        } finally {
+            // The exchange only proves confirmation. Login remains a separate password grant.
+            revoke(value(response, "access_token"));
+        }
+    }
+
+    private String readPendingConfirmation() throws Exception {
+        try {
+            return pendingConfirmation.read();
+        } catch (AEADBadTagException corrupted) {
+            pendingConfirmation.clear();
+            return null;
+        }
+    }
+
+    private void restorePendingConfirmation(String previous) throws Exception {
+        if (previous == null) pendingConfirmation.clear();
+        else pendingConfirmation.write(previous);
+    }
+
+    static String pkceChallenge(String verifier) throws NoSuchAlgorithmException {
+        byte[] hash = MessageDigest.getInstance("SHA-256").digest(verifier.getBytes(StandardCharsets.US_ASCII));
+        return Base64.getUrlEncoder().withoutPadding().encodeToString(hash);
+    }
+
+    static OkHttpClient emailRequestClient(OkHttpClient base) {
         return base.newBuilder()
                 .retryOnConnectionFailure(true)
                 .connectTimeout(5, TimeUnit.SECONDS)
@@ -109,25 +294,43 @@ public final class SupabaseSessionRepository {
                 .build();
     }
 
-    static RequestBody oneShotSignup(RequestBody request) {
-        // An alternate route can be tried before transmission. Never replay a signup body.
-        return new RequestBody() {
-            @Override public MediaType contentType() {
-                return request.contentType();
-            }
+    static final class EmailRequestBody extends RequestBody {
+        private final RequestBody request;
+        private boolean started;
 
-            @Override public long contentLength() throws IOException {
-                return request.contentLength();
-            }
+        EmailRequestBody(RequestBody request) {
+            this.request = request;
+        }
 
-            @Override public boolean isOneShot() {
-                return true;
-            }
+        @Override public MediaType contentType() {
+            return request.contentType();
+        }
 
-            @Override public void writeTo(BufferedSink sink) throws IOException {
-                request.writeTo(sink);
-            }
-        };
+        @Override public long contentLength() throws IOException {
+            return request.contentLength();
+        }
+
+        @Override public boolean isOneShot() {
+            // OkHttp may try another address before transmission.
+            return true;
+        }
+
+        @Override public void writeTo(BufferedSink sink) throws IOException {
+            started = true;
+            request.writeTo(sink);
+        }
+    }
+
+    static String executeEmailRequest(Call<ResponseBody> call, EmailRequestBody request) throws IOException {
+        try {
+            return execute(call);
+        } catch (Failure error) {
+            if (error.status < 500) throw error;
+            throw new EmailRequestUncertain(error);
+        } catch (IOException error) {
+            if (!request.started) throw error;
+            throw new EmailRequestUncertain(error);
+        }
     }
 
     public void signIn(String email, String password) throws Exception {
@@ -141,8 +344,23 @@ public final class SupabaseSessionRepository {
         saveTokens(response);
     }
 
-    public void resend(String email) throws Exception {
-        execute(api.resend(body("type", "signup", "email", email)));
+    public void signInWithGoogleIdToken(String idToken, String rawNonce) throws Exception {
+        if (idToken == null || idToken.isEmpty() || rawNonce == null || rawNonce.isEmpty()) {
+            throw new Failure(400, "google_token_missing");
+        }
+        JSONObject response = object(api.token("id_token",
+                body("provider", "google", "id_token", idToken, "nonce", rawNonce)));
+        String accessToken = value(response, "access_token");
+        try {
+            if (accessToken.isEmpty() || value(response, "refresh_token").isEmpty()) {
+                throw new Failure(0, "google_session_missing");
+            }
+            verifyUser(response.getJSONObject("user"));
+            saveTokens(response);
+        } catch (Exception error) {
+            revoke(accessToken);
+            throw error;
+        }
     }
 
     public void requestPasswordReset(String email) throws Exception {
@@ -338,14 +556,23 @@ public final class SupabaseSessionRepository {
         }
         String code = "request_failed";
         try (ResponseBody data = result.errorBody()) {
-            if (data != null) {
+            if (data != null && data.contentLength() != 0) {
                 JSONObject error = new JSONObject(data.string());
                 code = error.optString("error_code", error.optString("code", code));
             }
         } catch (JSONException ignored) {
             // Non-JSON errors are mapped using the HTTP status.
         }
-        throw new Failure(result.code(), code);
+        int retryAfterSeconds = 0;
+        String retryAfter = result.headers().get("Retry-After");
+        if (retryAfter != null) {
+            try {
+                retryAfterSeconds = Math.max(0, Integer.parseInt(retryAfter));
+            } catch (NumberFormatException ignored) {
+                // A missing or unsupported delay uses the app's default wait.
+            }
+        }
+        throw new Failure(result.code(), code, retryAfterSeconds);
     }
 
     private static final class ProfileWrite {

@@ -1,4 +1,4 @@
-package com.example.sharebox;
+package com.example.shareboxapp;
 
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
@@ -23,7 +23,7 @@ import androidx.test.ext.junit.rules.ActivityScenarioRule;
 import androidx.test.ext.junit.runners.AndroidJUnit4;
 import androidx.test.espresso.NoMatchingViewException;
 import org.junit.Before;
-import com.example.sharebox.ui.SupabaseSessionViewModel;
+import com.example.shareboxapp.ui.SupabaseSessionViewModel;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.Rule;
 import org.junit.rules.TestName;
@@ -60,7 +60,7 @@ import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertSame;
 import static org.junit.Assume.assumeTrue;
-import static com.example.sharebox.data.Models.*;
+import static com.example.shareboxapp.data.Models.*;
 
 @RunWith(AndroidJUnit4.class)
 public final class ShareBoxInstrumentedTest {
@@ -71,7 +71,8 @@ public final class ShareBoxInstrumentedTest {
     @Before public void requireExpectedSupabaseSession(){
         String method=testName.getMethodName();
         boolean signedOut="splashOpensLoginWithoutAStartupBackStack".equals(method)
-                ||"registrationTogglesPasswordIconAndMask".equals(method);
+                ||"registrationTogglesPasswordIconAndMask".equals(method)
+                ||"missingGoogleTokenKeepsLoginOpen".equals(method);
         requireSession(activity.getScenario(),!signedOut);
     }
 
@@ -206,8 +207,7 @@ public final class ShareBoxInstrumentedTest {
         onView(withText("Chạm để tiếp tục")).check(doesNotExist());
         shown("Chào mừng trở lại");
         shown("Đăng nhập");
-        tap("G   Tiếp tục với Google");
-        onView(withText(R.string.sb_auth_google_unavailable)).check(matches(isDisplayed()));
+        onView(withText(R.string.sb_auth_google_continue)).perform(scrollTo()).check(matches(isDisplayed()));
         onView(withText("Khám phá đồ dùng")).check(doesNotExist());
         activity.getScenario().onActivity(a->{
             var host=(NavHostFragment)a.getSupportFragmentManager().findFragmentById(R.id.nav_host);
@@ -218,6 +218,29 @@ public final class ShareBoxInstrumentedTest {
             assertFalse(a.model.state.signedIn);
         });
         pressBackUnconditionally();
+    }
+
+    @Test public void missingGoogleTokenKeepsLoginOpen() throws InterruptedException {
+        var finished=new java.util.concurrent.CountDownLatch(1);
+        activity.getScenario().onActivity(a->{
+            var auth=a.authSession();
+            auth.signInWithGoogleIdToken("","");
+            auth.observe().observe(a,session->{
+                if(!session.busy)finished.countDown();
+            });
+        });
+        assertTrue("Google sign-in did not finish",finished.await(10,java.util.concurrent.TimeUnit.SECONDS));
+        activity.getScenario().onActivity(a->{
+            var session=a.authSession().current();
+            assertEquals(SupabaseSessionViewModel.Stage.SIGNED_OUT,session.stage);
+            assertEquals(R.string.sb_auth_google_token_rejected,session.message);
+            assertTrue(session.failure);
+            assertNull(session.account);
+            var nav=(NavHostFragment)a.getSupportFragmentManager().findFragmentById(R.id.nav_host);
+            assertNotNull(nav);
+            assertEquals(R.id.auth,nav.getNavController().getCurrentDestination().getId());
+        });
+        onView(withText(R.string.sb_auth_google_token_rejected)).perform(scrollTo()).check(matches(isDisplayed()));
     }
 
     @Test public void registrationTogglesPasswordIconAndMask() {
@@ -555,7 +578,7 @@ public final class ShareBoxInstrumentedTest {
         var filter=new android.content.IntentFilter(android.content.Intent.ACTION_GET_CONTENT);
         filter.addCategory(android.content.Intent.CATEGORY_OPENABLE);
         filter.addDataType("image/*");
-        var uri=android.net.Uri.parse("android.resource://com.example.sharebox/"+R.drawable.welcome_art);
+        var uri=android.net.Uri.parse("android.resource://com.example.shareboxapp/"+R.drawable.welcome_art);
         var result=new android.app.Instrumentation.ActivityResult(android.app.Activity.RESULT_OK,new android.content.Intent().setData(uri));
         var monitor=instrumentation.addMonitor(filter,result,true);
         try{
@@ -1165,9 +1188,9 @@ public final class ShareBoxInstrumentedTest {
 
     @Test public void exploreCarouselsKeepTheirOwnPositionsAfterRecycling(){
         startAtHome();
-        String[] images={"android.resource://com.example.sharebox/"+R.drawable.camera_art,
-                "android.resource://com.example.sharebox/"+R.drawable.book_art,
-                "android.resource://com.example.sharebox/"+R.drawable.drill_art};
+        String[] images={"android.resource://com.example.shareboxapp/"+R.drawable.camera_art,
+                "android.resource://com.example.shareboxapp/"+R.drawable.book_art,
+                "android.resource://com.example.shareboxapp/"+R.drawable.drill_art};
         activity.getScenario().onActivity(a->{
             a.model.state.products.add(carouselProduct(101,"Bộ ảnh A",DEMO.plusDays(3),java.util.Arrays.asList(images)));
             a.model.state.products.add(carouselProduct(102,"Bộ ảnh B",DEMO.plusDays(2),java.util.Arrays.asList(images[1],images[2])));

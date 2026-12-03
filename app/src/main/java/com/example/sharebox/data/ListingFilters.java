@@ -1,8 +1,8 @@
-package com.example.sharebox.data;
+package com.example.shareboxapp.data;
 
 import java.util.Arrays;
 
-import static com.example.sharebox.data.Models.search;
+import static com.example.shareboxapp.data.Models.search;
 
 public final class ListingFilters {
     private ListingFilters() {}

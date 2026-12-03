@@ -1,4 +1,4 @@
-package com.example.sharebox.ui;
+package com.example.shareboxapp.ui;
 
 import android.content.res.ColorStateList;
 import android.graphics.drawable.InsetDrawable;
@@ -12,8 +12,8 @@ import android.widget.*;
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.appcompat.app.AlertDialog;
-import com.example.sharebox.R;
-import com.example.sharebox.databinding.ComponentComposerBinding;
+import com.example.shareboxapp.R;
+import com.example.shareboxapp.databinding.ComponentComposerBinding;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -21,7 +21,7 @@ import java.time.ZoneId;
 import java.util.*;
 import java.util.function.Consumer;
 import java.util.stream.Collectors;
-import static com.example.sharebox.data.Models.*;
+import static com.example.shareboxapp.data.Models.*;
 
 public final class ChatPages {
     private ChatPages(){}

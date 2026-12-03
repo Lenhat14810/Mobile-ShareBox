@@ -20,12 +20,12 @@ require(Regex("https://[a-z0-9]+[.]supabase[.]co/").matches(supabaseUrl)) {
 }
 
 android {
-    namespace = "com.example.sharebox"
+    namespace = "com.example.shareboxapp"
     compileSdk {
         version = release(37)
     }
     defaultConfig {
-        applicationId = "com.example.sharebox"
+        applicationId = "com.example.shareboxapp"
         minSdk = 26
         targetSdk = 37
         versionCode = 1
@@ -65,6 +65,9 @@ dependencies {
     implementation("androidx.recyclerview:recyclerview:1.4.0")
     implementation("com.squareup.retrofit2:retrofit:2.9.0")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
+    implementation("androidx.credentials:credentials:1.6.0")
+    implementation("androidx.credentials:credentials-play-services-auth:1.6.0")
+    implementation("com.google.android.libraries.identity.googleid:googleid:1.2.1")
     testImplementation(libs.junit)
     androidTestImplementation(libs.espresso.core)
     androidTestImplementation(libs.ext.junit)

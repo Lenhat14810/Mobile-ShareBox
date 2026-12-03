@@ -1,4 +1,4 @@
-package com.example.sharebox.data;
+package com.example.shareboxapp.data;
 
 import org.junit.Test;
 
@@ -21,13 +21,22 @@ import okhttp3.OkHttpClient;
 import okhttp3.Request;
 import okhttp3.RequestBody;
 import okhttp3.Response;
+import retrofit2.Retrofit;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.assertThrows;
 
 public final class SupabaseSignupTransportTest {
+    private static final String REDIRECT = "https://lenhat14810.github.io/sharebox-confirm/";
     private static final InetAddress LOOPBACK = address(1);
     private static final InetAddress UNBOUND_LOOPBACK = address(2);
+
+    @Test public void pkceChallengeMatchesTheS256ReferenceVector() throws Exception {
+        assertEquals("E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM",
+                SupabaseSessionRepository.pkceChallenge("dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk"));
+    }
 
     @Test public void signupTriesSecondAddressWhenFirstConnectionFails() throws Exception {
         try (SignupServer server = new SignupServer(200)) {
@@ -44,7 +53,7 @@ public final class SupabaseSignupTransportTest {
             });
             assertEquals(0, server.delivered.get());
 
-            try (Response response = SupabaseSessionRepository.signupClient(oldClient)
+            try (Response response = SupabaseSessionRepository.emailRequestClient(oldClient)
                     .newCall(signup).execute()) {
                 assertEquals(200, response.code());
             }
@@ -58,7 +67,7 @@ public final class SupabaseSignupTransportTest {
                     .dns(host -> List.of(LOOPBACK))
                     .proxy(Proxy.NO_PROXY)
                     .build();
-            try (Response response = SupabaseSessionRepository.signupClient(base)
+            try (Response response = SupabaseSessionRepository.emailRequestClient(base)
                     .newCall(signupRequest(server.port())).execute()) {
                 assertEquals(503, response.code());
             }
@@ -66,11 +75,59 @@ public final class SupabaseSignupTransportTest {
         }
     }
 
+    @Test public void droppedResponseLeavesSignupUncertainAndIsNotReplayed() throws Exception {
+        try (SignupServer server = new SignupServer(0)) {
+            SupabaseSessionRepository.Api api = signupApi(server.port(), LOOPBACK);
+            SupabaseSessionRepository.EmailRequestBody body = emailRequestBody();
+            assertThrows(SupabaseSessionRepository.EmailRequestUncertain.class,
+                    () -> SupabaseSessionRepository.executeEmailRequest(api.signUp(REDIRECT, body), body));
+            assertEquals(1, server.delivered.get());
+        }
+    }
+
+    @Test public void failureBeforeSendingLetsTheUserRetrySignup() throws Exception {
+        try (SignupServer server = new SignupServer(200)) {
+            SupabaseSessionRepository.Api api = signupApi(server.port(), UNBOUND_LOOPBACK);
+            SupabaseSessionRepository.EmailRequestBody body = emailRequestBody();
+            IOException failure = assertThrows(IOException.class,
+                    () -> SupabaseSessionRepository.executeEmailRequest(api.signUp(REDIRECT, body), body));
+            assertFalse(failure instanceof SupabaseSessionRepository.EmailRequestUncertain);
+            assertEquals(0, server.delivered.get());
+        }
+    }
+
+    @Test public void rateLimitPreservesTheServerRetryDelay() throws Exception {
+        try (SignupServer server = new SignupServer(429)) {
+            SupabaseSessionRepository.Api api = signupApi(server.port(), LOOPBACK);
+            SupabaseSessionRepository.EmailRequestBody body = emailRequestBody();
+            SupabaseSessionRepository.Failure failure = assertThrows(SupabaseSessionRepository.Failure.class,
+                    () -> SupabaseSessionRepository.executeEmailRequest(api.signUp(REDIRECT, body), body));
+            assertTrue(failure.rateLimited());
+            assertEquals(90, failure.retryAfterSeconds);
+            assertEquals(1, server.delivered.get());
+        }
+    }
+
+    private static SupabaseSessionRepository.Api signupApi(int port, InetAddress address) {
+        OkHttpClient base = new OkHttpClient.Builder()
+                .dns(host -> List.of(address))
+                .proxy(Proxy.NO_PROXY)
+                .build();
+        return new Retrofit.Builder()
+                .baseUrl("http://signup.test:" + port + "/")
+                .client(SupabaseSessionRepository.emailRequestClient(base))
+                .build().create(SupabaseSessionRepository.Api.class);
+    }
+
+    private static SupabaseSessionRepository.EmailRequestBody emailRequestBody() {
+        return new SupabaseSessionRepository.EmailRequestBody(
+                RequestBody.create(MediaType.get("application/json"), "{}"));
+    }
+
     private static Request signupRequest(int port) {
-        RequestBody body = RequestBody.create(MediaType.get("application/json"), "{}");
         return new Request.Builder()
                 .url("http://signup.test:" + port + "/auth/v1/signup")
-                .post(SupabaseSessionRepository.oneShotSignup(body))
+                .post(emailRequestBody())
                 .build();
     }
 
@@ -118,7 +175,13 @@ public final class SupabaseSignupTransportTest {
                 if (input.read() < 0) throw new IOException("Incomplete request");
             }
             delivered.incrementAndGet();
-            String headers = status == 503 ? "503 Service Unavailable\r\nRetry-After: 0\r\n" : "200 OK\r\n";
+            if (status == 0) return;
+            String headers;
+            switch (status) {
+                case 429: headers = "429 Too Many Requests\r\nRetry-After: 90\r\n"; break;
+                case 503: headers = "503 Service Unavailable\r\nRetry-After: 0\r\n"; break;
+                default: headers = "200 OK\r\n"; break;
+            }
             socket.getOutputStream().write(("HTTP/1.1 " + headers
                     + "Content-Length: 0\r\nConnection: close\r\n\r\n").getBytes(StandardCharsets.US_ASCII));
         }

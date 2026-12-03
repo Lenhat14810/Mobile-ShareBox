@@ -1,4 +1,4 @@
-package com.example.sharebox.ui;
+package com.example.shareboxapp.ui;
 
 import android.animation.ObjectAnimator;
 import android.annotation.SuppressLint;
@@ -23,12 +23,12 @@ import androidx.core.view.ViewCompat;
 import androidx.recyclerview.widget.ConcatAdapter;
 import androidx.recyclerview.widget.GridLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
-import com.example.sharebox.R;
-import com.example.sharebox.data.ListingFilters.Condition;
-import com.example.sharebox.data.ListingFilters.Location;
-import com.example.sharebox.data.ListingFilters.PriceRange;
-import com.example.sharebox.databinding.ComponentHomeHeroBinding;
-import com.example.sharebox.databinding.ComponentSystemErrorBinding;
+import com.example.shareboxapp.R;
+import com.example.shareboxapp.data.ListingFilters.Condition;
+import com.example.shareboxapp.data.ListingFilters.Location;
+import com.example.shareboxapp.data.ListingFilters.PriceRange;
+import com.example.shareboxapp.databinding.ComponentHomeHeroBinding;
+import com.example.shareboxapp.databinding.ComponentSystemErrorBinding;
 import java.time.LocalDate;
 import java.time.YearMonth;
 import java.time.temporal.ChronoUnit;
@@ -36,7 +36,7 @@ import java.util.*;
 import java.util.function.Consumer;
 import java.util.function.IntConsumer;
 import java.util.stream.Collectors;
-import static com.example.sharebox.data.Models.*;
+import static com.example.shareboxapp.data.Models.*;
 
 public final class CatalogPages {
     private CatalogPages(){}

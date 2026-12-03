@@ -18,7 +18,15 @@ Trên macOS/Linux, dùng `./gradlew` với các tác vụ tương ứng. Kiểm 
 
 ## Supabase Authentication và hồ sơ
 
-Bản Debug và Release dùng Supabase Auth của project `eonfzgegfdlppsifiqge`. Sau khi mở liên kết xác minh trong hộp thư, quay lại màn **Xác minh email**, nhập mật khẩu và chọn **Kiểm tra xác minh**, kể cả khi trình duyệt báo lỗi khi mở trang chuyển hướng. Chỉ tài khoản đã xác minh và có hồ sơ hợp lệ mới vào được Trang chủ.
+Bản Debug và Release dùng Supabase Auth của project `eonfzgegfdlppsifiqge`. Sau khi đăng ký, màn **Xác minh email** hiển thị địa chỉ nhận thư, nút gửi lại có thời gian chờ và nút về Đăng nhập. Người dùng có thể mở thư ở thiết bị khác. Ứng dụng kiểm tra lại trạng thái khi mở hoặc quay lại màn chờ và hiển thị thông báo thành công ở màn **Đăng nhập** khi Supabase xác nhận. Người dùng đăng nhập riêng để vào Trang chủ.
+
+Để bật luồng mới, thực hiện theo thứ tự sau.
+
+1. Triển khai Edge Function `sharebox-email-verification` từ [mã nguồn](supabase/functions/sharebox-email-verification/index.ts). Tắt kiểm tra JWT ở cổng cho riêng function này theo [config](supabase/config.toml), vì trạng thái đang chờ xác minh chưa có phiên Supabase. Edge Function tự xác minh từng yêu cầu bằng mã trong email, biên nhận bí mật hoặc phiếu xác nhận có chữ ký. Dùng biến môi trường Auth mặc định của Supabase tại máy chủ.
+2. Cập nhật `index.html` trong repo GitHub Pages `Lenhat14810/sharebox-confirm` bằng [trang chuyển tiếp](docs/auth-callback/index.html). Trang hiển thị kết quả đã được Supabase xác nhận. Trên Android, trình duyệt thử mở `com.example.shareboxapp://auth/confirm`; người dùng cũng có thể chọn **Mở ShareBox** trên trang. Trên máy tính, trang hiển thị hướng dẫn quay lại ứng dụng để đăng nhập.
+3. Trong **Authentication → URL Configuration**, giữ `https://lenhat14810.github.io/sharebox-confirm/` làm URL chuyển hướng. Thay riêng mẫu **Confirm signup** bằng [mẫu thư xác minh](docs/auth-callback/confirm-signup.html). Gửi thư mới sau khi cả Edge Function và trang web đã chạy. Luồng cũ dùng liên kết PKCE vẫn có thể mở app trên thiết bị có verifier tương ứng.
+
+App mã hóa biên nhận ngẫu nhiên bằng Android Keystore. Dịch vụ kiểm tra mã băm của biên nhận theo đúng UID và trả về trạng thái xác minh. Kết quả này dùng để cập nhật màn chờ. Mã PIN, mật khẩu và token phiên Supabase không đi qua trang xác minh. Tên miền GitHub Pages hiện không cung cấp tệp Digital Asset Links ở gốc, nên Android dùng deep link riêng của gói ứng dụng.
 
 Trigger hiện có trên `auth.users` tạo hồ sơ và cài đặt theo UID. **Cá nhân → Chỉnh sửa hồ sơ** lưu tên, khu vực và giới thiệu vào `profiles`. Email hiển thị từ Supabase Auth. **Cá nhân → Đăng xuất** xóa phiên trên thiết bị. Phiên được mã hóa bằng Android Keystore và được khôi phục khi mở lại ứng dụng.
 

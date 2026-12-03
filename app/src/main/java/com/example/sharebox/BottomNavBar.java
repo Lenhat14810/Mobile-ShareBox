@@ -1,4 +1,4 @@
-package com.example.sharebox;
+package com.example.shareboxapp;
 
 import android.animation.RectEvaluator;
 import android.animation.ValueAnimator;
