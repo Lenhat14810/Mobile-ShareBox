@@ -1,4 +1,4 @@
-package com.example.sharebox.ui;
+package com.example.shareboxapp.ui;
 
 import android.annotation.SuppressLint;
 import android.content.Intent;
@@ -21,12 +21,12 @@ import androidx.appcompat.app.AlertDialog;
 import androidx.core.view.OneShotPreDrawListener;
 import androidx.core.view.ViewCompat;
 import androidx.core.widget.TextViewCompat;
-import com.example.sharebox.R;
-import com.example.sharebox.data.ListingFilters.Condition;
+import com.example.shareboxapp.R;
+import com.example.shareboxapp.data.ListingFilters.Condition;
 import java.time.LocalDate;
 import java.util.*;
 import java.util.stream.Collectors;
-import static com.example.sharebox.data.Models.*;
+import static com.example.shareboxapp.data.Models.*;
 
 public final class ProfilePages {
     private ProfilePages(){}

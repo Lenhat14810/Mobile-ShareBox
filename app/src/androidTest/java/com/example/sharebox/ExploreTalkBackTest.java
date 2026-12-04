@@ -1,4 +1,4 @@
-package com.example.sharebox;
+package com.example.shareboxapp;
 
 import android.accessibilityservice.AccessibilityServiceInfo;
 import android.app.UiAutomation;
@@ -66,11 +66,11 @@ public final class ExploreTalkBackTest {
         awaitNode(n->"VERBOSE".contentEquals(value(n.getText())));
         for(int attempt=0;attempt<5;attempt++){
             var root=automation.getRootInActiveWindow();
-            if(root!=null&&"com.example.sharebox".contentEquals(value(root.getPackageName())))break;
+            if(root!=null&&"com.example.shareboxapp".contentEquals(value(root.getPackageName())))break;
             runShell("input keyevent KEYCODE_BACK");
             SystemClock.sleep(380);
         }
-        awaitNode(n->"com.example.sharebox".contentEquals(value(n.getPackageName())));
+        awaitNode(n->"com.example.shareboxapp".contentEquals(value(n.getPackageName())));
         Log.i(TAG,"TalkBack speech tracing enabled");
     }
 
@@ -207,7 +207,7 @@ public final class ExploreTalkBackTest {
     }
 
     private Predicate<AccessibilityNodeInfo> id(String id){
-        return n->("com.example.sharebox:id/"+id).equals(n.getViewIdResourceName());
+        return n->("com.example.shareboxapp:id/"+id).equals(n.getViewIdResourceName());
     }
 
     private Predicate<AccessibilityNodeInfo> description(String description){

@@ -1,10 +1,10 @@
-package com.example.sharebox;
+package com.example.shareboxapp;
 
-import com.example.sharebox.data.MockShareBoxRepository;
+import com.example.shareboxapp.data.MockShareBoxRepository;
 import org.junit.Test;
 import java.time.LocalDate;
 import java.util.List;
-import static com.example.sharebox.data.Models.*;
+import static com.example.shareboxapp.data.Models.*;
 import static org.junit.Assert.*;
 
 public final class ShareBoxFlowTest {

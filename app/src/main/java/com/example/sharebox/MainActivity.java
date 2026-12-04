@@ -1,5 +1,6 @@
-package com.example.sharebox;
+package com.example.shareboxapp;
 
+import android.content.Intent;
 import android.content.res.ColorStateList;
 import android.graphics.Typeface;
 import android.graphics.drawable.Drawable;
@@ -17,10 +18,10 @@ import androidx.lifecycle.ViewModelProvider;
 import androidx.navigation.NavController;
 import androidx.navigation.NavOptions;
 import androidx.navigation.fragment.NavHostFragment;
-import com.example.sharebox.databinding.ActivityMainBinding;
-import com.example.sharebox.ui.SupabaseSessionViewModel;
-import com.example.sharebox.ui.ProfilePages;
-import com.example.sharebox.ui.ShareBoxViewModel;
+import com.example.shareboxapp.databinding.ActivityMainBinding;
+import com.example.shareboxapp.ui.SupabaseSessionViewModel;
+import com.example.shareboxapp.ui.ProfilePages;
+import com.example.shareboxapp.ui.ShareBoxViewModel;
 
 public final class MainActivity extends AppCompatActivity {
     private ActivityMainBinding binding;
@@ -76,17 +77,38 @@ public final class MainActivity extends AppCompatActivity {
         binding.navProfile.setOnClickListener(v->openTab(R.id.profile));
         binding.navCreate.setOnClickListener(v->{if(current!=R.id.create_product)open(R.id.create_product,null);});
         authSession.observe().observe(this,this::updateSessionNavigation);
+        handleEmailConfirmation(getIntent());
+    }
+
+    @Override protected void onResume() {
+        super.onResume();
+        authSession.checkEmailVerification();
+    }
+
+    @Override protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        handleEmailConfirmation(intent);
+    }
+
+    private void handleEmailConfirmation(Intent intent) {
+        if (Intent.ACTION_VIEW.equals(intent.getAction()) && authSession.openEmailConfirmation(intent.getData())) {
+            intent.setData(null);
+        }
     }
     public SupabaseSessionViewModel authSession(){
         return authSession;
     }
     private boolean accessible(int destination){
+        if(destination==R.id.verify_email)return authSession.current().stage==SupabaseSessionViewModel.Stage.VERIFY_EMAIL;
         return destination==R.id.splash||destination==R.id.auth||
                 authSession.current().stage==SupabaseSessionViewModel.Stage.READY;
     }
     private int authDestination(){
-        return authSession.current().stage==SupabaseSessionViewModel.Stage.CHECKING
-                ?R.id.splash:R.id.auth;
+        switch(authSession.current().stage){
+            case CHECKING: return R.id.splash;
+            case VERIFY_EMAIL: return R.id.verify_email;
+            default: return R.id.auth;
+        }
     }
     private void updateSessionNavigation(SupabaseSessionViewModel.State session){
         boolean changedAccount=model.setSessionIdentity(session.account);
@@ -96,7 +118,7 @@ public final class MainActivity extends AppCompatActivity {
             }
         }
         if(session.stage==SupabaseSessionViewModel.Stage.READY){
-            if(current==R.id.auth||current==R.id.splash||changedAccount)reset(R.id.home);
+            if(current==R.id.auth||current==R.id.verify_email||current==R.id.splash||changedAccount)reset(R.id.home);
         }else{
             int destination=authDestination();
             if(current!=destination)reset(destination);

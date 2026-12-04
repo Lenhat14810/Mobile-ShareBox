@@ -1,8 +1,8 @@
-package com.example.sharebox;
+package com.example.shareboxapp;
 
-import com.example.sharebox.data.ListingFilters.Condition;
-import com.example.sharebox.data.ListingFilters.Location;
-import com.example.sharebox.data.ListingFilters.PriceRange;
+import com.example.shareboxapp.data.ListingFilters.Condition;
+import com.example.shareboxapp.data.ListingFilters.Location;
+import com.example.shareboxapp.data.ListingFilters.PriceRange;
 import org.junit.Test;
 
 import static org.junit.Assert.*;

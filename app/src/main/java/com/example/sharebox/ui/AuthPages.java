@@ -1,5 +1,6 @@
-package com.example.sharebox.ui;
+package com.example.shareboxapp.ui;
 
+import android.os.CancellationSignal;
 import android.text.InputFilter;
 import android.text.InputType;
 import android.text.method.HideReturnsTransformationMethod;
@@ -8,10 +9,10 @@ import android.util.Patterns;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.*;
-import com.example.sharebox.R;
+import com.example.shareboxapp.R;
 import androidx.activity.OnBackPressedCallback;
-import com.example.sharebox.databinding.ComponentAuthHeaderBinding;
-import com.example.sharebox.databinding.ComponentPasswordBinding;
+import com.example.shareboxapp.databinding.ComponentAuthHeaderBinding;
+import com.example.shareboxapp.databinding.ComponentPasswordBinding;
 
 public final class AuthPages {
     private AuthPages(){}
@@ -21,7 +22,62 @@ public final class AuthPages {
             ProgressBar bar=requireView().findViewById(R.id.splash_progress);
             TextView hint=requireView().findViewById(R.id.splash_hint);
             bar.setIndeterminate(true);
-            hint.setText(R.string.sb_auth_checking);
+            int message=host.authSession().current().message;
+            hint.setText(message==0?R.string.sb_auth_checking:message);
+        }
+    }
+
+    public static final class VerifyEmail extends Page {
+        private OnBackPressedCallback returnToLogin;
+        private TextView verificationFeedback, resend, login;
+
+        public VerifyEmail(){super(R.layout.screen_auth);}
+
+        @Override public void onStart(){
+            super.onStart();
+            if(returnToLogin==null){
+                returnToLogin=new OnBackPressedCallback(true){
+                    @Override public void handleOnBackPressed(){host.authSession().leaveEmailWaiting();}
+                };
+                host.getOnBackPressedDispatcher().addCallback(getViewLifecycleOwner(),returnToLogin);
+                host.authSession().observe().observe(getViewLifecycleOwner(),this::showVerificationState);
+            }
+        }
+
+        @Override public void onDestroyView(){
+            returnToLogin=null;
+            verificationFeedback=resend=login=null;
+            super.onDestroyView();
+        }
+
+        @Override protected void render(){
+            SupabaseSessionViewModel.State session=host.authSession().current();
+            if(session.stage!=SupabaseSessionViewModel.Stage.VERIFY_EMAIL)return;
+            ComponentAuthHeaderBinding brand=ComponentAuthHeaderBinding.inflate(getLayoutInflater(),frame.above,false);
+            brand.authTitle.setText(R.string.sb_auth_verify_title);
+            brand.authSubtitle.setText(getString(R.string.sb_auth_verify_inbox,session.email));
+            frame.above.addView(brand.getRoot());
+            verificationFeedback=body("");
+            verificationFeedback.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+            add(frame.content,verificationFeedback,0);
+            add(frame.content,meta(getString(R.string.sb_auth_verify_instruction)),8);
+            resend=button(getString(R.string.sb_auth_verify_resend),true,host.authSession()::resendEmailVerification);
+            add(frame.content,resend,14);
+            login=button(getString(R.string.sb_auth_back_to_login),false,host.authSession()::leaveEmailWaiting);
+            add(frame.content,login,8);
+            showVerificationState(session);
+        }
+
+        private void showVerificationState(SupabaseSessionViewModel.State session){
+            if(session.stage!=SupabaseSessionViewModel.Stage.VERIFY_EMAIL||verificationFeedback==null)return;
+            int message=session.message==0?R.string.sb_auth_waiting_for_verification:session.message;
+            if(!getString(message).contentEquals(verificationFeedback.getText())){
+                verificationFeedback.setText(message);
+            }
+            verificationFeedback.setTextColor(color(session.failure?R.color.sb_error:R.color.sb_ink));
+            resend.setText(session.emailRequestCoolingDown?R.string.sb_auth_verify_resend_wait:R.string.sb_auth_verify_resend);
+            resend.setEnabled(!session.busy&&!session.emailRequestCoolingDown);
+            login.setEnabled(!session.busy);
         }
     }
 
@@ -30,6 +86,9 @@ public final class AuthPages {
         private OnBackPressedCallback backToLogin;
         private SupabaseSessionViewModel.Stage renderedStage;
         private TextView authFeedback, authSubmit, authResend;
+        private TextView googleButton, googleFeedback;
+        private CancellationSignal googleRequest;
+        private boolean registrationSubmit;
         public Auth(){super(R.layout.screen_auth);}
         @Override public void onStart(){
             super.onStart();
@@ -50,11 +109,9 @@ public final class AuthPages {
             SupabaseSessionViewModel auth=host.authSession();
             renderedStage=auth.current().stage;
             authFeedback=authSubmit=authResend=null;
-            if(renderedStage==SupabaseSessionViewModel.Stage.VERIFY_EMAIL){
-                if(backToLogin!=null)backToLogin.setEnabled(false);
-                verification(auth);
-                return;
-            }
+            clearGoogleRequest();
+            googleButton=googleFeedback=null;
+            registrationSubmit=false;
             boolean retry=renderedStage==SupabaseSessionViewModel.Stage.RETRY;
             int mode=retry?0:memory.getInt("mode");
             if(backToLogin==null){
@@ -74,6 +131,7 @@ public final class AuthPages {
                 return;
             }
             boolean registration=mode==1, recover=mode==2;
+            registrationSubmit=registration;
             ComponentAuthHeaderBinding brand=ComponentAuthHeaderBinding.inflate(getLayoutInflater(),frame.above,false);
             brand.authTitle.setText(registration?"Tạo tài khoản":recover?"Quên mật khẩu":"Chào mừng trở lại");
             brand.authSubtitle.setText(registration?"Bắt đầu chia sẻ cùng ShareBox":recover?"Nhập email đăng nhập của bạn":"Đăng nhập để tiếp tục chia sẻ");
@@ -83,14 +141,15 @@ public final class AuthPages {
                 return;
             }
             EditText name=registration?field(frame.content,"Họ và tên","Nguyễn Minh Anh","",InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_CAP_WORDS,1):null;
-            EditText email=field(frame.content,"Email","minhanh@gmail.com",memory.getString("email",""),InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS,1);
+            String emailHint=auth.current().email==null?"":auth.current().email;
+            EditText email=field(frame.content,"Email","minhanh@gmail.com",memory.getString("email",emailHint),InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS,1);
             watch(email,s->memory.putString("email",s));
             EditText pass=recover?null:password(R.string.sb_password_label);
             EditText again=registration?password(R.string.sb_password_confirmation_label):null;
             if(again!=null)watch(again,s->{if(!s.isEmpty()&&!s.equals(pass.getText().toString()))again.setError("Mật khẩu xác nhận không khớp");else again.setError(null);});
             if(!registration&&!recover)add(frame.content,link("Quên mật khẩu?",Gravity.END,()->mode(2)),4);
             TextView feedback=text("",13,R.color.sb_success,true);
-            TextView submit=button(registration?"Đăng ký":recover?getString(R.string.sb_auth_recovery_send):"Đăng nhập",true,()->{
+            TextView submit=button(registration?getString(R.string.sb_auth_register):recover?getString(R.string.sb_auth_recovery_send):"Đăng nhập",true,()->{
                 boolean ok=true;
                 String password=pass==null?"":pass.getText().toString();
                 String confirmation=again==null?"":again.getText().toString();
@@ -109,12 +168,12 @@ public final class AuthPages {
             if(!registration)add(frame.content,feedback,10);
             if(mode==0){
                 TextView or=meta("────────       hoặc       ────────");or.setGravity(Gravity.CENTER);add(frame.content,or,10);
-                add(frame.content,button("G   Tiếp tục với Google",false,()->{
-                    if(auth.current().busy)return;
-                    feedback.setVisibility(View.VISIBLE);
-                    feedback.setText(R.string.sb_auth_google_unavailable);
-                    feedback.setTextColor(color(R.color.sb_muted));
-                }),12);
+                googleButton=button(getString(R.string.sb_auth_google_continue),false,()->startGoogle(email));
+                add(frame.content,googleButton,12);
+                googleFeedback=meta("");
+                googleFeedback.setVisibility(View.GONE);
+                googleFeedback.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+                add(frame.content,googleFeedback,8);
             }
             add(frame.content,link(mode==0?"Chưa có tài khoản? Đăng ký":"Đã có tài khoản? Đăng nhập",Gravity.CENTER,
                     ()->mode(mode==0?1:0)),registration?0:14);
@@ -124,6 +183,55 @@ public final class AuthPages {
             feedback.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
             showAuthFeedback(auth.current());
         }
+        private void startGoogle(EditText email){
+            SupabaseSessionViewModel.State session=host.authSession().current();
+            if(googleRequest!=null||session.busy||session.stage!=SupabaseSessionViewModel.Stage.SIGNED_OUT)return;
+            keyboardHide(email);
+            CancellationSignal request=new CancellationSignal();
+            googleRequest=request;
+            googleButton.setEnabled(false);
+            showGoogleFeedback(R.string.sb_auth_google_opening,false);
+            GoogleIdTokenRequest.launch(requireActivity(),request,new GoogleIdTokenRequest.Callback(){
+                @Override public void onReadingCredential(){
+                    if(googleRequest==request)showGoogleFeedback(R.string.sb_auth_google_reading,false);
+                }
+
+                @Override public void onToken(GoogleIdTokenRequest.Result result){
+                    onGoogleIdTokenReceived(request,result);
+                }
+
+                @Override public void onFailure(int message,boolean cancelled){
+                    finishGoogle(request,message,!cancelled);
+                }
+            });
+        }
+
+        private void onGoogleIdTokenReceived(CancellationSignal request,GoogleIdTokenRequest.Result result){
+            if(googleRequest!=request)return;
+            googleRequest=null;
+            googleFeedback.setVisibility(View.GONE);
+            host.authSession().signInWithGoogleIdToken(result.idToken,result.rawNonce);
+        }
+
+        private void finishGoogle(CancellationSignal request,int message,boolean failure){
+            if(googleRequest!=request)return;
+            googleRequest=null;
+            googleButton.setEnabled(!host.authSession().current().busy);
+            showGoogleFeedback(message,failure);
+        }
+
+        private void showGoogleFeedback(int message,boolean failure){
+            googleFeedback.setText(message);
+            googleFeedback.setTextColor(color(failure?R.color.sb_error:R.color.sb_muted));
+            googleFeedback.setVisibility(View.VISIBLE);
+        }
+
+        private void clearGoogleRequest(){
+            CancellationSignal request=googleRequest;
+            googleRequest=null;
+            if(request!=null)request.cancel();
+        }
+
         private boolean isRecovering(){
             return renderedStage==SupabaseSessionViewModel.Stage.RECOVERY_CODE
                     || renderedStage==SupabaseSessionViewModel.Stage.RECOVERY_PASSWORD;
@@ -181,25 +289,6 @@ public final class AuthPages {
             showAuthFeedback(session);
         }
 
-        private void verification(SupabaseSessionViewModel auth){
-            SupabaseSessionViewModel.State session=auth.current();
-            ComponentAuthHeaderBinding brand=ComponentAuthHeaderBinding.inflate(getLayoutInflater(),frame.above,false);
-            brand.authTitle.setText(R.string.sb_auth_verify_title);
-            brand.authSubtitle.setText(getString(R.string.sb_auth_verify_instruction,session.email));
-            frame.above.addView(brand.getRoot());
-            EditText pass = password(R.string.sb_password_label);
-            sessionActions(auth, R.string.sb_auth_verify_check, () -> {
-                if (auth.current().busy) return;
-                String password = pass.getText().toString();
-                if (password.length() < 6) {
-                    pass.setError(getString(R.string.sb_auth_weak_password));
-                    return;
-                }
-                keyboardHide(pass);
-                auth.signInAfterVerification(password);
-            });
-        }
-
         private void sessionSubmit(int submitLabel,Runnable submit){
             authFeedback=meta("");
             authFeedback.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
@@ -210,19 +299,21 @@ public final class AuthPages {
 
         private void sessionActions(SupabaseSessionViewModel auth, int submitLabel, Runnable submit){
             sessionSubmit(submitLabel,submit);
-            if(renderedStage==SupabaseSessionViewModel.Stage.VERIFY_EMAIL){
-                authResend=button(getString(R.string.sb_auth_verify_resend),false,auth::resend);
-                add(frame.content,authResend,8);
-            }
             add(frame.content,button(getString(R.string.sb_auth_sign_out),false,()->{
+                if(auth.current().busy)return;
                 memory.clear();
                 auth.signOut();
             }),8);
             showAuthFeedback(auth.current());
         }
         private void showAuthFeedback(SupabaseSessionViewModel.State session){
-            if(authSubmit!=null)authSubmit.setEnabled(!session.busy);
+            if(authSubmit!=null){
+                authSubmit.setEnabled(!session.busy&&(!registrationSubmit||!session.emailRequestCoolingDown));
+                if(registrationSubmit)authSubmit.setText(session.emailRequestCoolingDown
+                        ?R.string.sb_auth_register_wait:R.string.sb_auth_register);
+            }
             if(authResend!=null)authResend.setEnabled(!session.busy);
+            if(googleButton!=null)googleButton.setEnabled(!session.busy&&googleRequest==null);
             if(authFeedback!=null){
                 authFeedback.setVisibility(session.message==0?View.GONE:View.VISIBLE);
                 if(session.message!=0)authFeedback.setText(session.message);
@@ -260,6 +351,8 @@ public final class AuthPages {
             backToLogin=null;
             observingSession=false;
             authFeedback=authSubmit=authResend=null;
+            clearGoogleRequest();
+            googleButton=googleFeedback=null;
             super.onDestroyView();
         }
     }

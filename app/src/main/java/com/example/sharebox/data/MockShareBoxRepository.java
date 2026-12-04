@@ -1,8 +1,8 @@
-package com.example.sharebox.data;
+package com.example.shareboxapp.data;
 
 import java.time.LocalDate;
 import java.util.*;
-import static com.example.sharebox.data.Models.*;
+import static com.example.shareboxapp.data.Models.*;
 
 public final class MockShareBoxRepository implements ShareBoxRepository {
     @Override public State demoState() {

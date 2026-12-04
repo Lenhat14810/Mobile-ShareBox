@@ -1,4 +1,4 @@
-package com.example.sharebox.ui;
+package com.example.shareboxapp.ui;
 
 import android.content.Context;
 import android.content.res.ColorStateList;
@@ -26,23 +26,23 @@ import androidx.fragment.app.Fragment;
 import androidx.lifecycle.Observer;
 import androidx.recyclerview.widget.GridLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
-import com.example.sharebox.MainActivity;
-import com.example.sharebox.R;
-import com.example.sharebox.databinding.CardProductBinding;
-import com.example.sharebox.databinding.ComponentFieldBinding;
-import com.example.sharebox.databinding.ComponentGradientBannerBinding;
-import com.example.sharebox.databinding.ComponentPanelBinding;
-import com.example.sharebox.databinding.ScreenFrameBinding;
+import com.example.shareboxapp.MainActivity;
+import com.example.shareboxapp.R;
+import com.example.shareboxapp.databinding.CardProductBinding;
+import com.example.shareboxapp.databinding.ComponentFieldBinding;
+import com.example.shareboxapp.databinding.ComponentGradientBannerBinding;
+import com.example.shareboxapp.databinding.ComponentPanelBinding;
+import com.example.shareboxapp.databinding.ScreenFrameBinding;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.io.InputStream;
-import com.example.sharebox.data.SupabaseClient;
+import com.example.shareboxapp.data.SupabaseClient;
 import java.util.*;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.function.Consumer;
 import java.util.function.Function;
-import static com.example.sharebox.data.Models.*;
+import static com.example.shareboxapp.data.Models.*;
 
 public abstract class Page extends Fragment {
     private static final ExecutorService IMAGES=Executors.newFixedThreadPool(2);

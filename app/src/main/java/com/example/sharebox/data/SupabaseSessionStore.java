@@ -1,4 +1,4 @@
-package com.example.sharebox.data;
+package com.example.shareboxapp.data;
 
 import android.content.Context;
 import android.security.keystore.KeyGenParameterSpec;
@@ -24,7 +24,11 @@ final class SupabaseSessionStore {
     private final AtomicFile file;
 
     SupabaseSessionStore(Context context) {
-        file = new AtomicFile(new File(context.getNoBackupFilesDir(), "supabase-session-v1"));
+        this(context, "supabase-session-v1");
+    }
+
+    SupabaseSessionStore(Context context, String fileName) {
+        file = new AtomicFile(new File(context.getNoBackupFilesDir(), fileName));
     }
 
     String read() throws IOException, GeneralSecurityException {

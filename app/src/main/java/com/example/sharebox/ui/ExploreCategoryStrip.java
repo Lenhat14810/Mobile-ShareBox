@@ -1,4 +1,4 @@
-package com.example.sharebox.ui;
+package com.example.shareboxapp.ui;
 
 import android.animation.ValueAnimator;
 import android.content.Context;
@@ -12,7 +12,7 @@ import android.view.animation.DecelerateInterpolator;
 import android.widget.HorizontalScrollView;
 import android.widget.LinearLayout;
 import androidx.appcompat.content.res.AppCompatResources;
-import com.example.sharebox.R;
+import com.example.shareboxapp.R;
 
 final class ExploreCategoryStrip extends HorizontalScrollView {
     final LinearLayout options;

@@ -1,6 +1,6 @@
-package com.example.sharebox.data;
+package com.example.shareboxapp.data;
 
-import com.example.sharebox.data.Models.State;
+import com.example.shareboxapp.data.Models.State;
 
 public interface ShareBoxRepository {
     State demoState();

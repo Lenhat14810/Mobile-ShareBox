@@ -1,4 +1,4 @@
-package com.example.sharebox.ui;
+package com.example.shareboxapp.ui;
 
 import android.net.Uri;
 import android.os.Bundle;
@@ -10,14 +10,14 @@ import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.appcompat.app.AlertDialog;
 import androidx.core.view.ViewCompat;
-import com.example.sharebox.R;
-import com.example.sharebox.data.SupabaseDataRepository.Rental;
-import com.example.sharebox.databinding.ComponentTransactionMilestoneBinding;
+import com.example.shareboxapp.R;
+import com.example.shareboxapp.data.SupabaseDataRepository.Rental;
+import com.example.shareboxapp.databinding.ComponentTransactionMilestoneBinding;
 import java.time.LocalDate;
 import java.util.*;
 import java.util.function.Consumer;
 import java.util.stream.Collectors;
-import static com.example.sharebox.data.Models.*;
+import static com.example.shareboxapp.data.Models.*;
 
 public final class TransactionPages {
     private TransactionPages() {}

@@ -1,18 +1,18 @@
-package com.example.sharebox.ui;
+package com.example.shareboxapp.ui;
 
 import androidx.lifecycle.LiveData;
 import androidx.lifecycle.MutableLiveData;
 import androidx.lifecycle.ViewModel;
 import android.os.Handler;
 import android.os.Looper;
-import com.example.sharebox.BuildConfig;
-import com.example.sharebox.R;
-import com.example.sharebox.data.MockShareBoxRepository;
-import com.example.sharebox.data.ShareBoxRepository;
-import com.example.sharebox.data.SupabaseDataRepository;
-import com.example.sharebox.data.SupabaseRealtime;
-import com.example.sharebox.data.SupabaseSessionRepository.Account;
-import static com.example.sharebox.data.Models.*;
+import com.example.shareboxapp.BuildConfig;
+import com.example.shareboxapp.R;
+import com.example.shareboxapp.data.MockShareBoxRepository;
+import com.example.shareboxapp.data.ShareBoxRepository;
+import com.example.shareboxapp.data.SupabaseDataRepository;
+import com.example.shareboxapp.data.SupabaseRealtime;
+import com.example.shareboxapp.data.SupabaseSessionRepository.Account;
+import static com.example.shareboxapp.data.Models.*;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.format.DateTimeFormatter;

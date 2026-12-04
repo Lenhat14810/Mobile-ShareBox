@@ -1,4 +1,4 @@
-package com.example.sharebox.data;
+package com.example.shareboxapp.data;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -15,9 +15,9 @@ import okhttp3.ResponseBody;
 import retrofit2.Call;
 import retrofit2.http.*;
 
-import static com.example.sharebox.data.Models.*;
-import static com.example.sharebox.data.SupabaseSessionRepository.body;
-import static com.example.sharebox.data.SupabaseSessionRepository.execute;
+import static com.example.shareboxapp.data.Models.*;
+import static com.example.shareboxapp.data.SupabaseSessionRepository.body;
+import static com.example.shareboxapp.data.SupabaseSessionRepository.execute;
 
 /** PostgREST operations covered by the existing authenticated grants and RLS. */
 public final class SupabaseDataRepository {
