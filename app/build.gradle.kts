@@ -7,17 +7,36 @@ plugins {
 val supabaseProperties = Properties()
 val localProperties = rootProject.file("local.properties")
 if (localProperties.isFile) localProperties.inputStream().use { supabaseProperties.load(it) }
-val supabaseKey = providers.environmentVariable("SUPABASE_PUBLISHABLE_KEY")
-    .orElse(supabaseProperties.getProperty("supabase.publishableKey", "")).get().trim()
-require(supabaseKey.isEmpty() || Regex("sb_publishable_[A-Za-z0-9_-]+").matches(supabaseKey)) {
+val stagingDebug = providers.gradleProperty("shareboxStaging")
+    .orElse(supabaseProperties.getProperty("sharebox.stagingDebug", "false")).get() == "true"
+val environmentUrl = providers.environmentVariable("SUPABASE_URL")
+val environmentKey = providers.environmentVariable("SUPABASE_PUBLISHABLE_KEY")
+val publishableFormat = Regex("sb_publishable_[A-Za-z0-9_-]+")
+val configuredKey = supabaseProperties.getProperty("supabase.publishableKey", "").trim()
+val configuredUrl = supabaseProperties.getProperty("supabase.url", "https://eonfzgegfdlppsifiqge.supabase.co/")
+val supabaseKey = if (stagingDebug) configuredKey else environmentKey.orElse(configuredKey).get().trim()
+require(supabaseKey.isEmpty() || publishableFormat.matches(supabaseKey)) {
     "Set a Supabase publishable key. Privileged keys are forbidden in the Android build."
 }
-val supabaseUrl = providers.environmentVariable("SUPABASE_URL")
-    .orElse(supabaseProperties.getProperty("supabase.url", "https://eonfzgegfdlppsifiqge.supabase.co/"))
-    .get().trim().trimEnd('/') + "/"
+val baseUrl = if (stagingDebug) configuredUrl else environmentUrl.orElse(configuredUrl).get()
+val supabaseUrl = baseUrl.trim().trimEnd('/') + "/"
 require(Regex("https://[a-z0-9]+[.]supabase[.]co/").matches(supabaseUrl)) {
     "Set the HTTPS URL of the Supabase project."
 }
+val stagingUrl = "https://afmsytcsgrqzqtponwxf.supabase.co/"
+val stagingKey = if (stagingDebug) {
+    val suppliedUrl = environmentUrl.orNull?.trim()?.trimEnd('/')
+    require(suppliedUrl == null || suppliedUrl == stagingUrl.trimEnd('/')) {
+        "SUPABASE_URL must target ShareBox Staging when staging Debug is enabled."
+    }
+    val localStagingKey = supabaseProperties.getProperty("supabase.stagingPublishableKey", "")
+    val key = (if (suppliedUrl == null) localStagingKey else environmentKey.orElse(localStagingKey).get()).trim()
+    val reusesOtherProjectKey = supabaseUrl != stagingUrl && key == configuredKey
+    require(publishableFormat.matches(key) && !reusesOtherProjectKey) {
+        "Set supabase.stagingPublishableKey in local.properties or pass the Staging URL and publishable key together."
+    }
+    key
+} else ""
 
 android {
     namespace = "com.example.shareboxapp"
@@ -30,10 +49,8 @@ android {
         targetSdk = 37
         versionCode = 1
         versionName = "1.0"
-        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         buildConfigField("String", "SUPABASE_URL", "\"$supabaseUrl\"")
         buildConfigField("String", "SUPABASE_PUBLISHABLE_KEY", "\"$supabaseKey\"")
-        buildConfigField("boolean", "SHAREBOX_DEMO_MODE", "false")
     }
     buildFeatures {
         viewBinding = true
@@ -41,8 +58,11 @@ android {
     }
     buildTypes {
         debug {
-            val demo = providers.gradleProperty("shareboxDemoMode").orNull == "true"
-            buildConfigField("boolean", "SHAREBOX_DEMO_MODE", demo.toString())
+            if (stagingDebug) {
+                applicationIdSuffix = ".staging"
+                buildConfigField("String", "SUPABASE_URL", "\"$stagingUrl\"")
+                buildConfigField("String", "SUPABASE_PUBLISHABLE_KEY", "\"$stagingKey\"")
+            }
         }
         release {
             optimization {
@@ -68,7 +88,4 @@ dependencies {
     implementation("androidx.credentials:credentials:1.6.0")
     implementation("androidx.credentials:credentials-play-services-auth:1.6.0")
     implementation("com.google.android.libraries.identity.googleid:googleid:1.2.1")
-    testImplementation(libs.junit)
-    androidTestImplementation(libs.espresso.core)
-    androidTestImplementation(libs.ext.junit)
 }

@@ -2,3 +2,6 @@ project_id = "sharebox"
 
 [functions.sharebox-email-verification]
 verify_jwt = false
+
+[functions.sharebox-recommendations]
+verify_jwt = true

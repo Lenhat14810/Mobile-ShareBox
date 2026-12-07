@@ -2,12 +2,6 @@
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent" android:layout_height="wrap_content"
     android:orientation="horizontal" android:gravity="center_vertical" android:paddingHorizontal="8dp" android:paddingVertical="6dp">
-    <ImageButton android:id="@+id/pick_image" android:layout_width="@dimen/sb_touch_target" android:layout_height="@dimen/sb_touch_target"
-        android:src="@drawable/sb_ic_image" app:tint="@color/sb_ink" android:background="?attr/selectableItemBackgroundBorderless"
-        android:contentDescription="@string/sb_add_photo"/>
-    <ImageButton android:id="@+id/pick_qr" android:layout_width="@dimen/sb_touch_target" android:layout_height="@dimen/sb_touch_target"
-        android:src="@drawable/sb_ic_qr" app:tint="@color/sb_ink" android:background="?attr/selectableItemBackgroundBorderless"
-        android:contentDescription="@string/sb_add_qr"/>
     <androidx.appcompat.widget.AppCompatEditText android:id="@+id/message_input" android:layout_width="0dp"
         android:layout_height="wrap_content" android:layout_weight="1" android:minHeight="@dimen/sb_touch_target" android:singleLine="true"
         android:imeOptions="actionSend" android:inputType="textCapSentences" android:background="@drawable/sb_tint"
