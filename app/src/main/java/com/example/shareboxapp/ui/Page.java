@@ -36,7 +36,7 @@ import com.example.shareboxapp.databinding.ScreenFrameBinding;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.io.InputStream;
-import com.example.shareboxapp.data.SupabaseClient;
+import com.example.shareboxapp.data.supabase.SupabaseClient;
 import java.util.*;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -46,9 +46,6 @@ import static com.example.shareboxapp.data.Models.*;
 
 public abstract class Page extends Fragment {
     private static final ExecutorService IMAGES=Executors.newFixedThreadPool(2);
-    private static final int[] CAMERA_GALLERY={
-            R.drawable.camera_art,R.drawable.camera_chat,R.drawable.camera_welcome,R.drawable.hero_camera
-    };
     protected ScreenFrameBinding frame;
     protected MainActivity host;
     protected ShareBoxViewModel vm;
@@ -66,13 +63,13 @@ public abstract class Page extends Fragment {
         vm=host.model;state=vm.state;
         if(saved!=null && saved.getBundle("inputs")!=null)memory.putAll(saved.getBundle("inputs"));
         render();
-        if(!ShareBoxViewModel.demo() && cloudScreen()){
+        if(cloudScreen()){
             vm.cloudChanges().observe(getViewLifecycleOwner(),revision->refresh());
             vm.cloudFeedback().observe(getViewLifecycleOwner(),message->{
                 if(message!=null){shortNote(getString(message));vm.clearFeedback();}
             });
         }
-        if(!ShareBoxViewModel.demo()&&layout==R.layout.screen_chat)vm.openLiveChat(itemId());
+        if(layout==R.layout.screen_chat)vm.openLiveChat(itemId());
     }
     private boolean cloudScreen(){
         return layout==R.layout.screen_home||layout==R.layout.screen_explore||layout==R.layout.screen_product
@@ -90,7 +87,7 @@ public abstract class Page extends Fragment {
         frame.above.removeAllViews();frame.content.removeAllViews();frame.footer.removeAllViews();
         frame.scroll.setVisibility(View.VISIBLE);frame.items.setVisibility(View.GONE);frame.items.setAdapter(null);
         render();
-        if(!ShareBoxViewModel.demo() && cloudScreen()){
+        if(cloudScreen()){
             if(vm.loading())add(frame.above,meta(getString(R.string.sb_live_loading)),8);
             else if(vm.loadFailed())add(frame.above,button(getString(R.string.sb_live_retry),false,vm::reload),8);
         }
@@ -98,7 +95,7 @@ public abstract class Page extends Fragment {
     }
     @Override public void onSaveInstanceState(@NonNull Bundle out){out.putBundle("inputs",memory);super.onSaveInstanceState(out);}
     @Override public void onDestroyView(){
-        if(!ShareBoxViewModel.demo()&&layout==R.layout.screen_chat)vm.closeLiveChat(itemId());
+        if(layout==R.layout.screen_chat)vm.closeLiveChat(itemId());
         frame=null;super.onDestroyView();
     }
     protected int dp(float n){return Math.round(n*getResources().getDisplayMetrics().density);}
@@ -106,25 +103,17 @@ public abstract class Page extends Fragment {
     protected Bundle args(){return getArguments()==null?Bundle.EMPTY:getArguments();}
     protected int itemId(){return args().getInt("id",0);}
     protected Product product(){return state.product(itemId());}
-    protected Transaction transaction(){return state.transaction(itemId());}
     protected void open(int route){host.open(route,null);}
     protected void open(int route,int id){Bundle b=new Bundle();b.putInt("id",id);host.open(route,b);}
-    protected void openRequest(Product p,LocalDate start,int days){
-        if(!ShareBoxViewModel.demo()){shortNote(getString(R.string.sb_live_operation_unavailable));return;}
-        if(vm.blocked(p)){shortNote("Bạn không thể gửi yêu cầu cho người dùng này.");return;}
-        vm.chat(p);
-        Bundle b=new Bundle();b.putInt("id",p.id);b.putLong("start",start.toEpochDay());b.putInt("days",days);
-        host.open(R.id.tx_request,b);
-    }
     protected void openChat(Product p){
-        if(!ShareBoxViewModel.demo()){
-            List<Conversation> existing=state.chats.values().stream().filter(c->c.productId==p.id).collect(java.util.stream.Collectors.toList());
-            if(existing.size()==1)open(R.id.chat,existing.get(0).id);
-            else if(existing.size()>1)host.openTab(R.id.chats);
-            else shortNote(getString(R.string.sb_live_operation_unavailable));
-            return;
+        List<Conversation> existing=state.chats.values().stream().filter(c->c.productId==p.id).collect(java.util.stream.Collectors.toList());
+        if(existing.size()==1)open(R.id.chat,existing.get(0).id);
+        else if(existing.size()>1)host.openTab(R.id.chats);
+        else if(p.own)shortNote(getString(R.string.sb_chat_own_listing));
+        else{
+            View origin=getView();
+            vm.startLiveChat(p.id,id->{if(origin!=null&&getView()==origin)open(R.id.chat,id);});
         }
-        Conversation c=vm.chat(p);c.unread=0;vm.changed();open(R.id.chat,p.id);
     }
     protected void back(){if(!host.back())host.openTab(R.id.home);}
     protected String screenTitle(){
@@ -435,10 +424,7 @@ public abstract class Page extends Fragment {
     }
     protected String cover(Product p){return p.images.isEmpty()?null:p.images.get(0);}
     protected int pictureCount(Product product){
-        return product.images.isEmpty()?(product.id==1?CAMERA_GALLERY.length:1):product.images.size();
-    }
-    protected int pictureResource(Product product,int index){
-        return product.id==1&&product.images.isEmpty()?CAMERA_GALLERY[index]:artId(product.art);
+        return Math.max(1,product.images.size());
     }
     protected View productCard(Product p,boolean grid,boolean wish,Runnable repaint){
         return productCard(p,grid,wish,repaint,null);
@@ -485,7 +471,7 @@ public abstract class Page extends Fragment {
     }
     private void showCardPicture(CardProductBinding card,Product product,int index,int count){
         String source=product.images.isEmpty()?null:product.images.get(index);
-        load(card.image,source,pictureResource(product,index));
+        load(card.image,source,artId(product.art));
         String position=getString(R.string.sb_product_image_position,index+1,count);
         ViewCompat.setStateDescription(card.imagePrevious,position);
         ViewCompat.setStateDescription(card.imageNext,position);
@@ -534,7 +520,7 @@ public abstract class Page extends Fragment {
     protected void missing(String title){header(title);empty(frame.content,"!",title,"Vui lòng quay lại và thử lại.","Quay lại",this::back);}
     protected static final class Rows<T> extends RecyclerView.Adapter<Rows.Holder>{
         final List<T> data;final Function<T,View> factory;final int margin;
-        Rows(List<T> data,Function<T,View> factory,int margin){this.data=new ArrayList<>(data);this.factory=factory;this.margin=margin;}
+        public Rows(List<T> data,Function<T,View> factory,int margin){this.data=new ArrayList<>(data);this.factory=factory;this.margin=margin;}
         @NonNull @Override public Holder onCreateViewHolder(@NonNull ViewGroup parent,int viewType){
             FrameLayout container=new FrameLayout(parent.getContext());
             RecyclerView.LayoutParams lp=new RecyclerView.LayoutParams(-1,-2);lp.setMargins(margin,margin,margin,margin);

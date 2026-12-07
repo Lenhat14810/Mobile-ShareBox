@@ -15,16 +15,16 @@ import java.text.NumberFormat;
 import java.util.Locale;
 import java.util.OptionalDouble;
 
-final class RatingView {
+public final class RatingView {
     private RatingView(){}
 
-    static View create(Page page,OptionalDouble rating){
+    public static View create(Page page,OptionalDouble rating){
         String label=rating.isPresent()?page.getString(R.string.sb_product_rating,format(rating.getAsDouble()))
                 :page.getString(R.string.sb_product_rating_unavailable);
         return render(page,rating.orElse(0),label,label,false);
     }
 
-    static View profile(Page page,UserRating rating){
+    public static View profile(Page page,UserRating rating){
         if(rating==null){
             String label=page.getString(R.string.sb_product_rating_unavailable);
             return render(page,0,label,label,true);

@@ -1,4 +1,4 @@
-package com.example.shareboxapp.data;
+package com.example.shareboxapp.data.supabase;
 
 import com.example.shareboxapp.BuildConfig;
 

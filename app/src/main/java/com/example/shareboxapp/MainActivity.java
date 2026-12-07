@@ -20,7 +20,8 @@ import androidx.navigation.NavOptions;
 import androidx.navigation.fragment.NavHostFragment;
 import com.example.shareboxapp.databinding.ActivityMainBinding;
 import com.example.shareboxapp.ui.SupabaseSessionViewModel;
-import com.example.shareboxapp.ui.ProfilePages;
+import com.example.shareboxapp.ui.ScreenFragmentFactory;
+import com.example.shareboxapp.ui.listing.ListingEditorFragment;
 import com.example.shareboxapp.ui.ShareBoxViewModel;
 
 public final class MainActivity extends AppCompatActivity {
@@ -33,6 +34,7 @@ public final class MainActivity extends AppCompatActivity {
     private boolean keyboard;
 
     @Override protected void onCreate(Bundle state) {
+        getSupportFragmentManager().setFragmentFactory(new ScreenFragmentFactory());
         super.onCreate(state);
         ViewModelProvider models=new ViewModelProvider(this);
         model=models.get(ShareBoxViewModel.class);
@@ -182,8 +184,8 @@ public final class MainActivity extends AppCompatActivity {
     public void openTab(int destination){
         if(!accessible(destination))return;
         var screen=navHost.getChildFragmentManager().getPrimaryNavigationFragment();
-        if(current==R.id.create_product&&screen instanceof ProfilePages.Create){
-            ((ProfilePages.Create)screen).requestLeave(()->openTabAfterDiscard(destination));
+        if(current==R.id.create_product&&screen instanceof ListingEditorFragment){
+            ((ListingEditorFragment)screen).requestLeave(()->openTabAfterDiscard(destination));
             return;
         }
         openTabAfterDiscard(destination);

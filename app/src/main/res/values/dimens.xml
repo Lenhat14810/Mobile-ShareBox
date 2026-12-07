@@ -9,7 +9,6 @@
     <dimen name="sb_explore_category_corner">18dp</dimen>
     <dimen name="sb_explore_category_inset">4dp</dimen>
     <dimen name="sb_inbox_badge">20dp</dimen>
-    <dimen name="sb_inbox_menu_inset">6dp</dimen>
     <dimen name="sb_nav_indicator_inset">4dp</dimen>
     <dimen name="sb_nav_indicator_corner">14dp</dimen>
     <dimen name="sb_carousel_button_inset">9dp</dimen>
