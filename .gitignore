@@ -14,3 +14,5 @@
 .cxx
 local.properties
 /supabase/.temp/
+/.idea/
+/.vscode/settings.json
