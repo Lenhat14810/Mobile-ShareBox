@@ -13,7 +13,8 @@ val environmentUrl = providers.environmentVariable("SUPABASE_URL")
 val environmentKey = providers.environmentVariable("SUPABASE_PUBLISHABLE_KEY")
 val publishableFormat = Regex("sb_publishable_[A-Za-z0-9_-]+")
 val configuredKey = supabaseProperties.getProperty("supabase.publishableKey", "").trim()
-val configuredUrl = supabaseProperties.getProperty("supabase.url", "https://eonfzgegfdlppsifiqge.supabase.co/")
+val productionUrl = "https://eonfzgegfdlppsifiqge.supabase.co/"
+val configuredUrl = supabaseProperties.getProperty("supabase.url", productionUrl)
 val supabaseKey = if (stagingDebug) configuredKey else environmentKey.orElse(configuredKey).get().trim()
 require(supabaseKey.isEmpty() || publishableFormat.matches(supabaseKey)) {
     "Set a Supabase publishable key. Privileged keys are forbidden in the Android build."
@@ -23,6 +24,10 @@ val supabaseUrl = baseUrl.trim().trimEnd('/') + "/"
 require(Regex("https://[a-z0-9]+[.]supabase[.]co/").matches(supabaseUrl)) {
     "Set the HTTPS URL of the Supabase project."
 }
+// Retain the original filenames for existing Production installs.
+fun sessionFileSuffix(projectUrl: String): String =
+    if (projectUrl == productionUrl) "" else "." + projectUrl.removePrefix("https://").removeSuffix("/")
+
 val stagingUrl = "https://afmsytcsgrqzqtponwxf.supabase.co/"
 val stagingKey = if (stagingDebug) {
     val suppliedUrl = environmentUrl.orNull?.trim()?.trimEnd('/')
@@ -51,6 +56,7 @@ android {
         versionName = "1.0"
         buildConfigField("String", "SUPABASE_URL", "\"$supabaseUrl\"")
         buildConfigField("String", "SUPABASE_PUBLISHABLE_KEY", "\"$supabaseKey\"")
+        buildConfigField("String", "SUPABASE_SESSION_SUFFIX", "\"${sessionFileSuffix(supabaseUrl)}\"")
     }
     buildFeatures {
         viewBinding = true
@@ -59,9 +65,9 @@ android {
     buildTypes {
         debug {
             if (stagingDebug) {
-                applicationIdSuffix = ".staging"
                 buildConfigField("String", "SUPABASE_URL", "\"$stagingUrl\"")
                 buildConfigField("String", "SUPABASE_PUBLISHABLE_KEY", "\"$stagingKey\"")
+                buildConfigField("String", "SUPABASE_SESSION_SUFFIX", "\"${sessionFileSuffix(stagingUrl)}\"")
             }
         }
         release {

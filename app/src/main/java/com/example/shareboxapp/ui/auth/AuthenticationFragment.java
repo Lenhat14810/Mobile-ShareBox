@@ -131,8 +131,8 @@ public final class AuthenticationFragment extends Page {
                 onGoogleIdTokenReceived(request,result);
             }
 
-            @Override public void onFailure(int message,boolean cancelled){
-                finishGoogle(request,message,!cancelled);
+            @Override public void onFailure(int message,boolean neutral){
+                finishGoogle(request,message,!neutral);
             }
         });
     }
