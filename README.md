@@ -40,7 +40,7 @@ Android **Java, XML và ViewBinding** gọi Supabase qua Retrofit/OkHttp. Supaba
    .\gradlew.bat :app:installDebug
    ```
 
-Bản Staging dùng package `com.example.shareboxapp.staging`. APK nằm tại `app/build/outputs/apk/debug/app-debug.apk`. Đăng nhập bằng tài khoản đã xác minh trên Staging. Trên macOS/Linux, dùng `./gradlew` với cùng tên tác vụ.
+Bản Staging Debug dùng package `com.example.shareboxapp` và lưu phiên riêng theo dự án Supabase. APK nằm tại `app/build/outputs/apk/debug/app-debug.apk`. Đăng nhập bằng tài khoản đã xác minh trên Staging. Trên macOS/Linux, dùng `./gradlew` với cùng tên tác vụ.
 
 Tác vụ `:app:testDebugUnitTest` hiện báo `NO-SOURCE` vì checkout không có mã kiểm thử tự động. [Hướng dẫn thiết lập và kiểm thử](docs/DEVELOPMENT_SETUP.md)
 

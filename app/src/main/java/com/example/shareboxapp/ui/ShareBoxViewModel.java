@@ -11,6 +11,7 @@ import com.example.shareboxapp.data.supabase.SupabaseRealtime;
 import com.example.shareboxapp.data.supabase.SupabaseSessionRepository.Account;
 import com.example.shareboxapp.data.supabase.SupabaseSessionRepository.Failure;
 import static com.example.shareboxapp.data.Models.*;
+import org.json.JSONException;
 import org.json.JSONObject;
 import java.io.IOException;
 import java.time.Instant;
@@ -441,6 +442,8 @@ public final class ShareBoxViewModel extends ViewModel {
             }
         }else if(error instanceof IOException){
             return R.string.sb_listing_categories_network;
+        }else if(error instanceof JSONException){
+            return R.string.sb_listing_categories_invalid_response;
         }
         return R.string.sb_listing_categories_failed;
     }

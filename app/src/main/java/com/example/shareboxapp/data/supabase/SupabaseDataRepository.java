@@ -2,6 +2,7 @@ package com.example.shareboxapp.data.supabase;
 
 import com.example.shareboxapp.data.ListingFilters;
 import org.json.JSONArray;
+import org.json.JSONException;
 import org.json.JSONObject;
 
 import java.time.Instant;
@@ -266,7 +267,20 @@ public final class SupabaseDataRepository {
         Map<String,String> result=new LinkedHashMap<>();
         for(JSONObject row:rows(auth,"categories","id,name","name.asc,id.asc",
                 Collections.singletonMap("is_active","eq.true"))){
-            result.put(row.getString("id"),row.getString("name"));
+            Object id=row.opt("id");
+            Object name=row.opt("name");
+            if(!(id instanceof String)||!(name instanceof String)||((String)name).trim().isEmpty()){
+                throw new JSONException("Invalid category fields");
+            }
+            String categoryId;
+            try{
+                categoryId=UUID.fromString((String)id).toString();
+            }catch(IllegalArgumentException error){
+                throw new JSONException("Invalid category UUID");
+            }
+            if(!categoryId.equalsIgnoreCase((String)id)||result.putIfAbsent(categoryId,(String)name)!=null){
+                throw new JSONException("Invalid or duplicate category UUID");
+            }
         }
         return result;
     }

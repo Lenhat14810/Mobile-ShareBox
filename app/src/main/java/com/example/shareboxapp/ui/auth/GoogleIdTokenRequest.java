@@ -2,6 +2,8 @@ package com.example.shareboxapp.ui.auth;
 
 import android.app.Activity;
 import android.content.MutableContextWrapper;
+import android.net.ConnectivityManager;
+import android.net.NetworkCapabilities;
 import android.os.CancellationSignal;
 
 import androidx.annotation.NonNull;
@@ -15,12 +17,13 @@ import androidx.credentials.GetCredentialRequest;
 import androidx.credentials.GetCredentialResponse;
 import androidx.credentials.exceptions.GetCredentialCancellationException;
 import androidx.credentials.exceptions.GetCredentialException;
+import androidx.credentials.exceptions.GetCredentialInterruptedException;
 import androidx.credentials.exceptions.GetCredentialProviderConfigurationException;
 import androidx.credentials.exceptions.GetCredentialUnsupportedException;
 import androidx.credentials.exceptions.NoCredentialException;
 
 import com.example.shareboxapp.R;
-import com.google.android.libraries.identity.googleid.GetGoogleIdOption;
+import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption;
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential;
 
 import org.json.JSONException;
@@ -36,7 +39,7 @@ final class GoogleIdTokenRequest {
     interface Callback {
         void onReadingCredential();
         void onToken(Result result);
-        void onFailure(@StringRes int message, boolean cancelled);
+        void onFailure(@StringRes int message, boolean neutral);
     }
 
     static final class Result {
@@ -60,11 +63,12 @@ final class GoogleIdTokenRequest {
 
         String rawNonce = generateNonce();
         try {
+            if (!hasNetwork(activity)) {
+                callback.onFailure(R.string.sb_auth_google_offline, false);
+                return;
+            }
             String hashedNonce = sha256Hex(rawNonce);
-            GetGoogleIdOption google = new GetGoogleIdOption.Builder()
-                    .setServerClientId(clientId)
-                    .setFilterByAuthorizedAccounts(false)
-                    .setAutoSelectEnabled(false)
+            GetSignInWithGoogleOption google = new GetSignInWithGoogleOption.Builder(clientId)
                     .setNonce(hashedNonce)
                     .build();
             GetCredentialRequest request = new GetCredentialRequest.Builder()
@@ -81,21 +85,36 @@ final class GoogleIdTokenRequest {
 
                         @Override public void onError(@NonNull GetCredentialException error) {
                             if (cancellation.isCanceled()) return;
-                            if (error instanceof GetCredentialCancellationException) {
-                                callback.onFailure(R.string.sb_auth_google_cancelled, true);
+                            if (!hasNetwork(activity)) {
+                                callback.onFailure(R.string.sb_auth_google_offline, false);
+                            } else if (error instanceof GetCredentialCancellationException) {
+                                // Google may report cancellation without identifying a user action.
+                                callback.onFailure(R.string.sb_auth_google_not_completed, true);
+                            } else if (error instanceof GetCredentialInterruptedException) {
+                                callback.onFailure(R.string.sb_auth_google_interrupted, false);
                             } else if (error instanceof NoCredentialException) {
                                 callback.onFailure(R.string.sb_auth_google_no_account, false);
-                            } else if (error instanceof GetCredentialProviderConfigurationException
-                                    || error instanceof GetCredentialUnsupportedException) {
+                            } else if (error instanceof GetCredentialUnsupportedException) {
+                                callback.onFailure(R.string.sb_auth_google_unsupported, false);
+                            } else if (error instanceof GetCredentialProviderConfigurationException) {
                                 callback.onFailure(R.string.sb_auth_google_configuration_error, false);
                             } else {
                                 callback.onFailure(R.string.sb_auth_google_unavailable, false);
                             }
                         }
                     });
-        } catch (NoSuchAlgorithmException | IllegalArgumentException | IllegalStateException | SecurityException error) {
+        } catch (SecurityException error) {
+            callback.onFailure(R.string.sb_auth_google_access_denied, false);
+        } catch (NoSuchAlgorithmException | IllegalArgumentException | IllegalStateException error) {
             callback.onFailure(R.string.sb_auth_google_configuration_error, false);
         }
+    }
+
+    private static boolean hasNetwork(Activity activity) {
+        ConnectivityManager manager = activity.getSystemService(ConnectivityManager.class);
+        if (manager == null) return true;
+        NetworkCapabilities capabilities = manager.getNetworkCapabilities(manager.getActiveNetwork());
+        return capabilities != null && capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET);
     }
 
     private static void readGoogleToken(Credential credential, String rawNonce, String hashedNonce, Callback callback) {
@@ -106,17 +125,17 @@ final class GoogleIdTokenRequest {
         }
 
         String idToken;
-        boolean nonceMatches;
+        String nonce;
         try {
             idToken = GoogleIdTokenCredential.createFrom(credential.getData()).getIdToken();
-            nonceMatches = matchesNonce(idToken, hashedNonce);
+            nonce = tokenNonce(idToken);
         } catch (Exception error) {
             // googleid's Kotlin parser can throw a checked exception absent from its Java signature.
             callback.onFailure(R.string.sb_auth_google_invalid_token, false);
             return;
         }
-        if (!nonceMatches) {
-            callback.onFailure(R.string.sb_auth_google_invalid_token, false);
+        if (!hashedNonce.equals(nonce)) {
+            callback.onFailure(R.string.sb_auth_google_nonce_mismatch, false);
             return;
         }
 
@@ -124,13 +143,15 @@ final class GoogleIdTokenRequest {
         callback.onToken(new Result(idToken, rawNonce));
     }
 
-    private static boolean matchesNonce(String idToken, String hashedNonce) throws JSONException {
-        if (idToken == null) return false;
+    private static String tokenNonce(String idToken) throws JSONException {
+        if (idToken == null) throw new JSONException("Missing Google ID token");
         String[] parts = idToken.split("\\.", -1);
-        if (parts.length != 3 || parts[0].isEmpty() || parts[1].isEmpty() || parts[2].isEmpty()) return false;
+        if (parts.length != 3 || parts[0].isEmpty() || parts[1].isEmpty() || parts[2].isEmpty()) {
+            throw new JSONException("Invalid Google ID token format");
+        }
         byte[] payload = Base64.getUrlDecoder().decode(parts[1]);
         JSONObject claims = new JSONObject(new String(payload, StandardCharsets.UTF_8));
-        return hashedNonce.equals(claims.optString("nonce"));
+        return claims.optString("nonce");
     }
 
     static String generateNonce() {

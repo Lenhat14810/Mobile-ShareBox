@@ -5,6 +5,8 @@ import android.security.keystore.KeyGenParameterSpec;
 import android.security.keystore.KeyProperties;
 import android.util.AtomicFile;
 
+import com.example.shareboxapp.BuildConfig;
+
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
@@ -28,7 +30,7 @@ final class SupabaseSessionStore {
     }
 
     SupabaseSessionStore(Context context, String fileName) {
-        file = new AtomicFile(new File(context.getNoBackupFilesDir(), fileName));
+        file = new AtomicFile(new File(context.getNoBackupFilesDir(), fileName + BuildConfig.SUPABASE_SESSION_SUFFIX));
     }
 
     String read() throws IOException, GeneralSecurityException {

@@ -63,11 +63,16 @@
     <string name="sb_auth_google_provider_disabled">Đăng nhập bằng Google chưa được bật trên ShareBox.</string>
     <string name="sb_auth_google_signup_disabled">ShareBox hiện chưa nhận tài khoản Google mới.</string>
     <string name="sb_auth_google_session_missing">Chưa nhận được phiên đăng nhập ShareBox. Vui lòng thử lại.</string>
-    <string name="sb_auth_google_cancelled">Đã hủy chọn tài khoản Google.</string>
-    <string name="sb_auth_google_no_account">Không tìm thấy tài khoản Google phù hợp. Hãy thêm tài khoản Google trên thiết bị rồi thử lại.</string>
+    <string name="sb_auth_google_not_completed">Việc chọn tài khoản Google chưa hoàn tất. Bạn có thể thử lại hoặc đăng nhập bằng email.</string>
+    <string name="sb_auth_google_no_account">Google chưa cung cấp tài khoản có thể dùng. Hãy kiểm tra mạng, thêm tài khoản Google hoặc đăng nhập lại tài khoản trên thiết bị rồi thử lại.</string>
+    <string name="sb_auth_google_interrupted">Việc chọn tài khoản Google bị gián đoạn. Vui lòng thử lại.</string>
+    <string name="sb_auth_google_unsupported">Thiết bị chưa hỗ trợ đăng nhập bằng Google. Bạn có thể đăng nhập bằng email.</string>
+    <string name="sb_auth_google_access_denied">Thiết bị từ chối mở trình chọn tài khoản Google. Hãy thử lại hoặc đăng nhập bằng email.</string>
     <string name="sb_auth_google_configuration_error">Không thể mở trình chọn tài khoản Google trên thiết bị này. Hãy kiểm tra Google Play Services và cấu hình đăng nhập Google.</string>
-    <string name="sb_auth_google_unavailable">Không kết nối được với Google. Hãy kiểm tra mạng và Google Play Services rồi thử lại.</string>
+    <string name="sb_auth_google_offline">Không có kết nối mạng. Hãy kết nối lại rồi thử đăng nhập bằng Google.</string>
+    <string name="sb_auth_google_unavailable">Chưa thể đăng nhập qua Google. Hãy kiểm tra mạng và Google Play Services rồi thử lại.</string>
     <string name="sb_auth_google_invalid_token">Không nhận được mã định danh Google hợp lệ. Vui lòng thử lại.</string>
+    <string name="sb_auth_google_nonce_mismatch">Không xác minh được yêu cầu đăng nhập Google này. Vui lòng chọn lại tài khoản.</string>
     <string name="sb_auth_password_provider_disabled">Phương thức đăng nhập bằng email và mật khẩu chưa được bật.</string>
     <string name="sb_auth_cloud_not_configured">Ứng dụng chưa có cấu hình kết nối Supabase.</string>
     <string name="sb_live_operation_unavailable">Tính năng này chưa sẵn sàng trên máy chủ ShareBox.</string>
@@ -84,6 +89,7 @@
     <string name="sb_listing_categories_failed">Không tải được danh mục từ máy chủ.</string>
     <string name="sb_listing_categories_network">Không kết nối được máy chủ để tải danh mục. Kiểm tra mạng và thử lại.</string>
     <string name="sb_listing_categories_permission">Phiên đăng nhập hiện tại không có quyền tải danh mục.</string>
+    <string name="sb_listing_categories_invalid_response">Máy chủ trả về dữ liệu danh mục không hợp lệ.</string>
     <string name="sb_listing_categories_empty">Máy chủ chưa có danh mục đang hoạt động.</string>
     <string name="sb_listing_categories_retry">Tải lại danh mục</string>
     <string name="sb_listing_category_changed">Danh mục đã thay đổi. Vui lòng chọn lại.</string>
