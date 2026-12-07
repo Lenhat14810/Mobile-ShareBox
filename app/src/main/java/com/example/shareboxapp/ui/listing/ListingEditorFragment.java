@@ -1,0 +1,322 @@
+package com.example.shareboxapp.ui.listing;
+
+import android.annotation.SuppressLint;
+import android.graphics.Rect;
+import android.net.Uri;
+import android.os.Bundle;
+import android.text.InputFilter;
+import android.text.InputType;
+import android.view.Gravity;
+import android.view.View;
+import android.view.accessibility.AccessibilityNodeInfo;
+import android.widget.*;
+import androidx.activity.OnBackPressedCallback;
+import androidx.activity.result.ActivityResultLauncher;
+import androidx.activity.result.contract.ActivityResultContracts;
+import androidx.appcompat.app.AlertDialog;
+import androidx.core.view.OneShotPreDrawListener;
+import androidx.core.view.ViewCompat;
+import com.example.shareboxapp.R;
+import com.example.shareboxapp.data.ListingFilters.Condition;
+import com.example.shareboxapp.ui.Page;
+import java.time.LocalDate;
+import java.util.*;
+import static com.example.shareboxapp.data.Models.*;
+
+public final class ListingEditorFragment extends Page {
+    private static final Condition[] CONDITIONS=Condition.values();
+    private static final String[] CONDITION_LABELS=Arrays.stream(CONDITIONS).map(c->c.label).toArray(String[]::new);
+
+    private LinearLayout categoryOptions;
+    private boolean observingCategories;
+    private final ActivityResultLauncher<String> photos=registerForActivityResult(new ActivityResultContracts.GetMultipleContents(),uris->{
+        if(frame==null||uris.isEmpty())return;
+        ArrayList<String> files=images();
+        for(Uri u:uris)if(files.size()<8&&!files.contains(u.toString()))files.add(u.toString());
+        memory.putStringArrayList("photos",files);refresh();
+    });
+    private AlertDialog discardDialog;
+    private boolean saving;
+    public ListingEditorFragment(){super(R.layout.screen_create_product);}
+    @Override public void onCreate(Bundle saved){
+        super.onCreate(saved);
+        requireActivity().getOnBackPressedDispatcher().addCallback(this,new OnBackPressedCallback(true){
+            @Override public void handleOnBackPressed(){back();}
+        });
+    }
+    @Override protected void back(){requestLeave(super::back);}
+    public void requestLeave(Runnable leave){
+        if(!hasUnsavedChanges()){
+            leave.run();
+            return;
+        }
+        if(discardDialog!=null)return;
+        discardDialog=new AlertDialog.Builder(requireContext())
+                .setTitle(R.string.sb_discard_listing_title)
+                .setMessage(R.string.sb_discard_listing_message)
+                .setNegativeButton(R.string.sb_keep_editing,null)
+                .setPositiveButton(R.string.sb_discard_listing,(dialog,which)->leave.run())
+                .create();
+        discardDialog.setOnDismissListener(dialog->discardDialog=null);
+        discardDialog.show();
+    }
+    @Override public void onDestroyView(){
+        if(discardDialog!=null)discardDialog.dismiss();
+        observingCategories=false;
+        categoryOptions=null;
+        super.onDestroyView();
+    }
+    @SuppressLint("AccessibilityFocus")
+    private void focusHeadingFromCreateButton(TextView heading){
+        View create=host.findViewById(R.id.nav_create);
+        if(!create.isAccessibilityFocused())return;
+        OneShotPreDrawListener.add(heading,()->{
+            if(create.isAccessibilityFocused()&&heading.isShown()){
+                heading.performAccessibilityAction(AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS,null);
+            }
+        });
+    }
+
+    private boolean hasUnsavedChanges(){
+        if(memory.getBoolean("saved"))return false;
+        Product p=product();
+        String savedCondition=memory.getString("listing_condition");
+        return textChanged("name",p==null?"":p.name)
+                ||textChanged("description",p==null?"":p.description)
+                ||textChanged("area",p==null?state.profile.area:p.location)
+                ||textChanged("deposit",p==null||p.deposit==0?"":Long.toString(p.deposit))
+                ||textChanged("price",p==null||p.rate==0?"":Long.toString(p.rate))
+                ||(memory.containsKey("listing_category_id")&&!Objects.equals(
+                            memory.getString("listing_category_id"),initialLiveCategory(p)))
+                ||(savedCondition!=null&&!Condition.valueOf(savedCondition).label.equals(p==null?Condition.NEW.label:p.condition))
+                ||!images().equals(p==null?Collections.emptyList():p.images);
+    }
+    private boolean textChanged(String key,String initial){
+        return !memory.getString(key,initial).trim().equals(initial.trim());
+    }
+    private String initialLiveCategory(Product p){
+        var options=vm.listingCategories().getValue();
+        if(p==null||options==null)return null;
+        for(var category:options.names.entrySet())if(p.category.equals(category.getValue()))return category.getKey();
+        return null;
+    }
+    private String selectedLiveCategory(Product p){
+        return memory.getString("listing_category_id",initialLiveCategory(p));
+    }
+    private void renderCategoryOptions(){
+        if(categoryOptions==null)return;
+        categoryOptions.removeAllViews();
+        var options=vm.listingCategories().getValue();
+        if(options==null){
+            TextView loading=meta(getString(R.string.sb_listing_categories_loading));
+            loading.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+            add(categoryOptions,loading,6);
+            return;
+        }
+        if(options.errorMessage!=0||options.names.isEmpty()){
+            TextView message=meta(getString(options.unavailableMessage()));
+            message.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+            add(categoryOptions,message,6);
+            add(categoryOptions,button(getString(R.string.sb_listing_categories_retry),false,vm::refreshListingCategories),6);
+            return;
+        }
+        List<String> ids=new ArrayList<>(options.names.keySet());
+        int selected=ids.indexOf(selectedLiveCategory(product()));
+        statusFilters(categoryOptions,options.names.values().toArray(new String[0]),selected,i->{
+            memory.putString("listing_category_id",ids.get(i));
+            renderCategoryOptions();
+        });
+    }
+    private ArrayList<String> images(){
+        ArrayList<String> value=memory.getStringArrayList("photos");
+        Product p=product();
+        return value!=null?new ArrayList<>(value):new ArrayList<>(p==null?Collections.emptyList():p.images);
+    }
+    @Override protected void render(){
+        Product p=product();
+        if(itemId()!=0&&(p==null||!p.own||p.status==Status.REMOVED)){
+            missing(getString(R.string.sb_listing_edit_unavailable));
+            return;
+        }
+        String title=p==null?screenTitle():"Chỉnh sửa tin";
+        TextView heading=header(title);
+        ViewCompat.setAccessibilityHeading(heading,true);
+        ViewCompat.setAccessibilityPaneTitle(requireView(),title);
+        if(p==null)focusHeadingFromCreateButton(heading);
+        if(memory.getBoolean("saved")){
+            categoryOptions=null;
+            note(frame.content,p==null?"Đăng tin thành công! Tin của bạn đang hiển thị trong Khám phá.":"Đã lưu thay đổi của sản phẩm.",R.color.sb_success);
+            footer("Xem sản phẩm của tôi",true,()->open(R.id.my_products));
+            return;
+        }
+        LinearLayout view=frame.content;
+        add(view,title(getString(R.string.sb_listing_images)),0);
+        gallery(p);
+        EditText name=draft(view,"Tên sản phẩm","Ví dụ: Máy ảnh Canon EOS 200D","name",p==null?"":p.name,InputType.TYPE_CLASS_TEXT,1);
+        TextView nameError=validationMessage(view,name);
+        EditText desc=draft(view,"Mô tả","Tình trạng, phụ kiện đi kèm, lưu ý khi sử dụng…","description",p==null?"":p.description,InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_MULTI_LINE,3);
+        TextView descError=validationMessage(view,desc);
+        Condition previous=p==null?Condition.NEW:Condition.fromStored(p.condition);
+        String savedCondition=memory.getString("listing_condition");
+        int condition=savedCondition==null?(previous==null?-1:previous.ordinal()):
+                Condition.valueOf(savedCondition).ordinal();
+        add(view,body("Danh mục"),14);
+        categoryOptions=col();
+        add(view,categoryOptions,0);
+        if(!observingCategories){
+            observingCategories=true;
+            vm.listingCategories().observe(getViewLifecycleOwner(),ignored->renderCategoryOptions());
+            vm.refreshListingCategories();
+        }
+        renderCategoryOptions();
+        add(view,body("Tình trạng sản phẩm"),14);
+        conditionButtons(view,condition);
+        EditText area=draft(view,"Khu vực","Thủ Đức, TP.HCM","area",p==null?state.profile.area:p.location,InputType.TYPE_CLASS_TEXT,1);
+        LinearLayout fees=panel();add(fees,title("Giá thuê"),0);
+        EditText price=draft(fees,"Giá thuê mỗi ngày (đ)","250000","price",p==null||p.rate==0?"":""+p.rate,InputType.TYPE_CLASS_NUMBER,1);
+        TextView priceError=validationMessage(fees,price);
+        EditText deposit=draft(fees,"Tiền đặt cọc (tùy chọn)","Không cần cọc","deposit",p==null||p.deposit==0?"":""+p.deposit,InputType.TYPE_CLASS_NUMBER,1);
+        TextView depositError=validationMessage(fees,deposit);
+        add(fees,meta("Tiền cọc hiển thị riêng, hoàn lại khi trả đồ."),6);
+        price.setFilters(new InputFilter[]{new InputFilter.LengthFilter(9)});
+        deposit.setFilters(new InputFilter[]{new InputFilter.LengthFilter(9)});
+        add(view,fees,14);
+        footer(p==null?"Đăng tin":"Lưu thay đổi",true,()->{
+            if(saving)return;
+            boolean invalidName=value(name).isEmpty();
+            boolean invalidDescription=value(desc).isEmpty();
+            boolean invalidPrice=number(price)<=0;
+            boolean invalidDeposit=!value(deposit).isEmpty()&&!value(deposit).matches("[0-9]{1,9}");
+            showValidation(nameError,invalidName?"Vui lòng nhập tên sản phẩm":null);
+            showValidation(descError,invalidDescription?getString(R.string.sb_listing_description_required):null);
+            showValidation(priceError,invalidPrice?"Nhập giá thuê mỗi ngày":null);
+            showValidation(depositError,invalidDeposit?getString(R.string.sb_listing_invalid_deposit):null);
+            if(invalidName||invalidDescription||invalidPrice||invalidDeposit){
+                EditText first=invalidName?name:invalidDescription?desc:invalidPrice?price:deposit;
+                TextView message=invalidName?nameError:invalidDescription?descError:invalidPrice?priceError:depositError;
+                first.requestFocus();
+                message.post(()->{
+                    if(message.isAttachedToWindow()){
+                        first.requestRectangleOnScreen(new Rect(0,0,first.getWidth(),
+                                first.getHeight()+message.getHeight()+dp(4)),true);
+                    }
+                });
+                return;
+            }
+            var options=vm.listingCategories().getValue();
+            String categoryId=selectedLiveCategory(p);
+            String categoryName=options==null?null:options.names.get(categoryId);
+            if(categoryName==null){
+                int text=options==null?R.string.sb_listing_categories_loading:options.unavailableMessage();
+                shortNote(getString(text));
+                return;
+            }
+            List<String> selectedImages=images();
+            if(p==null&&!selectedImages.isEmpty()){
+                shortNote(getString(R.string.sb_listing_remove_previews));
+                return;
+            }
+            Art art=p==null?art(categoryName):p.art;
+            Product result=new Product(p==null?vm.nextProduct():p.id,value(name),art,number(price),number(deposit),
+                    value(area).isEmpty()?state.profile.area:value(area),1,p==null?state.profile.name:p.owner,
+                    categoryName,p!=null&&savedCondition==null?p.condition:CONDITIONS[condition].label,
+                    value(desc),true,p==null?Status.ACTIVE:p.status,
+                    p==null?LocalDate.now():p.posted,p==null?0:p.goodReviews,p==null?0:p.rentals,selectedImages,p==null?"":p.note);
+            keyboardHide(name);
+            if(p==null&&!memory.containsKey("create_id"))memory.putString("create_id",UUID.randomUUID().toString());
+            var requestFrame=frame;
+            saving=true;
+            vm.saveLiveListing(result,p==null?memory.getString("create_id"):null,categoryId,false,error->{
+                saving=false;
+                if(frame!=requestFrame)return;
+                if(error!=0){shortNote(getString(error));return;}
+                memory.putBoolean("saved",true);refresh();
+            });
+        });
+    }
+    private void conditionButtons(LinearLayout parent,int selected){
+        int gap=dp(8);
+        LinearLayout options=new LinearLayout(requireContext()){
+            @Override protected void onMeasure(int widthSpec,int heightSpec){
+                int gaps=gap*(getChildCount()-1);
+                int width=Math.max(0,(View.MeasureSpec.getSize(widthSpec)-gaps)/getChildCount());
+                for(int i=0;i<getChildCount();i++)getChildAt(i).getLayoutParams().width=width;
+                super.onMeasure(widthSpec,heightSpec);
+            }
+        };
+        options.setGravity(Gravity.CENTER);
+        for(int i=0;i<CONDITIONS.length;i++){
+            Condition condition=CONDITIONS[i];
+            TextView choice=chip(CONDITION_LABELS[i],i==selected,()->{
+                memory.putString("listing_condition",condition.name());
+                refresh();
+            });
+            choice.setSelected(i==selected);
+            LinearLayout.LayoutParams size=new LinearLayout.LayoutParams(0,-1);
+            if(i>0)size.setMarginStart(gap);
+            options.addView(choice,size);
+        }
+        add(parent,options,8);
+    }
+    private TextView validationMessage(LinearLayout parent,EditText field){
+        TextView message=text("",12,R.color.sb_error,false);
+        message.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        message.setVisibility(View.GONE);
+        add(parent,message,4);
+        watch(field,value->showValidation(message,null));
+        return message;
+    }
+    private void showValidation(TextView message,String error){
+        message.setText(error);
+        message.setVisibility(error==null?View.GONE:View.VISIBLE);
+    }
+    private EditText draft(LinearLayout parent,String label,String hint,String key,String fallback,int input,int lines){
+        EditText field=field(parent,label,hint,memory.getString(key,fallback),input,lines);
+        watch(field,s->memory.putString(key,s));return field;
+    }
+    private Art art(String category){
+        switch(category){
+            case "Laptop":case "Điện thoại":return Art.LAPTOP;
+            case "Đồ gia dụng":case "Dụng cụ":return Art.DRILL;
+            case "Thể thao":return Art.BIKE;
+            case "Sách":return Art.BOOK;
+            case "Nội thất":return Art.CHAIR;
+            default:return Art.CAMERA;
+        }
+    }
+    private void gallery(Product p){
+        ArrayList<String> photos=images();
+        if(p!=null&&photos.isEmpty()){
+            add(frame.content,meta(getString(R.string.sb_listing_image_upload_unavailable)),6);
+            return;
+        }
+        if(p==null)add(frame.content,meta(getString(R.string.sb_listing_image_preview_only)),6);
+        HorizontalScrollView scroll=new HorizontalScrollView(requireContext());scroll.setHorizontalScrollBarEnabled(false);
+        LinearLayout row=row();
+        if(p==null&&photos.size()<8){
+            View addImage=getLayoutInflater().inflate(R.layout.component_listing_add_image,row,false);
+            click(addImage,R.drawable.sb_card,()->this.photos.launch("image/*"));
+            row.addView(addImage);
+        }
+        for(int i=0;i<photos.size();i++){
+            final int index=i;
+            Runnable actions=p==null?()->choose(getString(R.string.sb_listing_images),
+                    new String[]{getString(R.string.sb_listing_remove_preview)},choice->{
+                        photos.remove(index);
+                        memory.putStringArrayList("photos",photos);
+                        refresh();
+                    }):null;
+            addPhoto(row,p==null?Art.CAMERA:p.art,photos.get(i),i==0?"Ảnh bìa":"Ảnh "+(i+1),actions);
+        }
+        scroll.addView(row);add(frame.content,scroll,6);
+    }
+    private void addPhoto(LinearLayout row,Art art,String uri,String label,Runnable action){
+        FrameLayout thumbnail=new FrameLayout(requireContext());
+        ImageView img=image(art,uri,false);img.setContentDescription(label);
+        thumbnail.addView(img,new FrameLayout.LayoutParams(-1,-1));
+        TextView tag=tag(label,R.color.sb_accent);
+        thumbnail.addView(tag,new FrameLayout.LayoutParams(-2,-2,Gravity.BOTTOM|Gravity.START));
+        if(action!=null)thumbnail.setOnClickListener(v->action.run());
+        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(dp(86),dp(82));lp.leftMargin=dp(8);row.addView(thumbnail,lp);
+    }
+}
