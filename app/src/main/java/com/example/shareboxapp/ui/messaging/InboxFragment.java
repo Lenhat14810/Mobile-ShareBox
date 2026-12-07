@@ -1,0 +1,110 @@
+package com.example.shareboxapp.ui.messaging;
+
+import android.text.TextUtils;
+import android.view.Gravity;
+import android.view.View;
+import android.widget.*;
+import com.example.shareboxapp.R;
+import com.example.shareboxapp.ui.Page;
+import java.util.*;
+import java.util.stream.Collectors;
+import static com.example.shareboxapp.data.Models.*;
+
+public final class InboxFragment extends Page {
+    public InboxFragment(){super(R.layout.screen_chats);}
+    @Override public void onResume(){
+        super.onResume();
+        if(frame==null)return;
+        var adapter=frame.items.getAdapter();
+        if(adapter!=null)adapter.notifyItemRangeChanged(0,adapter.getItemCount());
+    }
+    @Override protected void render(){
+        frame.above.setPadding(dp(16),dp(16),dp(16),dp(5));
+        LinearLayout ai=panel();ai.setBackgroundResource(R.drawable.sb_gradient);
+        TextView name=title("✧   ShareBox AI");name.setTextColor(WHITE);add(ai,name,0);
+        TextView assistant=meta("Trợ lý tự động – tìm đồ, so sánh giá thuê");assistant.setTextColor(0xffe5edff);add(ai,assistant,5);
+        click(ai,R.drawable.sb_gradient,()->open(R.id.ai_chat));add(frame.above,ai,0);
+        space(frame.above,12);
+        searchBar(frame.above,"Tìm cuộc trò chuyện",memory.getString("query",""),s->{memory.putString("query",s);update();},null);
+        add(frame.above,title("Chat"),6);update();
+    }
+    private void update(){
+        String q=search(memory.getString("query",""));
+        List<Conversation> data=state.chats.values().stream().filter(c->{
+            Product p=state.product(c.productId);
+            return search(c.name+" "+(p==null?"":p.name)).contains(q);
+        }).collect(Collectors.toList());
+        frame.content.removeAllViews();
+        if(data.isEmpty()){
+            frame.items.setVisibility(View.GONE);frame.scroll.setVisibility(View.VISIBLE);
+            empty(frame.content,"◇","Chưa có cuộc trò chuyện",
+                    "Chat với chủ đồ từ trang chi tiết sản phẩm để bắt đầu.",
+                    "Khám phá",()->host.openTab(R.id.explore));
+        }else pageList(data,1,this::conversationCard);
+    }
+    private View conversationCard(Conversation c){
+        Product product=state.product(c.productId);
+        Message latest=c.preview!=null?c.preview:c.latest();
+        LinearLayout panel=panel(), row=row();
+        panel.setPaddingRelative(dp(10),dp(3),dp(10),dp(3));
+        FrameLayout avatarFrame=new FrameLayout(requireContext());
+        TextView participant=avatar(c.initials);
+        participant.setBackground(shape(color(R.color.sb_inbox_avatar_surface),100));
+        participant.setTextColor(color(R.color.sb_inbox_avatar_ink));
+        avatarFrame.addView(participant,new FrameLayout.LayoutParams(participant.getLayoutParams()));
+        row.addView(avatarFrame);
+        LinearLayout words=col();
+        words.setPaddingRelative(dp(8),0,0,0);
+        LinearLayout actions=row();
+        boolean unread=c.unread>0;
+        TextView name=text(c.name,14,R.color.sb_ink,unread);
+        TextView preview=text((latest.mine?"Bạn: ":"")+latest.text,12,R.color.sb_muted,unread);
+        preview.setLineSpacing(0,1f);
+        LinearLayout.LayoutParams previewSize=inboxTextSize(preview,-1,0,2,0);
+        LinearLayout.LayoutParams nameSize=inboxTextSize(name,-2,0,1,0);
+        // Keep the original name slot so the avatar and the rows below it stay in place.
+        nameSize.height=Math.max(previewSize.height,name.getLineHeight()+dp(6));
+        name.setTextSize(15);
+        name.setPaddingRelative(0,Math.min(dp(8),Math.max(0,nameSize.height-name.getLineHeight())),0,0);
+        name.setGravity(Gravity.CENTER_VERTICAL);
+        words.addView(name,nameSize);
+
+        TextView listing=meta("◇  "+(product==null?"Sản phẩm":product.name));
+        listing.setPaddingRelative(0,0,dp(4),0);
+        actions.addView(listing,inboxTextSize(listing,0,1,1,0));
+        TextView timestamp=meta(latest.time);
+        timestamp.setSingleLine(true);
+        LinearLayout.LayoutParams timeSize=new LinearLayout.LayoutParams(-2,-2);
+        timeSize.setMarginEnd(dp(3));
+        actions.addView(timestamp,timeSize);
+
+        if(unread){
+            TextView badge=text("",10,R.color.sb_paper,true);
+            badge.setTextColor(WHITE);
+            badge.setGravity(Gravity.CENTER);
+            badge.setMaxLines(1);
+            badge.setAutoSizeTextTypeUniformWithConfiguration(8,10,1,android.util.TypedValue.COMPLEX_UNIT_SP);
+            badge.setBackgroundResource(R.drawable.sb_unread_badge);
+            badge.setContentDescription(getString(R.string.sb_notification_unread));
+            int badgeSide=getResources().getDimensionPixelSize(R.dimen.sb_inbox_badge);
+            LinearLayout.LayoutParams badgeSize=new LinearLayout.LayoutParams(badgeSide,badgeSide);
+            badgeSize.setMarginStart(dp(4));
+            actions.addView(badge,badgeSize);
+        }
+
+        add(words,actions,0);
+        words.addView(preview,previewSize);
+        weight(row,words);
+        add(panel,row,0);
+        click(panel,unread?R.drawable.sb_tint:R.drawable.sb_card,()->open(R.id.chat,c.id));
+        return panel;
+    }
+
+    private LinearLayout.LayoutParams inboxTextSize(TextView text,int width,float weight,int lines,int top){
+        text.setMaxLines(lines);
+        text.setEllipsize(TextUtils.TruncateAt.END);
+        LinearLayout.LayoutParams size=new LinearLayout.LayoutParams(width,text.getLineHeight()*lines,weight);
+        size.topMargin=dp(top);
+        return size;
+    }
+}
