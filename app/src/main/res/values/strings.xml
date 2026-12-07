@@ -89,6 +89,7 @@
     <string name="sb_listing_categories_failed">Không tải được danh mục từ máy chủ.</string>
     <string name="sb_listing_categories_network">Không kết nối được máy chủ để tải danh mục. Kiểm tra mạng và thử lại.</string>
     <string name="sb_listing_categories_permission">Phiên đăng nhập hiện tại không có quyền tải danh mục.</string>
+    <string name="sb_listing_categories_invalid_response">Máy chủ trả về dữ liệu danh mục không hợp lệ.</string>
     <string name="sb_listing_categories_empty">Máy chủ chưa có danh mục đang hoạt động.</string>
     <string name="sb_listing_categories_retry">Tải lại danh mục</string>
     <string name="sb_listing_category_changed">Danh mục đã thay đổi. Vui lòng chọn lại.</string>
