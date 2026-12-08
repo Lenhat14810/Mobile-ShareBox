@@ -1,4 +1,4 @@
-package com.example.shareboxapp.data.supabase;
+package com.example.shareboxapp.data.supabase.api;
 
 import android.os.Handler;
 import android.os.Looper;

@@ -7,9 +7,9 @@ import com.example.shareboxapp.R;
 import com.example.shareboxapp.data.supabase.SupabaseDataRepository;
 import com.example.shareboxapp.data.supabase.SupabaseDataRepository.ChatHistory;
 import com.example.shareboxapp.data.supabase.SupabaseDataRepository.Recommendation;
-import com.example.shareboxapp.data.supabase.SupabaseRealtime;
+import com.example.shareboxapp.data.supabase.api.SupabaseRealtime;
 import com.example.shareboxapp.data.supabase.SupabaseSessionRepository.Account;
-import com.example.shareboxapp.data.supabase.SupabaseSessionRepository.Failure;
+import com.example.shareboxapp.data.supabase.api.ApiFailure;
 import static com.example.shareboxapp.data.Models.*;
 import org.json.JSONException;
 import org.json.JSONObject;
@@ -185,8 +185,8 @@ public final class ShareBoxViewModel extends ViewModel {
     }
 
     private int chatError(Exception error,int fallback){
-        if(error instanceof Failure){
-            Failure failure=(Failure)error;
+        if(error instanceof ApiFailure){
+            ApiFailure failure=(ApiFailure)error;
             if("PGRST202".equals(failure.code))return R.string.sb_live_operation_unavailable;
             if("chat_not_allowed".equals(failure.code))return R.string.sb_chat_not_allowed;
         }
@@ -371,8 +371,8 @@ public final class ShareBoxViewModel extends ViewModel {
     }
 
     private static int assistantFailure(Exception error){
-        if(error instanceof Failure){
-            Failure failure=(Failure)error;
+        if(error instanceof ApiFailure){
+            ApiFailure failure=(ApiFailure)error;
             if(failure.rateLimited())return R.string.sb_ai_rate_limited;
             if(failure.status==404||"ai_not_configured".equals(failure.code))return R.string.sb_ai_unavailable;
             if(failure.status==504)return R.string.sb_ai_timeout;
@@ -435,8 +435,8 @@ public final class ShareBoxViewModel extends ViewModel {
     }
 
     private static int categoryLoadError(Exception error){
-        if(error instanceof Failure){
-            Failure failure=(Failure)error;
+        if(error instanceof ApiFailure){
+            ApiFailure failure=(ApiFailure)error;
             if(failure.invalidSession()||failure.status==403||"42501".equals(failure.code)){
                 return R.string.sb_listing_categories_permission;
             }
@@ -481,8 +481,8 @@ public final class ShareBoxViewModel extends ViewModel {
                 done.accept(0);
                 return;
             }
-            if(error instanceof Failure){
-                Failure failure=(Failure)error;
+            if(error instanceof ApiFailure){
+                ApiFailure failure=(ApiFailure)error;
                 if("listing_exists_with_other_values".equals(failure.code)){
                     refreshCatalog();
                     done.accept(R.string.sb_listing_already_saved);

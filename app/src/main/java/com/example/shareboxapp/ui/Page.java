@@ -36,7 +36,7 @@ import com.example.shareboxapp.databinding.ScreenFrameBinding;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.io.InputStream;
-import com.example.shareboxapp.data.supabase.SupabaseClient;
+import com.example.shareboxapp.data.supabase.api.StorageApi;
 import java.util.*;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -399,7 +399,7 @@ public abstract class Page extends Fragment {
             try {
                 Uri uri=Uri.parse(source);
                 if("https".equals(uri.getScheme())){
-                    byte[] image=SupabaseClient.image(source);
+                    byte[] image=StorageApi.downloadImage(source);
                     if(image!=null){
                         BitmapFactory.Options options=new BitmapFactory.Options();
                         options.inJustDecodeBounds=true;
