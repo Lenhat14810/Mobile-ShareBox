@@ -1,0 +1,7 @@
+# Chuẩn hóa tự động xuống dòng dạng LF cho toàn bộ mã nguồn
+* text=auto eol=lf
+
+# Chỉ định rõ các file batch/script của Windows dùng CRLF
+*.bat text eol=crlf
+*.cmd text eol=crlf
+*.ps1 text eol=crlf
