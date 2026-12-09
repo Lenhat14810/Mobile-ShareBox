@@ -9,6 +9,11 @@ import static com.example.shareboxapp.data.Models.*;
 
 public final class TransactionsFragment extends TransactionPage {
     public TransactionsFragment(){super(R.layout.screen_transactions);}
+    @Override public void onStart(){
+        super.onStart();
+        vm.refreshRentals();
+    }
+
     @Override protected void render(){
         header();frame.header.addView(icon(R.drawable.sb_ic_finance,"Tài chính",()->open(R.id.finance)));
         int filter=memory.getInt("filter");

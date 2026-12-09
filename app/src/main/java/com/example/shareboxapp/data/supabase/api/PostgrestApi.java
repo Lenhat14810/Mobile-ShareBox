@@ -59,6 +59,10 @@ final class PostgrestApi {
         }
     }
 
+    static JSONArray page(String auth, String table, Map<String,String> query) throws IOException, JSONException {
+        return new JSONArray(execute(ROUTES.rows(table, auth, query)));
+    }
+
     static String insert(String auth, String table, String prefer, Map<String,String> query, JSONObject values)
             throws IOException {
         return execute(ROUTES.insert(table, auth, prefer, query, body(values)));

@@ -36,7 +36,7 @@ public final class ProductDetailFragment extends Page {
         add(owner,productSummary(p,p.owner),0);
         add(box,owner,14);
         add(box,meta("Bạn có thể thương lượng qua chat trước khi gửi yêu cầu chính thức."),10);
-        footer("Chat với chủ sản phẩm",true,()->openChat(p));
+        if(!p.own)footer(getString(R.string.sb_chat_product_owner),true,()->openChat(p));
         footer("Yêu cầu giao dịch",false,()->shortNote(getString(R.string.sb_live_operation_unavailable)));
     }
     private void gallery(Product p){

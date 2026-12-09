@@ -4,6 +4,8 @@ import org.json.JSONException;
 import org.json.JSONObject;
 
 import java.io.IOException;
+import java.util.Collections;
+import java.util.List;
 
 import okhttp3.MediaType;
 import okhttp3.RequestBody;
@@ -33,6 +35,10 @@ final class ApiResponse {
     }
 
     static String execute(Call<ResponseBody> call) throws IOException {
+        return execute(call, Collections.emptyList());
+    }
+
+    static String execute(Call<ResponseBody> call, List<String> recognizedMessages) throws IOException {
         Response<ResponseBody> result = call.execute();
         if (result.isSuccessful()) {
             try (ResponseBody data = result.body()) {
@@ -44,6 +50,10 @@ final class ApiResponse {
             if (data != null && data.contentLength() != 0) {
                 JSONObject error = new JSONObject(data.string());
                 code = error.optString("error_code", error.optString("code", code));
+                String message = error.optString("message");
+                if (code.matches("PT[45][0-9]{2}") && recognizedMessages.contains(message)) {
+                    code = message;
+                }
             }
         } catch (JSONException ignored) {
             // Non-JSON errors are mapped using the HTTP status.
