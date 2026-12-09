@@ -13,7 +13,7 @@ val environmentUrl = providers.environmentVariable("SUPABASE_URL")
 val environmentKey = providers.environmentVariable("SUPABASE_PUBLISHABLE_KEY")
 val publishableFormat = Regex("sb_publishable_[A-Za-z0-9_-]+")
 val configuredKey = supabaseProperties.getProperty("supabase.publishableKey", "").trim()
-val productionUrl = "https://eonfzgegfdlppsifiqge.supabase.co/"
+val productionUrl = providers.gradleProperty("shareboxProductionUrl").get()
 val configuredUrl = supabaseProperties.getProperty("supabase.url", productionUrl)
 val supabaseKey = if (stagingDebug) configuredKey else environmentKey.orElse(configuredKey).get().trim()
 require(supabaseKey.isEmpty() || publishableFormat.matches(supabaseKey)) {
@@ -28,7 +28,10 @@ require(Regex("https://[a-z0-9]+[.]supabase[.]co/").matches(supabaseUrl)) {
 fun sessionFileSuffix(projectUrl: String): String =
     if (projectUrl == productionUrl) "" else "." + projectUrl.removePrefix("https://").removeSuffix("/")
 
-val stagingUrl = "https://afmsytcsgrqzqtponwxf.supabase.co/"
+val stagingUrl = providers.gradleProperty("shareboxStagingUrl").get()
+require(stagingUrl != productionUrl && Regex("https://[a-z0-9]+[.]supabase[.]co/").matches(stagingUrl)) {
+    "The Staging project must use a different Supabase origin."
+}
 val stagingKey = if (stagingDebug) {
     val suppliedUrl = environmentUrl.orNull?.trim()?.trimEnd('/')
     require(suppliedUrl == null || suppliedUrl == stagingUrl.trimEnd('/')) {
@@ -80,6 +83,10 @@ android {
         sourceCompatibility = JavaVersion.VERSION_11
         targetCompatibility = JavaVersion.VERSION_11
     }
+}
+
+androidComponents.beforeVariants(androidComponents.selector().withBuildType("release")) { variant ->
+    if (stagingDebug) variant.enable = false
 }
 
 dependencies {

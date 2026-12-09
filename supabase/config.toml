@@ -5,3 +5,7 @@ verify_jwt = false
 
 [functions.sharebox-recommendations]
 verify_jwt = true
+
+[functions.box-chat-media]
+# The handler validates user JWTs with Auth and separately authenticates cleanup.
+verify_jwt = false

@@ -36,7 +36,7 @@ import com.example.shareboxapp.databinding.ScreenFrameBinding;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.io.InputStream;
-import com.example.shareboxapp.data.supabase.SupabaseClient;
+import com.example.shareboxapp.data.supabase.api.StorageApi;
 import java.util.*;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -69,7 +69,6 @@ public abstract class Page extends Fragment {
                 if(message!=null){shortNote(getString(message));vm.clearFeedback();}
             });
         }
-        if(layout==R.layout.screen_chat)vm.openLiveChat(itemId());
     }
     private boolean cloudScreen(){
         return layout==R.layout.screen_home||layout==R.layout.screen_explore||layout==R.layout.screen_product
@@ -95,7 +94,6 @@ public abstract class Page extends Fragment {
     }
     @Override public void onSaveInstanceState(@NonNull Bundle out){out.putBundle("inputs",memory);super.onSaveInstanceState(out);}
     @Override public void onDestroyView(){
-        if(layout==R.layout.screen_chat)vm.closeLiveChat(itemId());
         frame=null;super.onDestroyView();
     }
     protected int dp(float n){return Math.round(n*getResources().getDisplayMetrics().density);}
@@ -106,14 +104,9 @@ public abstract class Page extends Fragment {
     protected void open(int route){host.open(route,null);}
     protected void open(int route,int id){Bundle b=new Bundle();b.putInt("id",id);host.open(route,b);}
     protected void openChat(Product p){
-        List<Conversation> existing=state.chats.values().stream().filter(c->c.productId==p.id).collect(java.util.stream.Collectors.toList());
-        if(existing.size()==1)open(R.id.chat,existing.get(0).id);
-        else if(existing.size()>1)host.openTab(R.id.chats);
-        else if(p.own)shortNote(getString(R.string.sb_chat_own_listing));
-        else{
-            View origin=getView();
-            vm.startLiveChat(p.id,id->{if(origin!=null&&getView()==origin)open(R.id.chat,id);});
-        }
+        if(p.own){shortNote(getString(R.string.sb_chat_own_listing));return;}
+        View origin=getView();
+        vm.startLiveChat(p.id,id->{if(origin!=null&&getView()==origin)open(R.id.chat,id);});
     }
     protected void back(){if(!host.back())host.openTab(R.id.home);}
     protected String screenTitle(){
@@ -399,7 +392,7 @@ public abstract class Page extends Fragment {
             try {
                 Uri uri=Uri.parse(source);
                 if("https".equals(uri.getScheme())){
-                    byte[] image=SupabaseClient.image(source);
+                    byte[] image=StorageApi.downloadImage(source);
                     if(image!=null){
                         BitmapFactory.Options options=new BitmapFactory.Options();
                         options.inJustDecodeBounds=true;

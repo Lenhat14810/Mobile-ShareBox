@@ -2,6 +2,10 @@
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent" android:layout_height="wrap_content"
     android:orientation="horizontal" android:gravity="center_vertical" android:paddingHorizontal="8dp" android:paddingVertical="6dp">
+    <ImageButton android:id="@+id/attach_image" android:layout_width="@dimen/sb_touch_target"
+        android:layout_height="@dimen/sb_touch_target" android:layout_marginEnd="5dp"
+        android:src="@drawable/sb_ic_image" app:tint="@color/sb_ink" android:background="@drawable/sb_tint"
+        android:contentDescription="@string/sb_chat_attach" android:visibility="gone"/>
     <androidx.appcompat.widget.AppCompatEditText android:id="@+id/message_input" android:layout_width="0dp"
         android:layout_height="wrap_content" android:layout_weight="1" android:minHeight="@dimen/sb_touch_target" android:singleLine="true"
         android:imeOptions="actionSend" android:inputType="textCapSentences" android:background="@drawable/sb_tint"

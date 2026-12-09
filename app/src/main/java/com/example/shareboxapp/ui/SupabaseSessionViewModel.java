@@ -15,8 +15,8 @@ import com.example.shareboxapp.R;
 import com.example.shareboxapp.data.Models.Profile;
 import com.example.shareboxapp.data.supabase.SupabaseSessionRepository;
 import com.example.shareboxapp.data.supabase.SupabaseSessionRepository.Account;
-import com.example.shareboxapp.data.supabase.SupabaseSessionRepository.EmailRequestUncertain;
-import com.example.shareboxapp.data.supabase.SupabaseSessionRepository.Failure;
+import com.example.shareboxapp.data.supabase.api.AuthApi.EmailRequestUncertain;
+import com.example.shareboxapp.data.supabase.api.ApiFailure;
 
 import java.io.IOException;
 import java.util.concurrent.ExecutorService;
@@ -87,7 +87,7 @@ public final class SupabaseSessionViewModel extends AndroidViewModel {
             main.post(() -> {
                 State latest = current();
                 if (latest.account == null || !latest.account.id.equals(uid)) return;
-                if (error instanceof Failure && ((Failure) error).invalidSession()) signOut();
+                if (error instanceof ApiFailure && ((ApiFailure) error).invalidSession()) signOut();
                 else done.complete(result, error);
             });
         });
@@ -262,8 +262,8 @@ public final class SupabaseSessionViewModel extends AndroidViewModel {
     }
 
     @StringRes private static int googleSignInError(Exception error) {
-        if (error instanceof Failure) {
-            Failure failure = (Failure) error;
+        if (error instanceof ApiFailure) {
+            ApiFailure failure = (ApiFailure) error;
             if (failure.rateLimited()) return R.string.sb_auth_rate_limited;
             switch (failure.code) {
                 case "provider_disabled": return R.string.sb_auth_google_provider_disabled;
@@ -327,7 +327,7 @@ public final class SupabaseSessionViewModel extends AndroidViewModel {
         }, (ignored, error) -> {
             if (error == null) {
                 publish(Stage.SIGNED_OUT, false, R.string.sb_auth_recovery_complete, false, session.email, null);
-            } else if (error instanceof Failure && ((Failure) error).invalidSession()) {
+            } else if (error instanceof ApiFailure && ((ApiFailure) error).invalidSession()) {
                 publish(Stage.RECOVERY_CODE, false, R.string.sb_auth_recovery_expired, true, session.email, null);
             } else {
                 publish(Stage.RECOVERY_PASSWORD, false, errorMessage(error), true, session.email, null);
@@ -353,14 +353,14 @@ public final class SupabaseSessionViewModel extends AndroidViewModel {
         run(() -> {
             try {
                 return repository.restore();
-            } catch (Failure error) {
+            } catch (ApiFailure error) {
                 if (error.invalidSession() || "email_not_confirmed".equals(error.code)) repository.clearSession();
                 throw error;
             }
         }, (account, error) -> {
-            if (error instanceof Failure && ((Failure) error).invalidSession()) {
+            if (error instanceof ApiFailure && ((ApiFailure) error).invalidSession()) {
                 publish(Stage.SIGNED_OUT, false, R.string.sb_auth_session_expired, true, email, null);
-            } else if (error instanceof Failure && "email_not_confirmed".equals(((Failure) error).code)) {
+            } else if (error instanceof ApiFailure && "email_not_confirmed".equals(((ApiFailure) error).code)) {
                 publish(Stage.SIGNED_OUT, false, R.string.sb_auth_still_unverified, true, email, null);
             } else if (error != null) {
                 publish(Stage.RETRY, false, errorMessage(error), true, email, null);
@@ -380,7 +380,7 @@ public final class SupabaseSessionViewModel extends AndroidViewModel {
         }
         publish(Stage.READY, true, 0, false, session.email, session.account);
         run(() -> repository.updateProfile(session.account, name, region, bio), (account, error) -> {
-            if (error instanceof Failure && ((Failure) error).invalidSession()) {
+            if (error instanceof ApiFailure && ((ApiFailure) error).invalidSession()) {
                 done.complete(null, error);
                 signOut();
                 return;
@@ -420,11 +420,11 @@ public final class SupabaseSessionViewModel extends AndroidViewModel {
     }
 
     private static boolean rateLimited(Exception error) {
-        return error instanceof Failure && ((Failure) error).rateLimited();
+        return error instanceof ApiFailure && ((ApiFailure) error).rateLimited();
     }
 
     private void delayNextEmailRequest(Exception error) {
-        int retryAfter = error instanceof Failure ? ((Failure) error).retryAfterSeconds : 0;
+        int retryAfter = error instanceof ApiFailure ? ((ApiFailure) error).retryAfterSeconds : 0;
         scheduleEmailRetry(Math.max(retryAfter, EMAIL_RETRY_SECONDS) * 1000L);
     }
 
@@ -464,8 +464,8 @@ public final class SupabaseSessionViewModel extends AndroidViewModel {
     public interface Completion<T> { void complete(T value, Exception error); }
 
     @StringRes public static int errorMessage(Exception error) {
-        if (error instanceof Failure) {
-            Failure failure = (Failure) error;
+        if (error instanceof ApiFailure) {
+            ApiFailure failure = (ApiFailure) error;
             if (failure.rateLimited()) return R.string.sb_auth_rate_limited;
             if (failure.status >= 500) return R.string.sb_auth_unavailable;
             switch (failure.code) {

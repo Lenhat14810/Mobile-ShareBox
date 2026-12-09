@@ -1,6 +1,5 @@
-package com.example.shareboxapp.data.supabase;
+package com.example.shareboxapp.data.supabase.api;
 
-import com.example.shareboxapp.data.Models;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
@@ -18,10 +17,10 @@ import retrofit2.http.Body;
 import retrofit2.http.Header;
 import retrofit2.http.POST;
 
-import static com.example.shareboxapp.data.supabase.SupabaseSessionRepository.body;
-import static com.example.shareboxapp.data.supabase.SupabaseSessionRepository.execute;
+import static com.example.shareboxapp.data.supabase.api.ApiResponse.body;
+import static com.example.shareboxapp.data.supabase.api.ApiResponse.execute;
 
-final class SupabaseRecommendations {
+public final class RecommendationsApi {
     private static final Pattern UUID = Pattern.compile("[a-fA-F0-9]{8}(-[a-fA-F0-9]{4}){3}-[a-fA-F0-9]{12}");
     private static final Api API = new Retrofit.Builder().baseUrl(SupabaseClient.URL)
             .client(SupabaseClient.HTTP.newBuilder().callTimeout(25,TimeUnit.SECONDS)
@@ -33,10 +32,10 @@ final class SupabaseRecommendations {
         Call<ResponseBody> recommend(@Header("Authorization") String authorization,@Body RequestBody request);
     }
 
-    static final class Response {
-        final String status;
-        final JSONObject criteria;
-        final Map<String,Match> matches;
+    public static final class Response {
+        public final String status;
+        public final JSONObject criteria;
+        public final Map<String,Match> matches;
 
         Response(String status,JSONObject criteria,Map<String,Match> matches){
             this.status=status;
@@ -45,9 +44,9 @@ final class SupabaseRecommendations {
         }
     }
 
-    static final class Match {
-        final String title,region,reason;
-        final long rate;
+    public static final class Match {
+        public final String title,region,reason;
+        public final long rate;
 
         Match(JSONObject match) throws Exception {
             title=match.getString("title");
@@ -55,15 +54,11 @@ final class SupabaseRecommendations {
             reason=match.getString("reason");
             rate=match.getLong("daily_rate");
         }
-
-        boolean stillMatches(Models.Product product){
-            return product!=null&&title.equals(product.name)&&region.equals(product.location)&&rate==product.rate;
-        }
     }
 
-    private SupabaseRecommendations(){}
+    private RecommendationsApi(){}
 
-    static Response recommend(String auth,String message,JSONObject criteria) throws Exception {
+    public static Response recommend(String auth,String message,JSONObject criteria) throws Exception {
         JSONObject result=new JSONObject(execute(API.recommend(auth,body("message",message,"criteria",criteria))));
         JSONArray matches=result.getJSONArray("recommendations");
         if(matches.length()>3)throw new IOException("Invalid recommendation count");

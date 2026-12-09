@@ -15,6 +15,7 @@ public final class InboxFragment extends Page {
     @Override public void onResume(){
         super.onResume();
         if(frame==null)return;
+        vm.reloadChats();
         var adapter=frame.items.getAdapter();
         if(adapter!=null)adapter.notifyItemRangeChanged(0,adapter.getItemCount());
     }
@@ -35,11 +36,18 @@ public final class InboxFragment extends Page {
             return search(c.name+" "+(p==null?"":p.name)).contains(q);
         }).collect(Collectors.toList());
         frame.content.removeAllViews();
+        if(vm.chatsFailed()){
+            add(frame.content,button(getString(R.string.sb_live_retry),false,vm::reloadChats),6);
+        }else if(data.isEmpty()&&vm.loadingChats()){
+            add(frame.content,meta(getString(R.string.sb_live_loading)),6);
+        }
         if(data.isEmpty()){
             frame.items.setVisibility(View.GONE);frame.scroll.setVisibility(View.VISIBLE);
-            empty(frame.content,"◇","Chưa có cuộc trò chuyện",
-                    "Chat với chủ đồ từ trang chi tiết sản phẩm để bắt đầu.",
-                    "Khám phá",()->host.openTab(R.id.explore));
+            if(!vm.chatsFailed()&&!vm.loadingChats()){
+                empty(frame.content,"◇","Chưa có cuộc trò chuyện",
+                        "Chat với chủ đồ từ trang chi tiết sản phẩm để bắt đầu.",
+                        "Khám phá",()->host.openTab(R.id.explore));
+            }
         }else pageList(data,1,this::conversationCard);
     }
     private View conversationCard(Conversation c){
@@ -47,12 +55,16 @@ public final class InboxFragment extends Page {
         Message latest=c.preview!=null?c.preview:c.latest();
         LinearLayout panel=panel(), row=row();
         panel.setPaddingRelative(dp(10),dp(3),dp(10),dp(3));
-        FrameLayout avatarFrame=new FrameLayout(requireContext());
-        TextView participant=avatar(c.initials);
-        participant.setBackground(shape(color(R.color.sb_inbox_avatar_surface),100));
-        participant.setTextColor(color(R.color.sb_inbox_avatar_ink));
-        avatarFrame.addView(participant,new FrameLayout.LayoutParams(participant.getLayoutParams()));
-        row.addView(avatarFrame);
+        if(product!=null){
+            ImageView thumbnail=image(product.art,cover(product),false);
+            thumbnail.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            row.addView(thumbnail,new LinearLayout.LayoutParams(dp(48),dp(48)));
+        }else{
+            TextView participant=avatar(c.initials);
+            participant.setBackground(shape(color(R.color.sb_inbox_avatar_surface),100));
+            participant.setTextColor(color(R.color.sb_inbox_avatar_ink));
+            row.addView(participant);
+        }
         LinearLayout words=col();
         words.setPaddingRelative(dp(8),0,0,0);
         LinearLayout actions=row();

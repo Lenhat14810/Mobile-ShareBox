@@ -1,4 +1,4 @@
-package com.example.shareboxapp.data.supabase;
+package com.example.shareboxapp.data.supabase.api;
 
 import android.os.Handler;
 import android.os.Looper;
@@ -8,6 +8,7 @@ import com.example.shareboxapp.BuildConfig;
 import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
+import java.util.function.Consumer;
 
 import okhttp3.Request;
 import okhttp3.Response;
@@ -20,6 +21,7 @@ public final class SupabaseRealtime {
     private final Handler main=new Handler(Looper.getMainLooper());
     private final Runnable invalidated;
     private final Runnable refreshAuthorization;
+    private final Consumer<Boolean> connectionChanged;
     private WebSocket socket;
     private String jwt;
     private String joinRef;
@@ -42,22 +44,31 @@ public final class SupabaseRealtime {
         }
     };
 
-    public SupabaseRealtime(Runnable invalidated,Runnable refreshAuthorization){
+    public SupabaseRealtime(Runnable invalidated,Runnable refreshAuthorization,Consumer<Boolean> connectionChanged){
         this.invalidated=invalidated;
         this.refreshAuthorization=refreshAuthorization;
+        this.connectionChanged=connectionChanged;
     }
 
-    public void authenticate(String authorization){
+    public void authenticate(String authorization,String conversationId){
+        authenticate(authorization,"INSERT","messages","conversation_id=eq."+conversationId);
+    }
+
+    public void authenticateRental(String authorization,String transactionId){
+        authenticate(authorization,"UPDATE","transactions","id=eq."+transactionId);
+    }
+
+    private void authenticate(String authorization,String eventType,String table,String filter){
         main.removeCallbacks(refreshAuthorization);
         String token=authorization.substring("Bearer ".length());
-        if(socket==null)connect(token);
+        if(socket==null)connect(token,eventType,table,filter);
         else if(!token.equals(jwt)){
             jwt=token;
             if(joined)updateToken();
         }
     }
 
-    private void connect(String token){
+    private void connect(String token,String eventType,String table,String filter){
         jwt=token;
         var url=SupabaseClient.URL.newBuilder().addPathSegments("realtime/v1/websocket")
                 .addQueryParameter("apikey",BuildConfig.SUPABASE_PUBLISHABLE_KEY).addQueryParameter("vsn","1.0.0").build();
@@ -67,9 +78,8 @@ public final class SupabaseRealtime {
                     if(socket!=opened)return;
                     try{
                         JSONArray changes=new JSONArray()
-                                .put(new JSONObject().put("event","INSERT").put("schema","public").put("table","messages"))
-                                .put(new JSONObject().put("event","INSERT").put("schema","public").put("table","conversation_reads"))
-                                .put(new JSONObject().put("event","UPDATE").put("schema","public").put("table","conversation_reads"));
+                                .put(new JSONObject().put("event",eventType).put("schema","public").put("table",table)
+                                        .put("filter",filter));
                         JSONObject config=new JSONObject().put("postgres_changes",changes);
                         JSONObject payload=new JSONObject().put("config",config).put("access_token",jwt);
                         joinRef=nextRef();
@@ -106,6 +116,7 @@ public final class SupabaseRealtime {
                                 if(!subscribed&&"ok".equals(state)){
                                     subscribed=true;
                                     main.removeCallbacks(timeout);
+                                    connectionChanged.accept(true);
                                     invalidated.run(); // Reconcile messages missed while disconnected.
                                 }
                             }else if(subscribed&&"postgres_changes".equals(kind))invalidated.run();
@@ -146,6 +157,7 @@ public final class SupabaseRealtime {
     private void failed(WebSocket old){
         if(socket!=old)return;
         close();
+        connectionChanged.accept(false);
         retryLater();
     }
 

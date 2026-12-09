@@ -1,65 +1,33 @@
 package com.example.shareboxapp.data.supabase;
 
 import com.example.shareboxapp.data.ListingFilters;
+import com.example.shareboxapp.data.supabase.api.AccountActivityApi;
+import com.example.shareboxapp.data.supabase.api.ApiFailure;
+import com.example.shareboxapp.data.supabase.api.CatalogApi;
+import com.example.shareboxapp.data.supabase.api.ChatApi;
+import com.example.shareboxapp.data.supabase.api.ProfileApi;
+import com.example.shareboxapp.data.supabase.api.RecommendationsApi;
+import com.example.shareboxapp.data.supabase.api.StorageApi;
 import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 
+import java.io.IOException;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.*;
-
-import okhttp3.RequestBody;
-import okhttp3.ResponseBody;
-import retrofit2.Call;
-import retrofit2.http.*;
+import java.util.function.IntConsumer;
 
 import static com.example.shareboxapp.data.Models.*;
-import static com.example.shareboxapp.data.supabase.SupabaseSessionRepository.body;
-import static com.example.shareboxapp.data.supabase.SupabaseSessionRepository.execute;
 
-/** PostgREST operations covered by the existing authenticated grants and RLS. */
+/** Coordinates Supabase data reads and writes and maps them to ShareBox models. */
 public final class SupabaseDataRepository {
-    private static final int PAGE_SIZE = 100;
     private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("HH:mm");
-    private static final String MESSAGE_COLUMNS = "id,sender_id,message_type,content,created_at";
     public static final int MAX_MESSAGE_LENGTH = 2000;
-    private static final String PRODUCT_COLUMNS =
-            "id,owner_id,category_id,title,description,condition,daily_rate,deposit_amount,region,status,created_at";
-    private final Api api;
     private final Map<String,Integer> ids = new HashMap<>();
-
-    public SupabaseDataRepository() {
-        this(SupabaseClient.REST.create(Api.class));
-    }
-
-    SupabaseDataRepository(Api api) {
-        this.api = api;
-    }
-
-    interface Api {
-        @GET("rest/v1/{table}") Call<ResponseBody> rows(@Path("table") String table,
-                @Header("Authorization") String authorization, @QueryMap Map<String,String> query);
-        @POST("rest/v1/{table}") Call<ResponseBody> insert(@Path("table") String table,
-                @Header("Authorization") String authorization, @Header("Prefer") String prefer,
-                @QueryMap Map<String,String> query, @Body RequestBody body);
-        @PATCH("rest/v1/{table}") Call<ResponseBody> update(@Path("table") String table,
-                @Header("Authorization") String authorization, @Header("Prefer") String prefer,
-                @QueryMap Map<String,String> query, @Body RequestBody body);
-        @POST("rest/v1/rpc/soft_remove_owned_product") Call<ResponseBody> removeListing(
-                @Header("Authorization") String authorization, @Body RequestBody body);
-        @POST("rest/v1/rpc/open_box_chat") Call<ResponseBody> openChat(
-                @Header("Authorization") String authorization, @Body RequestBody body);
-        @POST("rest/v1/rpc/send_box_chat_text") Call<ResponseBody> sendChatText(
-                @Header("Authorization") String authorization, @Body RequestBody body);
-        @POST("rest/v1/rpc/read_box_chat") Call<ResponseBody> readChat(
-                @Header("Authorization") String authorization, @Body RequestBody body);
-        @DELETE("rest/v1/{table}") Call<ResponseBody> delete(@Path("table") String table,
-                @Header("Authorization") String authorization, @QueryMap Map<String,String> query);
-    }
 
     public static final class Catalog {
         public final List<Product> products = new ArrayList<>();
@@ -98,17 +66,55 @@ public final class SupabaseDataRepository {
     public static final class ChatThreads {
         public final Map<Integer,Conversation> conversations=new LinkedHashMap<>();
         public final Map<Integer,String> ids=new HashMap<>();
+        public final Map<Integer,Integer> transactionIds=new HashMap<>();
+        public final Set<Integer> ownerThreads=new HashSet<>();
         public final Map<Integer,Instant> readTimes=new HashMap<>();
+        public final Map<Integer,Instant> latestTimes=new HashMap<>();
+    }
+
+    public static final class ChatMessage {
+        public final String id, type, path;
+        public final Instant createdAt;
+        public final Message bubble;
+        public final List<Integer> imagePositions;
+
+        ChatMessage(String id,String type,String path,Instant createdAt,Message bubble,List<Integer> imagePositions){
+            this.id=id;this.type=type;this.path=path;this.createdAt=createdAt;this.bubble=bubble;
+            this.imagePositions=Collections.unmodifiableList(new ArrayList<>(imagePositions));
+        }
+
+        public boolean hasLegacyImage(){
+            return imagePositions.isEmpty()&&!path.isEmpty()&&!path.startsWith("box-chat-images-v2/")
+                    &&("IMAGE".equals(type)||"QR".equals(type));
+        }
     }
 
     public static final class ChatHistory {
-        public final List<Message> messages=new ArrayList<>();
-        public String latestId;
-        public Instant latestTime;
+        public final List<ChatMessage> messages;
+        public final boolean hasOlder;
+
+        ChatHistory(Collection<ChatMessage> messages,boolean hasOlder){
+            List<ChatMessage> sorted=new ArrayList<>(messages);
+            sorted.sort(Comparator.comparing((ChatMessage message)->message.createdAt).thenComparing(message->message.id));
+            this.messages=Collections.unmodifiableList(sorted);
+            this.hasOlder=hasOlder;
+        }
+
+        public ChatMessage latest(){return messages.isEmpty()?null:messages.get(messages.size()-1);}
+
+        public ChatHistory merge(ChatHistory page,boolean older){
+            Map<String,ChatMessage> combined=new LinkedHashMap<>();
+            for(ChatMessage message:messages)combined.put(message.id,message);
+            for(ChatMessage message:page.messages)combined.put(message.id,message);
+            boolean more=older?page.hasOlder:hasOlder;
+            if(combined.size()==messages.size()&&more==hasOlder)return this;
+            return new ChatHistory(combined.values(),more);
+        }
     }
 
     public static final class Rental {
         public final int id, productId;
+        public final String remoteId;
         public final LocalDate start, end;
         public final long fee, deposit;
         public final boolean owner;
@@ -117,6 +123,7 @@ public final class SupabaseDataRepository {
 
         Rental(int id,int productId,JSONObject row,String uid) throws Exception {
             this.id=id;this.productId=productId;
+            remoteId=row.getString("id");
             start=LocalDate.parse(row.getString("start_date"));
             end=LocalDate.parse(row.getString("end_date"));
             fee=amount(row,"rental_fee");
@@ -124,6 +131,68 @@ public final class SupabaseDataRepository {
             owner=uid.equals(row.getString("owner_id"));
             status=row.getString("status");
         }
+    }
+
+    public enum RentalPhase { HANDOVER, RETURN }
+    public enum RentalDecision { APPROVE, DECLINE, EXPIRE }
+
+    public static final class RentalProgress {
+        public final String status;
+        public final int version;
+        public final boolean ownerHandover, requesterHandover, ownerReturn, requesterReturn, frozen;
+        public final boolean ownerResponseRequired, responseOverdue, writeAllowed;
+        public final OffsetDateTime responseDeadline;
+
+        RentalProgress(String transactionId, JSONObject row) throws IOException, JSONException {
+            if(!transactionId.equals(row.getString("transaction_id"))) {
+                throw new ApiFailure(0,"chat_response_mismatch");
+            }
+            status=row.getString("status");
+            version=row.getInt("version");
+            ownerHandover=row.getBoolean("owner_handover");
+            requesterHandover=row.getBoolean("requester_handover");
+            ownerReturn=row.getBoolean("owner_return");
+            requesterReturn=row.getBoolean("requester_return");
+            frozen=row.getBoolean("frozen");
+            ownerResponseRequired=row.optBoolean("owner_response_required");
+            responseOverdue=row.optBoolean("response_overdue");
+            writeAllowed=row.optBoolean("rental_write_allowed");
+            responseDeadline=row.isNull("request_deadline_at")?null:
+                    OffsetDateTime.parse(row.getString("request_deadline_at"));
+        }
+
+        public boolean canConfirm(RentalPhase phase, boolean owner) {
+            if(frozen||!writeAllowed) return false;
+            if(phase==RentalPhase.HANDOVER) {
+                return "ACCEPTED".equals(status) && !(owner ? ownerHandover : requesterHandover);
+            }
+            return ("IN_PROGRESS".equals(status) || "OVERDUE".equals(status)) && ownerHandover
+                    && requesterHandover && !(owner ? ownerReturn : requesterReturn);
+        }
+
+        public boolean awaitingOwnerResponse(){
+            return ownerResponseRequired&&"PENDING".equals(status);
+        }
+
+        public boolean canDecide(RentalDecision decision,boolean owner){
+            if(!writeAllowed||!awaitingOwnerResponse())return false;
+            if(decision==RentalDecision.EXPIRE)return responseOverdue;
+            return owner&&!responseOverdue&&!frozen;
+        }
+    }
+
+    public RentalProgress rentalProgress(String auth, String transactionId) throws Exception {
+        return new RentalProgress(transactionId,ChatApi.rentalProgress(auth,transactionId));
+    }
+
+    public RentalProgress confirmRentalProgress(String auth, String transactionId, RentalPhase phase, int version)
+            throws Exception {
+        return new RentalProgress(transactionId,ChatApi.confirmRentalProgress(auth,transactionId,phase.name(),version));
+    }
+
+    public RentalProgress resolveRentalRequest(String auth, String transactionId, RentalDecision decision, int version)
+            throws Exception {
+        return new RentalProgress(transactionId,ChatApi.resolveRent(auth,transactionId,decision.name(),version));
     }
 
     public static final class Obligation {
@@ -141,15 +210,11 @@ public final class SupabaseDataRepository {
 
     public Map<Integer,Rental> rentals(String auth,String uid) throws Exception {
         Map<Integer,Rental> result=new LinkedHashMap<>();
-        for(JSONObject row:rows(auth,"transactions",
-                "id,product_id,owner_id,start_date,end_date,rental_fee,deposit_amount,status",
-                "created_at.desc,id.asc",Collections.emptyMap())){
+        for(JSONObject row:AccountActivityApi.transactions(auth)){
             int id=id(row.getString("id"));
             result.put(id,new Rental(id,id(row.getString("product_id")),row,uid));
         }
-        for(JSONObject row:rows(auth,"payment_obligations",
-                "id,transaction_id,payer_id,obligation_type,status,amount",
-                "created_at.asc,id.asc",Collections.emptyMap())){
+        for(JSONObject row:AccountActivityApi.paymentObligations(auth)){
             Rental rental=result.get(ids.get(row.getString("transaction_id")));
             if(rental!=null)rental.obligations.add(new Obligation(row,uid));
         }
@@ -159,35 +224,33 @@ public final class SupabaseDataRepository {
     public ChatThreads threads(String auth,String uid) throws Exception {
         ChatThreads result=new ChatThreads();
         Map<String,Instant> readTimes=new HashMap<>();
-        for(JSONObject row:rows(auth,"conversation_reads","conversation_id,last_read_at","conversation_id.asc",
-                Collections.singletonMap("user_id","eq."+uid))){
+        for(JSONObject row:ChatApi.readMarkers(auth,uid)){
             readTimes.put(row.getString("conversation_id"),date(row,"last_read_at").toInstant());
         }
-        List<JSONObject> threads=rows(auth,"conversations","id,product_id,owner_id,requester_id,last_message_at,last_message_preview",
-                "last_message_at.desc.nullslast,id.asc",Collections.emptyMap());
+        List<JSONObject> threads=ChatApi.threads(auth);
         Set<String> participants=new LinkedHashSet<>();
         for(JSONObject row:threads)participants.add(otherParticipant(row,uid));
-        Map<String,String> users=profileNames(auth,new ArrayList<>(participants));
+        Map<String,String> users=ProfileApi.displayNames(auth,new ArrayList<>(participants));
         for(JSONObject row:threads){
             String remote=row.getString("id");
             Instant readTime=readTimes.getOrDefault(remote,Instant.EPOCH);
-            addChat(result,row,users.get(otherParticipant(row,uid)),readTime);
+            addChat(result,row,uid,users.get(otherParticipant(row,uid)),readTime);
         }
         return result;
     }
 
     public ChatThreads openChat(String auth,String uid,String productId) throws Exception {
-        JSONObject row=new JSONObject(execute(api.openChat(auth,body("p_product_id",productId))));
+        JSONObject row=ChatApi.openChat(auth,productId);
         if(!productId.equals(row.getString("product_id"))||!uid.equals(row.getString("requester_id"))){
-            throw new SupabaseSessionRepository.Failure(0,"chat_response_mismatch");
+            throw new ApiFailure(0,"chat_response_mismatch");
         }
         String peer=otherParticipant(row,uid);
         ChatThreads result=new ChatThreads();
-        addChat(result,row,profileNames(auth,Collections.singletonList(peer)).get(peer),Instant.EPOCH);
+        addChat(result,row,uid,ProfileApi.displayNames(auth,Collections.singletonList(peer)).get(peer),Instant.EPOCH);
         return result;
     }
 
-    private void addChat(ChatThreads result,JSONObject row,String name,Instant readTime) throws Exception {
+    private void addChat(ChatThreads result,JSONObject row,String uid,String name,Instant readTime) throws Exception {
         String remote=row.getString("id");
         int local=id(remote);
         var last=row.isNull("last_message_at")?null:date(row,"last_message_at");
@@ -196,36 +259,174 @@ public final class SupabaseDataRepository {
         String label=name==null||name.isEmpty()?"Người dùng ShareBox":name;
         result.conversations.put(local,new Conversation(local,id(row.getString("product_id")),label,initials(label),unread,preview));
         result.ids.put(local,remote);
+        String transaction=value(row,"transaction_id");
+        if(!transaction.isEmpty())result.transactionIds.put(local,id(transaction));
+        if(uid.equals(row.getString("owner_id")))result.ownerThreads.add(local);
         result.readTimes.put(local,readTime);
+        if(last!=null)result.latestTimes.put(local,last.toInstant());
     }
 
-    public ChatHistory messages(String auth,String uid,String conversationId) throws Exception {
-        ChatHistory result=new ChatHistory();
-        for(JSONObject row:rows(auth,"messages",MESSAGE_COLUMNS,
-                "created_at.asc,id.asc",Collections.singletonMap("conversation_id","eq."+conversationId))){
-            String type=row.getString("message_type");
-            String content=value(row,"content");
-            if(!type.equals("TEXT")&&content.isEmpty())content=type.equals("QR")?"Mã QR":"Tệp đính kèm";
-            var timestamp=date(row,"created_at");
-            result.messages.add(Message.text(content,uid.equals(row.getString("sender_id")),timestamp.format(TIME)));
-            result.latestId=row.getString("id");
-            result.latestTime=timestamp.toInstant();
+    public ChatHistory messages(String auth,String uid,String conversationId,ChatMessage cursor,boolean newer)
+            throws Exception {
+        List<ChatMessage> result=new ArrayList<>();
+        JSONArray rows;
+        do{
+            rows=ChatApi.messages(auth,conversationId,cursor==null?null:cursor.createdAt,
+                    cursor==null?null:cursor.id,newer);
+            for(int i=0;i<rows.length();i++){
+                JSONObject row=rows.getJSONObject(i);
+                String type=row.getString("message_type"),content=value(row,"content");
+                if(!"TEXT".equals(type)&&content.isEmpty()){
+                    switch(type){
+                        case "QR": content="Mã QR thanh toán"; break;
+                        case "IMAGE": content="Hình ảnh"; break;
+                        case "RECEIPT": content="Biên nhận thanh toán"; break;
+                        default: content="Tệp đính kèm";
+                    }
+                }
+                var timestamp=date(row,"created_at");
+                List<Integer> positions=new ArrayList<>();
+                JSONArray images=row.getJSONArray("box_chat_images");
+                if(images.length()>3)throw new JSONException("Too many image attachments");
+                for(int image=0;image<images.length();image++){
+                    int position=images.getJSONObject(image).getInt("position");
+                    if(position<0||position>2||positions.contains(position)){
+                        throw new JSONException("Invalid image position");
+                    }
+                    positions.add(position);
+                }
+                Collections.sort(positions);
+                cursor=new ChatMessage(UUID.fromString(row.getString("id")).toString(),type,value(row,"attachment_path"),
+                        timestamp.toInstant(),Message.text(content,uid.equals(row.getString("sender_id")),timestamp.format(TIME)),
+                        positions);
+                result.add(cursor);
+            }
+        }while(newer&&rows.length()==ChatApi.PAGE_SIZE);
+        if(result.isEmpty()&&!ChatApi.canReadThread(auth,conversationId)){
+            throw new ApiFailure(403,"chat_not_allowed");
         }
-        return result;
+        return new ChatHistory(result,!newer&&rows.length()==ChatApi.PAGE_SIZE);
     }
 
     public void sendChatText(String auth,String uid,String conversationId,String messageId,String text) throws Exception {
-        JSONObject sent=new JSONObject(execute(api.sendChatText(auth,
-                body("p_conversation_id",conversationId,"p_message_id",messageId,"p_content",text))));
+        JSONObject sent=ChatApi.sendText(auth,conversationId,messageId,text);
         if(!messageId.equals(sent.getString("id"))||!conversationId.equals(sent.getString("conversation_id"))
                 ||!uid.equals(sent.getString("sender_id"))||!"TEXT".equals(sent.getString("message_type"))
                 ||!text.equals(sent.getString("content"))){
-            throw new SupabaseSessionRepository.Failure(0,"chat_response_mismatch");
+            throw new ApiFailure(0,"chat_response_mismatch");
         }
     }
 
     public void readChat(String auth,String conversationId,String messageId) throws Exception {
-        execute(api.readChat(auth,body("p_conversation_id",conversationId,"p_message_id",messageId)));
+        ChatApi.readChat(auth,conversationId,messageId);
+    }
+
+    public static final class RentOffer {
+        public final String id;
+        public final LocalDate start, end;
+        public final java.math.BigDecimal daily, fee, deposit;
+
+        RentOffer(JSONObject row) throws JSONException {
+            id=UUID.fromString(row.getString("id")).toString();
+            start=LocalDate.parse(row.getString("start_date"));
+            end=LocalDate.parse(row.getString("end_date"));
+            daily=new java.math.BigDecimal(row.getString("daily_rate"));
+            fee=new java.math.BigDecimal(row.getString("rental_fee"));
+            deposit=new java.math.BigDecimal(row.getString("deposit_amount"));
+        }
+    }
+
+    public RentOffer rentOffer(String auth,String thread) throws Exception {
+        JSONObject row=ChatApi.rentOffer(auth,thread);
+        return row.length()==0?null:new RentOffer(row);
+    }
+
+    public RentOffer offerRent(String auth,String thread,LocalDate start,LocalDate end) throws Exception {
+        return new RentOffer(ChatApi.offerRent(auth,thread,start.toString(),end.toString()));
+    }
+
+    public Rental createRent(String auth,String uid,String thread,String offer) throws Exception {
+        JSONObject row=ChatApi.createRent(auth,thread,offer);
+        if(!thread.equals(row.getString("conversation_id"))||!uid.equals(row.getString("requester_id"))
+                ||!offer.equals(row.getString("idempotency_key")))throw new ApiFailure(0,"chat_response_mismatch");
+        return new Rental(id(row.getString("id")),id(row.getString("product_id")),row,uid);
+    }
+
+    public interface ChatImageSource {
+        int size() throws java.io.IOException;
+        ChatImageUpload read() throws java.io.IOException;
+    }
+
+    public static final class ChatImageUpload {
+        public final byte[] bytes;
+        public final String mimeType, extension;
+
+        public ChatImageUpload(byte[] bytes, String mimeType, String extension) {
+            this.bytes = bytes;
+            this.mimeType = mimeType;
+            this.extension = extension;
+        }
+    }
+
+    public void sendChatImages(String auth,String uid,String conversationId,String messageId,String kind,String caption,
+                               List<ChatImageSource> sources,IntConsumer progress) throws Exception {
+        if(sources.isEmpty()||sources.size()>3)throw new ApiFailure(400,"chat_invalid_image");
+        JSONObject status=ChatApi.imageStatus(auth,conversationId,messageId);
+        if(!status.optBoolean("published")){
+            if(!status.optBoolean("accepting",true))throw new ApiFailure(503,"chat_media_unavailable");
+            JSONArray sizes=status.optJSONArray("sizes");
+            if(sizes==null){
+                sizes=new JSONArray();
+                for(ChatImageSource source:sources){
+                    int size=source.size();
+                    if(size<1||size>StorageApi.CHAT_IMAGE_LIMIT)throw new ApiFailure(400,"chat_invalid_image");
+                    sizes.put(size);
+                }
+            }
+            if(sizes.length()!=sources.size())throw new ApiFailure(0,"chat_response_mismatch");
+            JSONObject reservation=ChatApi.reserveImages(auth,conversationId,messageId,kind,caption,sizes);
+            if(!reservation.getBoolean("published")){
+                uploadMissingChatImages(auth,conversationId,messageId,sources,progress,sizes,reservation);
+            }
+        }
+        JSONObject sent=ChatApi.publishImages(auth,conversationId,messageId);
+        if(!messageId.equals(sent.getString("id"))||!conversationId.equals(sent.getString("conversation_id"))
+                ||!uid.equals(sent.getString("sender_id"))||!kind.equals(sent.getString("message_type"))
+                ||!caption.equals(value(sent,"content"))
+                ||!sent.getString("attachment_path").startsWith("box-chat-images-v2/normalized/")){
+            throw new ApiFailure(0,"chat_response_mismatch");
+        }
+    }
+
+    public boolean chatDraftPublished(String auth,String conversationId,String messageId) throws Exception {
+        try{
+            return ChatApi.imageStatus(auth,conversationId,messageId).optBoolean("published");
+        }catch(ApiFailure failure){
+            if("chat_reservation_expired".equals(failure.code))return false;
+            throw failure;
+        }
+    }
+
+    private void uploadMissingChatImages(String auth,String conversationId,String messageId,List<ChatImageSource> sources,
+                                         IntConsumer progress,JSONArray sizes,JSONObject reservation) throws Exception {
+        JSONArray ready=reservation.getJSONArray("ready");
+        Set<Integer> completed=new HashSet<>();
+        for(int i=0;i<ready.length();i++){
+            int position=ready.getInt(i);
+            if(position<0||position>=sources.size()||!completed.add(position)){
+                throw new ApiFailure(0,"chat_response_mismatch");
+            }
+        }
+        progress.accept(completed.size());
+        for(int i=0;i<sources.size();i++){
+            if(!completed.contains(i)){
+                ChatImageUpload image=sources.get(i).read();
+                if(image.bytes.length!=sizes.getInt(i))throw new ApiFailure(400,"chat_invalid_image");
+                StorageApi.uploadChatImage(auth,conversationId,messageId,i,image.mimeType,image.extension,image.bytes);
+                completed.add(i);
+                progress.accept(completed.size());
+            }
+        }
     }
 
     private static String otherParticipant(JSONObject row,String uid) throws Exception {
@@ -233,29 +434,16 @@ public final class SupabaseDataRepository {
         return owner.equals(uid)?row.getString("requester_id"):owner;
     }
 
-    private Map<String,String> profileNames(String auth,List<String> ids) throws Exception {
-        Map<String,String> names=new HashMap<>();
-        for(int offset=0;offset<ids.size();offset+=PAGE_SIZE){
-            List<String> batch=ids.subList(offset,Math.min(offset+PAGE_SIZE,ids.size()));
-            for(JSONObject row:rows(auth,"profiles","id,display_name","id.asc",
-                    Collections.singletonMap("id","in.("+String.join(",",batch)+")"))){
-                names.put(row.getString("id"),value(row,"display_name"));
-            }
-        }
-        return names;
-    }
-
     public Catalog catalog(String auth, String uid) throws Exception {
         Catalog result = new Catalog();
         Map<String,String> categoryNames=activeCategories(auth);
-        List<JSONObject> products = rows(auth,"products",PRODUCT_COLUMNS,
-                "created_at.desc,id.asc",Collections.emptyMap());
-        for(var entry:readProducts(auth,uid,products,categoryNames,Collections.emptyMap()).entrySet()){
+        List<JSONObject> products = CatalogApi.products(auth);
+        for(var entry:readProducts(auth,uid,products,categoryNames,Collections.emptySet()).entrySet()){
             Product product=entry.getValue();
             result.products.add(product);
             result.productIds.put(product.id,entry.getKey());
         }
-        for(JSONObject row : rows(auth,"favorites","product_id","product_id.asc",Collections.singletonMap("user_id","eq."+uid))){
+        for(JSONObject row : CatalogApi.favorites(auth,uid)){
             String productId=row.getString("product_id");
             Integer localId=ids.get(productId);
             if(localId!=null && result.productIds.containsKey(localId))result.favorites.add(localId);
@@ -265,8 +453,7 @@ public final class SupabaseDataRepository {
 
     public Map<String,String> activeCategories(String auth) throws Exception {
         Map<String,String> result=new LinkedHashMap<>();
-        for(JSONObject row:rows(auth,"categories","id,name","name.asc,id.asc",
-                Collections.singletonMap("is_active","eq.true"))){
+        for(JSONObject row:CatalogApi.activeCategories(auth)){
             Object id=row.opt("id");
             Object name=row.opt("name");
             if(!(id instanceof String)||!(name instanceof String)||((String)name).trim().isEmpty()){
@@ -286,14 +473,16 @@ public final class SupabaseDataRepository {
     }
 
     public Recommendations recommend(String auth,String uid,String question,JSONObject context) throws Exception {
-        var response=SupabaseRecommendations.recommend(auth,question,context);
+        var response=RecommendationsApi.recommend(auth,question,context);
         List<Recommendation> matches=new ArrayList<>();
         if(!response.matches.isEmpty()){
             var products=publishedProducts(auth,uid,response.matches.keySet());
             for(var match:response.matches.entrySet()){
                 Product product=products.get(match.getKey());
-                if(match.getValue().stillMatches(product)){
-                    matches.add(new Recommendation(match.getKey(),match.getValue().reason,product));
+                var candidate=match.getValue();
+                if(product!=null&&candidate.title.equals(product.name)&&candidate.region.equals(product.location)
+                        &&candidate.rate==product.rate){
+                    matches.add(new Recommendation(match.getKey(),candidate.reason,product));
                 }
             }
         }
@@ -306,12 +495,7 @@ public final class SupabaseDataRepository {
     }
 
     private Map<String,Product> publishedProducts(String auth,String uid,Collection<String> ids) throws Exception {
-        String filter="in.("+String.join(",",ids)+")";
-        Map<String,String> filters=new LinkedHashMap<>();
-        filters.put("status","eq.PUBLISHED");
-        filters.put("owner_id","neq."+uid);
-        filters.put("id",filter);
-        List<JSONObject> products=rows(auth,"products",PRODUCT_COLUMNS+",categories(name,is_active)","id.asc",filters);
+        List<JSONObject> products=CatalogApi.publishedProducts(auth,uid,ids);
         Map<String,String> categories=new HashMap<>();
         for(JSONObject row:products){
             JSONObject category=row.optJSONObject("categories");
@@ -319,20 +503,19 @@ public final class SupabaseDataRepository {
                 categories.put(value(row,"category_id"),category.getString("name"));
             }
         }
-        return readProducts(auth,uid,products,categories,Collections.singletonMap("product_id",filter));
+        return readProducts(auth,uid,products,categories,ids);
     }
 
     private Map<String,Product> readProducts(String auth,String uid,List<JSONObject> products,
-            Map<String,String> categoryNames,Map<String,String> mediaFilters) throws Exception {
+            Map<String,String> categoryNames,Collection<String> mediaProductIds) throws Exception {
         List<String> ownerIds=new ArrayList<>(products.stream().map(p->p.optString("owner_id"))
                 .filter(s->!s.isEmpty()).collect(java.util.stream.Collectors.toCollection(LinkedHashSet::new)));
-        Map<String,String> owners=profileNames(auth,ownerIds);
+        Map<String,String> owners=ProfileApi.displayNames(auth,ownerIds);
         Map<String,List<String>> images=new HashMap<>();
-        for(JSONObject row:rows(auth,"product_media","id,product_id,storage_path,is_primary,display_order",
-                "is_primary.desc,display_order.asc,id.asc",mediaFilters)){
+        for(JSONObject row:CatalogApi.productMedia(auth,mediaProductIds)){
             String productId=row.getString("product_id"), path=row.getString("storage_path");
             if(!path.startsWith(productId+"/"))continue;
-            String url=SupabaseClient.publicObject("product-media",path);
+            String url=StorageApi.publicObject("product-media",path);
             if(url!=null)images.computeIfAbsent(productId,k->new ArrayList<>()).add(url);
         }
         Map<String,Product> result=new LinkedHashMap<>();
@@ -346,10 +529,9 @@ public final class SupabaseDataRepository {
 
     public void favorite(String auth,String uid,String productId,boolean saved) throws Exception {
         if(saved){
-            execute(api.insert("favorites",auth,"resolution=ignore-duplicates,return=minimal",
-                    Collections.singletonMap("on_conflict","user_id,product_id"),body("user_id",uid,"product_id",productId)));
+            CatalogApi.addFavorite(auth,uid,productId);
         }else{
-            execute(api.delete("favorites",auth,filters("user_id",uid,"product_id",productId)));
+            CatalogApi.removeFavorite(auth,uid,productId);
         }
     }
 
@@ -370,29 +552,24 @@ public final class SupabaseDataRepository {
                 .put("deposit_amount",p.deposit).put("region",p.location);
         if(creating||!p.condition.equals(previous.condition))fields.put("condition",storedCondition);
         if(creating)fields.put("id",productId).put("owner_id",uid).put("status","PUBLISHED");
-        RequestBody payload=RequestBody.create(okhttp3.MediaType.get("application/json"),fields.toString());
         JSONObject row;
         if(creating){
-            Map<String,String> query=new LinkedHashMap<>();
-            query.put("on_conflict","id");
-            query.put("select",PRODUCT_COLUMNS);
-            JSONArray result=new JSONArray(execute(api.insert("products",auth,"resolution=ignore-duplicates,return=representation",
-                    query,payload)));
+            JSONArray result=CatalogApi.createListing(auth,fields);
             if(result.length()==0){
-                List<JSONObject> existing=rows(auth,"products",PRODUCT_COLUMNS,"id.asc",filters("owner_id",uid,"id",productId));
+                List<JSONObject> existing=CatalogApi.ownedListing(auth,uid,productId);
                 if(existing.size()!=1)throw new java.io.IOException("No owned listing was found after create");
                 row=existing.get(0);
                 if(!"PUBLISHED".equals(value(row,"status"))||!p.name.equals(value(row,"title"))
                         ||!p.description.equals(value(row,"description"))||!categoryId.equals(value(row,"category_id"))
                         ||!storedCondition.equals(value(row,"condition"))||!p.location.equals(value(row,"region"))
                         ||p.rate!=amount(row,"daily_rate")||p.deposit!=amount(row,"deposit_amount")){
-                    throw new SupabaseSessionRepository.Failure(409,"listing_exists_with_other_values");
+                    throw new ApiFailure(409,"listing_exists_with_other_values");
                 }
             }else{
                 row=oneListing(result);
             }
         }else{
-            row=updateListing(auth,uid,productId,PRODUCT_COLUMNS,payload);
+            row=oneListing(CatalogApi.updateListing(auth,uid,productId,fields));
         }
         if(!productId.equals(row.getString("id"))||!uid.equals(row.getString("owner_id"))){
             throw new java.io.IOException("Unexpected listing in write response");
@@ -402,18 +579,11 @@ public final class SupabaseDataRepository {
 
     public void listingStatus(String auth,String uid,String productId,Status status) throws Exception {
         JSONObject row=status==Status.REMOVED
-                ?oneListing(new JSONArray(execute(api.removeListing(auth,body("p_product_id",productId)))))
-                :updateListing(auth,uid,productId,"id,status",body("status",status(status)));
+                ?oneListing(CatalogApi.removeListing(auth,productId))
+                :oneListing(CatalogApi.updateListingStatus(auth,uid,productId,status(status)));
         if(!productId.equals(row.getString("id"))||!status(status).equals(row.getString("status"))){
             throw new java.io.IOException("Unexpected listing status response");
         }
-    }
-
-    private JSONObject updateListing(String auth,String uid,String id,String select,RequestBody payload) throws Exception {
-        Map<String,String> query=filters("owner_id",uid,"id",id);
-        query.put("status","neq.DELETED");
-        query.put("select",select);
-        return oneListing(new JSONArray(execute(api.update("products",auth,"return=representation",query,payload))));
     }
 
     private static JSONObject oneListing(JSONArray rows) throws Exception {
@@ -440,8 +610,7 @@ public final class SupabaseDataRepository {
 
     public Inbox notifications(String auth,String uid) throws Exception {
         Inbox result=new Inbox();
-        for(JSONObject row : rows(auth,"notifications","id,title,body,notification_type,reference_id,is_read,created_at",
-                "created_at.desc,id.asc",Collections.singletonMap("user_id","eq."+uid))){
+        for(JSONObject row : AccountActivityApi.notifications(auth,uid)){
             String remote=row.getString("id");
             int local=id(remote);
             String reference=value(row,"reference_id");
@@ -453,17 +622,12 @@ public final class SupabaseDataRepository {
     }
 
     public void markRead(String auth,String uid,String noticeId) throws Exception {
-        Map<String,String> filters=new LinkedHashMap<>();
-        filters.put("user_id","eq."+uid);
-        filters.put("is_read","eq.false");
-        if(noticeId!=null)filters.put("id","eq."+noticeId);
-        execute(api.update("notifications",auth,"return=minimal",filters,body("is_read",true,"read_at",Instant.now().toString())));
+        AccountActivityApi.markNotificationRead(auth,uid,noticeId,Instant.now().toString());
     }
 
     public List<Entry> finance(String auth,String uid) throws Exception {
         List<Entry> result=new ArrayList<>();
-        for(JSONObject row : rows(auth,"finance_entries","id,entry_type,direction,amount,description,created_at",
-                "created_at.desc,id.asc",Collections.singletonMap("user_id","eq."+uid))){
+        for(JSONObject row : AccountActivityApi.financeEntries(auth,uid)){
             String kind=row.getString("entry_type");
             boolean incoming=row.getString("direction").equals("IN");
             EntryType type;
@@ -481,27 +645,6 @@ public final class SupabaseDataRepository {
                     type,date(row,"created_at").toLocalDate(),kind));
         }
         return result;
-    }
-
-    private List<JSONObject> rows(String auth,String table,String select,String order,Map<String,String> filters) throws Exception {
-        List<JSONObject> result=new ArrayList<>();
-        Map<String,String> query=new LinkedHashMap<>(filters);
-        query.put("select",select);
-        query.put("order",order);
-        query.put("limit",Integer.toString(PAGE_SIZE));
-        for(int offset=0;;offset+=PAGE_SIZE){
-            query.put("offset",Integer.toString(offset));
-            JSONArray page=new JSONArray(execute(api.rows(table,auth,query)));
-            for(int i=0;i<page.length();i++)result.add(page.getJSONObject(i));
-            if(page.length()<PAGE_SIZE)return result;
-        }
-    }
-
-    private static Map<String,String> filters(String first,String a,String second,String b){
-        Map<String,String> query=new LinkedHashMap<>();
-        query.put(first,"eq."+a);
-        query.put(second,"eq."+b);
-        return query;
     }
 
     private int id(String uuid){return ids.computeIfAbsent(uuid,key->ids.size()+1000);}
