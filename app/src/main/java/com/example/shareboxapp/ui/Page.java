@@ -1,5 +1,7 @@
 package com.example.shareboxapp.ui;
 
+import android.view.ViewGroup;
+import android.widget.FrameLayout;
 import android.content.Context;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
@@ -30,6 +32,7 @@ import com.example.shareboxapp.ui.components.PageWidgets;
 import com.example.shareboxapp.ui.components.ProductCardRenderer;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Consumer;
 import java.util.function.Function;
