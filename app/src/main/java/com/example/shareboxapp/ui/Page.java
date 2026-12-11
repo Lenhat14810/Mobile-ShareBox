@@ -26,6 +26,7 @@ import androidx.fragment.app.Fragment;
 import androidx.lifecycle.Observer;
 import androidx.recyclerview.widget.GridLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
+import androidx.swiperefreshlayout.widget.SwipeRefreshLayout;
 import com.example.shareboxapp.MainActivity;
 import com.example.shareboxapp.R;
 import com.example.shareboxapp.databinding.CardProductBinding;
@@ -63,6 +64,7 @@ public abstract class Page extends Fragment {
         vm=host.model;state=vm.state;
         if(saved!=null && saved.getBundle("inputs")!=null)memory.putAll(saved.getBundle("inputs"));
         render();
+        if(view instanceof SwipeRefreshLayout)configurePullToRefresh((SwipeRefreshLayout)view);
         if(cloudScreen()){
             vm.cloudChanges().observe(getViewLifecycleOwner(),revision->refresh());
             vm.cloudFeedback().observe(getViewLifecycleOwner(),message->{
@@ -70,6 +72,31 @@ public abstract class Page extends Fragment {
             });
         }
     }
+     private void configurePullToRefresh(SwipeRefreshLayout swipe){
+        ScreenFrameBinding screen=frame;
+        swipe.setColorSchemeColors(color(R.color.sb_accent));
+        swipe.setProgressBackgroundColorSchemeColor(color(R.color.sb_paper));
+        swipe.setOnChildScrollUpCallback((layout,child)->{
+            View scroller=screen.items.getVisibility()==View.VISIBLE?screen.items:screen.scroll;
+            return scroller.canScrollVertically(-1);
+        });
+        Runnable refresh=()->{
+            swipe.setRefreshing(true);
+            reloadPage(success->{
+                if(frame!=screen)return;
+                swipe.setRefreshing(false);
+                if(!success)shortNote(getString(R.string.sb_refresh_failed));
+            });
+        };
+        swipe.setOnRefreshListener(refresh::run);
+        for(View scroller:new View[]{screen.scroll,screen.items}){
+            ViewCompat.addAccessibilityAction(scroller,getString(R.string.sb_refresh),(v,args)->{
+                if(!swipe.isRefreshing())refresh.run();
+                return true;
+            });
+        }
+    }
+    protected void reloadPage(Consumer<Boolean> done){done.accept(false);}
     private boolean cloudScreen(){
         return layout==R.layout.screen_home||layout==R.layout.screen_explore||layout==R.layout.screen_product
                 ||layout==R.layout.screen_wishlist||layout==R.layout.screen_my_products

@@ -86,6 +86,10 @@ public final class BoxChatFragment extends ConversationPage {
         super.onStop();
     }
 
+    @Override protected void reloadPage(Consumer<Boolean> done){
+        vm.refreshLiveChat(itemId(),done);
+    }
+
     @Override protected void render(){
         Conversation thread=state.chats.get(itemId());
         if(thread==null){missing("Không tìm thấy cuộc trò chuyện");return;}
@@ -409,10 +413,12 @@ public final class BoxChatFragment extends ConversationPage {
         boolean importFailed=memory.getBoolean("attachmentImportFailed");
         int error=vm.chatHistoryError(itemId());
         boolean allowed=error!=R.string.sb_chat_not_allowed;
-        liveComposer.sendMessage.setEnabled(allowed&&!busy&&!preparing);
+        Conversation conversation=state.chats.get(itemId());
+        boolean blocked=conversation!=null&&conversation.blockedByMe;
+        liveComposer.sendMessage.setEnabled(allowed&&!blocked&&!busy&&!preparing);
         boolean sealed=memory.containsKey("attachmentCaption");
-        liveComposer.attachImage.setEnabled(allowed&&!busy&&!sealed&&!preparing);
-        liveComposer.messageInput.setEnabled(allowed&&!busy&&!sealed);
+        liveComposer.attachImage.setEnabled(allowed&&!blocked&&!busy&&!sealed&&!preparing);
+        liveComposer.messageInput.setEnabled(allowed&&!blocked&&!busy&&!sealed);
         List<String> selected=memory.getStringArrayList("attachmentUris");
         int completed=vm.uploadedChatImages(itemId());
         if(preparing){
@@ -429,13 +435,14 @@ public final class BoxChatFragment extends ConversationPage {
         boolean linked=vm.chatTransaction(itemId())!=null;
         transaction.setText(linked?R.string.sb_chat_linked_transaction:
                 vm.chatOwner(itemId())?R.string.sb_chat_rent_manage_offer:R.string.sb_chat_rent_view_offer);
-        transaction.setEnabled(allowed&&!vm.loadingChatRent(itemId()));
+        transaction.setEnabled(allowed&&(!blocked||linked)&&!vm.loadingChatRent(itemId()));
         int status=error;
         if(status==0&&vm.realtimeFailed())status=R.string.sb_chat_realtime_failed;
         if(status==0&&vm.chatReadNeedsRetry(itemId()))status=R.string.sb_chat_read_retry;
+        historyRetry.setVisibility(status==0?View.GONE:View.VISIBLE);
+        if(status==0&&blocked)status=R.string.sb_chat_blocked;
         historyStatus.setVisibility(status==0?View.GONE:View.VISIBLE);
         if(status!=0)historyStatus.setText(status);
-        historyRetry.setVisibility(status==0?View.GONE:View.VISIBLE);
 
         ChatHistory history=vm.chatHistory(itemId());
         older.setVisibility(history!=null&&history.hasOlder?View.VISIBLE:View.GONE);

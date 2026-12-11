@@ -5,6 +5,7 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.io.IOException;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.LinkedHashMap;
@@ -16,8 +17,10 @@ import okhttp3.RequestBody;
 import okhttp3.ResponseBody;
 import retrofit2.Call;
 import retrofit2.http.Body;
+import retrofit2.http.GET;
 import retrofit2.http.Header;
 import retrofit2.http.POST;
+import retrofit2.http.Query;
 
 import static com.example.shareboxapp.data.supabase.api.ApiResponse.body;
 import static com.example.shareboxapp.data.supabase.api.ApiResponse.execute;
@@ -33,6 +36,7 @@ public final class ChatApi {
             "chat_not_allowed", "chat_invalid_image", "chat_reservation_expired",
             "chat_upload_quota", "chat_upload_busy", "chat_media_unavailable",
             "chat_rent_dates", "chat_rent_unavailable", "chat_rent_offer_expired", "chat_rent_link_conflict",
+            "chat_invalid_inbox_action",
             "rental_progress_unavailable", "rental_progress_conflict", "rental_progress_invalid",
             "rental_progress_frozen", "rental_write_not_enabled", "rental_response_not_due");
 
@@ -42,6 +46,11 @@ public final class ChatApi {
         @POST("rest/v1/rpc/send_box_chat_text") Call<ResponseBody> sendChatText(
                 @Header("Authorization") String authorization, @Body RequestBody body);
         @POST("rest/v1/rpc/read_box_chat") Call<ResponseBody> readChat(
+                @Header("Authorization") String authorization, @Body RequestBody body);
+        @GET("rest/v1/rpc/box_chat_inbox") Call<ResponseBody> inbox(
+                @Header("Authorization") String authorization, @Query("order") String order,
+                @Query("limit") int limit, @Query("offset") int offset);
+        @POST("rest/v1/rpc/update_box_chat_inbox") Call<ResponseBody> updateInbox(
                 @Header("Authorization") String authorization, @Body RequestBody body);
         @POST("rest/v1/rpc/publish_box_chat_images") Call<ResponseBody> publishImages(
                 @Header("Authorization") String authorization, @Body RequestBody body);
@@ -73,6 +82,21 @@ public final class ChatApi {
     public static List<JSONObject> threads(String auth) throws IOException, JSONException {
         return rows(auth, "conversations", "id,product_id,owner_id,requester_id,transaction_id,last_message_at,last_message_preview",
                 "last_message_at.desc.nullslast,id.asc", Collections.emptyMap());
+    }
+
+    public static List<JSONObject> inbox(String auth) throws IOException, JSONException {
+        List<JSONObject> result = new ArrayList<>();
+        int pageSize = 100;
+        for (int offset = 0; ; offset += pageSize) {
+            JSONArray page = new JSONArray(execute(ROUTES.inbox(auth,
+                    "last_message_at.desc.nullslast,id.asc", pageSize, offset), ERROR_MESSAGES));
+            for (int i = 0; i < page.length(); i++) result.add(page.getJSONObject(i));
+            if (page.length() < pageSize) return result;
+        }
+    }
+
+    public static void updateInbox(String auth, String conversationId, String action) throws IOException, JSONException {
+        execute(ROUTES.updateInbox(auth, body("p_conversation_id", conversationId, "p_action", action)), ERROR_MESSAGES);
     }
 
     public static boolean canReadThread(String auth, String conversationId) throws IOException, JSONException {

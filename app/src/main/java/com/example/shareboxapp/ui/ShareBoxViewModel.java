@@ -10,6 +10,7 @@ import com.example.shareboxapp.R;
 import com.example.shareboxapp.data.supabase.SupabaseDataRepository;
 import com.example.shareboxapp.data.supabase.SupabaseDataRepository.ChatHistory;
 import com.example.shareboxapp.data.supabase.SupabaseDataRepository.ChatImageSource;
+import com.example.shareboxapp.data.supabase.SupabaseDataRepository.ChatInboxAction;
 import com.example.shareboxapp.data.supabase.SupabaseDataRepository.ChatMessage;
 import com.example.shareboxapp.data.supabase.SupabaseDataRepository.Recommendation;
 import com.example.shareboxapp.data.supabase.SupabaseDataRepository.RentOffer;
@@ -57,6 +58,8 @@ public final class ShareBoxViewModel extends ViewModel {
     private RentalProgress rentalProgress;
     private boolean chatLoading;
     private boolean chatDirty;
+    private final List<Consumer<Boolean>> chatRefreshCallbacks=new ArrayList<>();
+    private final List<Consumer<Boolean>> chatMessageRefreshCallbacks=new ArrayList<>();
     private int activeChat;
     private boolean realtimeAuthLoading;
     private boolean realtimeFailed;
@@ -74,6 +77,7 @@ public final class ShareBoxViewModel extends ViewModel {
     private final Map<Integer,String> expiredUploads=new HashMap<>();
     private final Map<Integer,String> acknowledgedMessages=new HashMap<>();
     private final Set<Integer> chatReads=new HashSet<>();
+    private final Set<Integer> chatInboxWrites=new HashSet<>();
     private final Map<Integer,ReadRetry> readRetries=new HashMap<>();
     private final Set<Integer> favoriteWrites = new HashSet<>();
     private final MutableLiveData<State> live = new MutableLiveData<>(state);
@@ -89,6 +93,7 @@ public final class ShareBoxViewModel extends ViewModel {
     private boolean loadFailed;
     private boolean catalogLoading;
     private boolean catalogLoadFailed;
+    private final List<Consumer<Boolean>> catalogRefreshCallbacks=new ArrayList<>();
     private boolean listingCategoriesLoading;
     private final MutableLiveData<ListingCategories> listingCategories=new MutableLiveData<>();
     public LiveData<State> changes(){ return live; }
@@ -122,8 +127,14 @@ public final class ShareBoxViewModel extends ViewModel {
             }
         });
     }
-    public void reloadChats(){
-        if(data==null)return;
+    public void reloadChats(){reloadChats(null);}
+
+    public void reloadChats(Consumer<Boolean> done){
+        if(data==null){
+            if(done!=null)done.accept(false);
+            return;
+        }
+        if(done!=null)chatRefreshCallbacks.add(done);
         if(chatLoading){chatDirty=true;return;}
         SupabaseDataRepository source=data;
         String uid=sessionUid;
@@ -155,9 +166,32 @@ public final class ShareBoxViewModel extends ViewModel {
                 cloudChanged();
                 loadMessages();
             }
-            if(chatDirty){chatDirty=false;reloadChats();}
+            if(chatDirty){
+                chatDirty=false;
+                reloadChats();
+            }else finishRefresh(chatRefreshCallbacks,error==null);
         });
     }
+    
+    public void updateChatInbox(int id,ChatInboxAction action,int successMessage){
+        String remote=chatThreads==null?null:chatThreads.ids.get(id);
+        if(data==null||remote==null){feedback.setValue(R.string.sb_chat_action_failed);return;}
+        if(!chatInboxWrites.add(id)){feedback.setValue(R.string.sb_chat_action_busy);return;}
+        SupabaseDataRepository source=data;
+        auth.loadData(sessionUid,token->{source.updateChatInbox(token,remote,action);return null;},(ignored,error)->{
+            if(source!=data)return;
+            if(error!=null){
+                chatInboxWrites.remove(id);
+                feedback.setValue(chatError(error,R.string.sb_chat_action_failed));
+                return;
+            }
+            reloadChats(success->{
+                chatInboxWrites.remove(id);
+                feedback.setValue(success?successMessage:R.string.sb_refresh_failed);
+            });
+        });
+    }
+
     public void openLiveChat(int id){
         if(activeChat!=id){
             resetRealtime();
@@ -180,6 +214,19 @@ public final class ShareBoxViewModel extends ViewModel {
         realtimeFailed=false;
     }
     public void retryLiveChat(){readRetries.remove(activeChat);reloadChats();connectRealtime();}
+    public void refreshLiveChat(int id,Consumer<Boolean> done){
+        if(data==null||id!=activeChat){done.accept(false);return;}
+        readRetries.remove(id);
+        if(realtimeFailed)connectRealtime();
+        reloadChats(chatsOk->{
+            if(!chatsOk||data==null||id!=activeChat||chatThreads==null||!chatThreads.ids.containsKey(id)){
+                done.accept(false);
+                return;
+            }
+            chatMessageRefreshCallbacks.add(done);
+            if(!historyLoads.contains(id))loadMessages();
+        });
+    }
     public boolean realtimeFailed(){return realtimeFailed;}
     public boolean chatsFailed(){return chatsFailed;}
     public boolean loadingChats(){return chatLoading;}
@@ -199,11 +246,17 @@ public final class ShareBoxViewModel extends ViewModel {
     public void loadOlderMessages(){loadChatPage(true);}
 
     private void loadChatPage(boolean older){
-        if(data==null||chatThreads==null||activeChat==0)return;
+        if(data==null||chatThreads==null||activeChat==0){
+            if(!older)finishRefresh(chatMessageRefreshCallbacks,false);
+            return;
+        }
         SupabaseDataRepository source=data;
         int id=activeChat;
         String remote=chatThreads.ids.get(id),uid=sessionUid;
-        if(remote==null)return;
+        if(remote==null){
+            if(!older)finishRefresh(chatMessageRefreshCallbacks,false);
+            return;
+        }
         ChatHistory previous=chatHistories.get(id);
         if(older&&(previous==null||!previous.hasOlder||previous.messages.isEmpty()))return;
         if(!historyLoads.add(id)){
@@ -215,7 +268,10 @@ public final class ShareBoxViewModel extends ViewModel {
             if(source!=data)return;
             historyLoads.remove(id);
             boolean dirty=historyDirty.remove(id);
-            if(id!=activeChat)return;
+            if(id!=activeChat){
+                finishRefresh(chatMessageRefreshCallbacks,false);
+                return;
+            }
             Conversation row=state.chats.get(id);
             if(error==null&&row!=null){
                 historyFailures.remove(id);
@@ -234,6 +290,7 @@ public final class ShareBoxViewModel extends ViewModel {
             }
             cloudChanged();
             if(dirty&&id==activeChat)loadMessages();
+            else finishRefresh(chatMessageRefreshCallbacks,error==null&&row!=null);
         });
     }
 
@@ -633,8 +690,15 @@ public final class ShareBoxViewModel extends ViewModel {
         return fallback;
     }
 
-    public void refreshCatalog(){
-        if(data==null||catalogLoading)return;
+    public void refreshCatalog(){refreshCatalog(null);}
+
+    public void refreshCatalog(Consumer<Boolean> done){
+        if(data==null){
+            if(done!=null)done.accept(false);
+            return;
+        }
+        if(done!=null)catalogRefreshCallbacks.add(done);
+        if(catalogLoading)return;
         String uid=sessionUid;
         SupabaseDataRepository source=data;
         catalogLoading=true;
@@ -648,6 +712,35 @@ public final class ShareBoxViewModel extends ViewModel {
                 state.favorites.clear();state.favorites.addAll(value.favorites);
             }
             cloudChanged();
+            finishRefresh(catalogRefreshCallbacks,error==null);
+        });
+    }
+
+    private static void finishRefresh(List<Consumer<Boolean>> callbacks,boolean success){
+        List<Consumer<Boolean>> completed=new ArrayList<>(callbacks);
+        callbacks.clear();
+        for(Consumer<Boolean> done:completed)done.accept(success);
+    }
+
+    public void refreshHome(Consumer<Boolean> done){
+        if(data==null){done.accept(false);return;}
+        refreshCatalog(catalogUpdated->refreshNotifications(noticesUpdated->auth.refreshProfile(profileUpdated->{
+            cloudChanged();
+            done.accept(catalogUpdated&&noticesUpdated&&profileUpdated);
+        })));
+    }
+
+    private void refreshNotifications(Consumer<Boolean> done){
+        SupabaseDataRepository source=data;
+        String uid=sessionUid;
+        auth.loadData(uid,token->source.notifications(token,uid),(value,error)->{
+            if(source!=data)return;
+            if(error==null){
+                inbox=value;
+                state.notices.clear();state.notices.addAll(value.notices);
+            }
+            done.accept(error==null);
+            cloudChanged();
         });
     }
 
@@ -659,14 +752,7 @@ public final class ShareBoxViewModel extends ViewModel {
         loadFailed=false;
         cloudChanged();
         refreshCatalog();
-        auth.loadData(uid,token->source.notifications(token,uid),(value,error)->{
-            if(source!=data)return;
-            if(error==null){
-                inbox=value;
-                state.notices.clear();state.notices.addAll(value.notices);
-            }else loadFailed=true;
-            cloudChanged();
-        });
+        refreshNotifications(success->{if(!success)loadFailed=true;});
         auth.loadData(uid,token->source.finance(token,uid),(value,error)->{
             if(source!=data)return;
             if(error==null){state.entries.clear();state.entries.addAll(value);}
@@ -708,6 +794,8 @@ public final class ShareBoxViewModel extends ViewModel {
         activeChat=0;
         chatLoading=false;
         chatDirty=false;
+        chatRefreshCallbacks.clear();
+        chatMessageRefreshCallbacks.clear();
         chatsFailed=false;
         chatHistories.clear();
         historyLoads.clear();
@@ -720,6 +808,7 @@ public final class ShareBoxViewModel extends ViewModel {
         expiredUploads.clear();
         acknowledgedMessages.clear();
         chatReads.clear();
+        chatInboxWrites.clear();
         readRetries.clear();
         favoriteWrites.clear();
         recommendations.clear();
@@ -731,6 +820,7 @@ public final class ShareBoxViewModel extends ViewModel {
         loadFailed=false;
         catalogLoading=false;
         catalogLoadFailed=false;
+        catalogRefreshCallbacks.clear();
         listingCategoriesLoading=false;
         listingCategories.setValue(null);
         clearFeedback();

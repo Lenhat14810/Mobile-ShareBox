@@ -21,6 +21,7 @@ import com.example.shareboxapp.data.supabase.api.ApiFailure;
 import java.io.IOException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.function.Consumer;
 
 public final class SupabaseSessionViewModel extends AndroidViewModel {
     private static final int EMAIL_RETRY_SECONDS = 60;
@@ -388,6 +389,22 @@ public final class SupabaseSessionViewModel extends AndroidViewModel {
             Account result = error == null ? account : session.account;
             publish(Stage.READY, false, 0, false, result.profile.email, result);
             done.complete(error == null ? result.profile : null, error);
+        });
+    }
+
+     public void refreshProfile(Consumer<Boolean> done) {
+        State session = current();
+        if (session.stage != Stage.READY || session.busy) {
+            done.accept(false);
+            return;
+        }
+        loadData(session.account.id, token -> repository.restore(), (account, error) -> {
+            State latest = current();
+            boolean success = error == null && account != null && session.account.id.equals(account.id);
+            if (success && latest.account == session.account && !latest.busy) {
+                publish(Stage.READY, false, latest.message, latest.failure, account.profile.email, account);
+            }
+            done.accept(success);
         });
     }
 

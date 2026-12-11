@@ -82,4 +82,25 @@
     <string name="sb_progress_renter_returned">Người thuê đã trả đồ</string>
     <string name="sb_progress_owner_received_back">Chủ đồ đã nhận lại</string>
     <string name="sb_explore_picker_label">%1$s ▾</string>
+    <string name="sb_refresh">Làm mới</string>
+    <string name="sb_refresh_failed">Không thể làm mới dữ liệu. Vui lòng thử lại.</string>
+    <string name="sb_chat_actions">Tùy chọn cuộc trò chuyện</string>
+    <string name="sb_chat_mark_read">Đánh dấu đã đọc</string>
+    <string name="sb_chat_delete">Xóa tin nhắn</string>
+    <string name="sb_chat_block">Chặn tin nhắn</string>
+    <string name="sb_chat_unblock">Bỏ chặn tin nhắn</string>
+    <string name="sb_chat_delete_confirm">Cuộc trò chuyện với %1$s sẽ được xóa khỏi hộp thư của bạn và xuất hiện lại khi có tin nhắn mới. Lịch sử trò chuyện vẫn được lưu.</string>
+    <string name="sb_chat_block_confirm">Bạn và %1$s sẽ không thể gửi tin nhắn cho nhau cho đến khi bạn bỏ chặn.</string>
+    <string name="sb_chat_mark_read_done">Đã đánh dấu đã đọc</string>
+    <string name="sb_chat_delete_done">Đã xóa khỏi hộp thư</string>
+    <string name="sb_chat_block_done">Đã chặn tin nhắn</string>
+    <string name="sb_chat_unblock_done">Đã bỏ chặn tin nhắn</string>
+    <string name="sb_chat_action_failed">Không thể cập nhật cuộc trò chuyện. Vui lòng thử lại.</string>
+    <string name="sb_chat_action_busy">Đang cập nhật cuộc trò chuyện…</string>
+    <string name="sb_inbox_chat_title">Chat</string>
+    <string name="sb_chat_blocked_label">Đã chặn</string>
+    <string name="sb_chat_blocked">Bạn đã chặn tin nhắn từ người này.</string>
+    <string name="sb_chat_blocked_threads">Cuộc trò chuyện đã chặn</string>
+    <string name="sb_chat_no_blocked_threads">Không có cuộc trò chuyện đã chặn phù hợp.</string>
+    <string name="sb_chat_all_threads">Tất cả cuộc trò chuyện</string>
 </resources>

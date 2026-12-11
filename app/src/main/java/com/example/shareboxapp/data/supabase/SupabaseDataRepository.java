@@ -72,6 +72,8 @@ public final class SupabaseDataRepository {
         public final Map<Integer,Instant> latestTimes=new HashMap<>();
     }
 
+    public enum ChatInboxAction { READ, DELETE, BLOCK, UNBLOCK }
+    
     public static final class ChatMessage {
         public final String id, type, path;
         public final Instant createdAt;
@@ -224,16 +226,25 @@ public final class SupabaseDataRepository {
     public ChatThreads threads(String auth,String uid) throws Exception {
         ChatThreads result=new ChatThreads();
         Map<String,Instant> readTimes=new HashMap<>();
-        for(JSONObject row:ChatApi.readMarkers(auth,uid)){
-            readTimes.put(row.getString("conversation_id"),date(row,"last_read_at").toInstant());
+        List<JSONObject> threads;
+        try{
+            threads=ChatApi.inbox(auth);
+        }catch(ApiFailure error){
+            if(!"PGRST202".equals(error.code))throw error;
+            // Keep the inbox available while the new migration rolls out.
+            for(JSONObject row:ChatApi.readMarkers(auth,uid)){
+                readTimes.put(row.getString("conversation_id"),date(row,"last_read_at").toInstant());
+            }
+            threads=ChatApi.threads(auth);
         }
-        List<JSONObject> threads=ChatApi.threads(auth);
+
         Set<String> participants=new LinkedHashSet<>();
         for(JSONObject row:threads)participants.add(otherParticipant(row,uid));
         Map<String,String> users=ProfileApi.displayNames(auth,new ArrayList<>(participants));
         for(JSONObject row:threads){
             String remote=row.getString("id");
-            Instant readTime=readTimes.getOrDefault(remote,Instant.EPOCH);
+            Instant readTime=row.isNull("last_read_at")?readTimes.getOrDefault(remote,Instant.EPOCH):
+                    date(row,"last_read_at").toInstant();
             addChat(result,row,uid,users.get(otherParticipant(row,uid)),readTime);
         }
         return result;
@@ -257,7 +268,8 @@ public final class SupabaseDataRepository {
         Message preview=last==null?null:Message.text(value(row,"last_message_preview"),false,last.format(TIME));
         int unread=last!=null&&last.toInstant().isAfter(readTime)?1:0;
         String label=name==null||name.isEmpty()?"Người dùng ShareBox":name;
-        result.conversations.put(local,new Conversation(local,id(row.getString("product_id")),label,initials(label),unread,preview));
+        result.conversations.put(local,new Conversation(local,id(row.getString("product_id")),label,initials(label),unread,preview,
+                row.optBoolean("hidden_in_inbox"),row.optBoolean("blocked_by_me")));
         result.ids.put(local,remote);
         String transaction=value(row,"transaction_id");
         if(!transaction.isEmpty())result.transactionIds.put(local,id(transaction));
@@ -319,6 +331,10 @@ public final class SupabaseDataRepository {
 
     public void readChat(String auth,String conversationId,String messageId) throws Exception {
         ChatApi.readChat(auth,conversationId,messageId);
+    }
+
+    public void updateChatInbox(String auth,String conversationId,ChatInboxAction action) throws Exception {
+        ChatApi.updateInbox(auth,conversationId,action.name());
     }
 
     public static final class RentOffer {

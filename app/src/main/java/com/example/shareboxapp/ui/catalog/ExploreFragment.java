@@ -20,6 +20,7 @@ import com.example.shareboxapp.data.ListingFilters.Location;
 import com.example.shareboxapp.data.ListingFilters.PriceRange;
 import com.example.shareboxapp.ui.Page;
 import java.util.*;
+import java.util.function.Consumer;
 import java.util.function.IntConsumer;
 import java.util.stream.Collectors;
 import static com.example.shareboxapp.data.Models.*;
@@ -50,6 +51,7 @@ public final class ExploreFragment extends Page {
         super.onStart();
         vm.refreshCatalog();
     }
+    @Override protected void reloadPage(Consumer<Boolean> done){vm.refreshCatalog(done);}
     @Override protected void render(){
         frame.above.setPadding(dp(16),dp(12),dp(16),dp(3));
         searchBar(frame.above,getString(R.string.sb_product_search_hint),memory.getString("query",""),
