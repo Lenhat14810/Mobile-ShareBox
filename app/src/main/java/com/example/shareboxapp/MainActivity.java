@@ -119,15 +119,27 @@ public final class MainActivity extends AppCompatActivity {
                 nav.clearBackStack(route);
             }
         }
+        int target;
         if(session.stage==SupabaseSessionViewModel.Stage.READY){
-            if(current==R.id.auth||current==R.id.verify_email||current==R.id.splash||changedAccount)reset(R.id.home);
+            if(!(current==R.id.auth||current==R.id.verify_email||current==R.id.splash||changedAccount))return;
+            target=R.id.home;
         }else{
-            int destination=authDestination();
-            if(current!=destination)reset(destination);
+            target=authDestination();
+            if(current==target)return;
         }
+
+        if(current==R.id.splash&&navHost!=null){
+            var fragment=navHost.getChildFragmentManager().getPrimaryNavigationFragment();
+            if(fragment instanceof com.example.shareboxapp.ui.auth.SplashFragment){
+                ((com.example.shareboxapp.ui.auth.SplashFragment)fragment)
+                        .completeAndNavigate(()->{if(!isFinishing()&&!isDestroyed())reset(target);});
+                return;
+            }
+        }
+        reset(target);
     }
     public boolean showsHomeAiShortcut(){
-        return getPreferences(MODE_PRIVATE).getBoolean("home_ai_shortcut",false);
+        return getPreferences(MODE_PRIVATE).getBoolean("home_ai_shortcut",true);
     }
     public void setHomeAiShortcut(boolean enabled){
         getPreferences(MODE_PRIVATE).edit().putBoolean("home_ai_shortcut",enabled).apply();

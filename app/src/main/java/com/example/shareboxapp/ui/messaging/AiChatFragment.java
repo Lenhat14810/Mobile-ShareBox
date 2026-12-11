@@ -4,100 +4,168 @@ import android.text.Editable;
 import android.text.TextWatcher;
 import android.view.View;
 import android.view.inputmethod.EditorInfo;
-import android.widget.*;
+import android.widget.EditText;
+import android.widget.LinearLayout;
+import android.widget.TextView;
 import com.example.shareboxapp.R;
 import com.example.shareboxapp.data.supabase.SupabaseDataRepository.Recommendation;
 import com.example.shareboxapp.databinding.ComponentComposerBinding;
 import com.example.shareboxapp.ui.ShareBoxViewModel;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.List;
 import static com.example.shareboxapp.data.Models.*;
 
 public final class AiChatFragment extends ConversationPage {
+    private static final String[] QUICK_PROMPTS = {
+            "Gợi ý đồ cắm trại cuối tuần",
+            "Tìm máy ảnh hoặc lens giá tốt",
+            "Đồ dùng sửa chữa nhà cửa",
+            "Sản phẩm cho thuê miễn phí"
+    };
+
     private boolean observed;
     private ComponentComposerBinding composer;
+
     public AiChatFragment(){super(R.layout.screen_ai_chat);}
+
     @Override protected void render(){
         header("ShareBox AI");
-        TextView introduction=meta(getString(R.string.sb_ai_intro));
-        introduction.setPadding(dp(16),dp(6),dp(16),dp(6));
-        add(frame.above,introduction,4);
-        composer=ComponentComposerBinding.inflate(getLayoutInflater(),frame.footer,false);
-        EditText input=composer.messageInput;
+
+        TextView introduction = meta(getString(R.string.sb_ai_intro));
+        introduction.setBackground(shape(color(R.color.sb_tint), 12));
+        introduction.setPadding(dp(12), dp(8), dp(12), dp(8));
+        add(frame.above, introduction, 6);
+
+        composer = ComponentComposerBinding.inflate(getLayoutInflater(), frame.footer, false);
+        EditText input = composer.messageInput;
         input.setHint(R.string.sb_assistant_message_hint);
-        input.setText(memory.getString("assistantDraft",""));
+        input.setText(memory.getString("assistantDraft", ""));
         input.addTextChangedListener(new TextWatcher(){
-            @Override public void beforeTextChanged(CharSequence s,int start,int count,int after){}
-            @Override public void onTextChanged(CharSequence s,int start,int before,int count){
-                memory.putString("assistantDraft",s.toString());
+            @Override public void beforeTextChanged(CharSequence s, int start, int count, int after){}
+            @Override public void onTextChanged(CharSequence s, int start, int before, int count){
+                memory.putString("assistantDraft", s.toString());
             }
             @Override public void afterTextChanged(Editable value){}
         });
-        input.setOnEditorActionListener((view,action,event)->{
-            if(action!=EditorInfo.IME_ACTION_SEND)return false;
+        input.setOnEditorActionListener((view, action, event) -> {
+            if(action != EditorInfo.IME_ACTION_SEND) return false;
             submit();
             return true;
         });
-        composer.sendMessage.setOnClickListener(view->submit());
-        add(frame.footer,composer.getRoot(),2);
+        composer.sendMessage.setOnClickListener(view -> submit());
+        add(frame.footer, composer.getRoot(), 2);
+
         if(!observed){
-            observed=true;
-            vm.assistantUpdates().observe(getViewLifecycleOwner(),ignored->messages());
-        }else messages();
+            observed = true;
+            vm.assistantUpdates().observe(getViewLifecycleOwner(), ignored -> messages());
+        }else{
+            messages();
+        }
     }
 
     private void submit(){
-        EditText input=composer.messageInput;
-        String message=value(input);
-        if(message.codePointCount(0,message.length())>ShareBoxViewModel.MAX_ASSISTANT_MESSAGE_LENGTH){
-            input.setError(getString(R.string.sb_ai_message_too_long,ShareBoxViewModel.MAX_ASSISTANT_MESSAGE_LENGTH));
+        EditText input = composer.messageInput;
+        String message = value(input);
+        if(message.codePointCount(0, message.length()) > ShareBoxViewModel.MAX_ASSISTANT_MESSAGE_LENGTH){
+            input.setError(getString(R.string.sb_ai_message_too_long, ShareBoxViewModel.MAX_ASSISTANT_MESSAGE_LENGTH));
             return;
         }
-        if(vm.ask(message))input.setText("");
+        if(vm.ask(message)) input.setText("");
+    }
+
+    private void sendQuickPrompt(String prompt){
+        if(state.assistantBusy) return;
+        if(vm.ask(prompt) && composer != null){
+            composer.messageInput.setText("");
+        }
     }
 
     private void messages(){
-        if(frame==null)return;
-        state=vm.state;
+        if(frame == null) return;
+        state = vm.state;
         composer.sendMessage.setEnabled(!state.assistantBusy);
-        List<Object> rows=new ArrayList<>();
-        for(Message message:state.assistant){
+
+        List<Object> rows = new ArrayList<>();
+        for(Message message : state.assistant){
             rows.add(message);
             rows.addAll(vm.recommendations(message));
         }
-        if(rows.isEmpty())rows.add(Message.text(getString(R.string.sb_ai_example),false,""));
-        if(state.assistantBusy)rows.add(Message.text(getString(R.string.sb_ai_loading),false,""));
-        if(vm.assistantError()!=0)rows.add(vm.assistantError());
-        pageList(rows,1,row->{
-            if(row instanceof Message)return bubble((Message)row);
-            if(row instanceof Recommendation)return recommendationCard((Recommendation)row);
-            LinearLayout error=panel();
-            add(error,body(getString((Integer)row)),0);
-            if(vm.canRetryAssistant())add(error,button(getString(R.string.sb_ai_retry),false,vm::retryAssistant),6);
+        if(rows.isEmpty()){
+            rows.add(Message.text(getString(R.string.sb_ai_example), false, ""));
+            rows.add("QUICK_PROMPTS");
+        }
+        if(state.assistantBusy) rows.add(Message.text(getString(R.string.sb_ai_loading), false, ""));
+        if(vm.assistantError() != 0) rows.add(vm.assistantError());
+
+        pageList(rows, 1, row -> {
+            if(row instanceof Message) return bubble((Message) row);
+            if("QUICK_PROMPTS".equals(row)) return quickPromptsCard();
+            if(row instanceof Recommendation) return recommendationCard((Recommendation) row);
+
+            LinearLayout error = panel();
+            add(error, body(getString((Integer) row)), 0);
+            if(vm.canRetryAssistant()) add(error, button(getString(R.string.sb_ai_retry), false, vm::retryAssistant), 6);
             return error;
         });
-        if(!state.assistant.isEmpty())scrollLatest(rows.size());
+        if(!state.assistant.isEmpty()) scrollLatest(rows.size());
     }
 
-    private View recommendationCard(Recommendation item){
-        Product product=item.product;
-        LinearLayout card=panel();
-        String subtitle=product.location.isEmpty()?product.price():product.price()+" · "+product.location;
-        add(card,productSummary(product,subtitle),0);
-        add(card,meta(item.reason),6);
-        click(card,R.drawable.sb_card,()->{
-            View origin=getView();
-            vm.openRecommendation(item,id->{
-                if(origin!=null&&getView()==origin)open(R.id.product,id);
-            },()->{
-                if(origin!=null&&getView()==origin)shortNote(getString(R.string.sb_ai_listing_unavailable));
-            });
-        });
+    private View quickPromptsCard(){
+        LinearLayout card = panel();
+        card.setPadding(dp(12), dp(10), dp(12), dp(10));
+        add(card, text("Gợi ý câu hỏi nhanh", 14, R.color.sb_ink, true), 0);
+        add(card, meta("Chạm vào một gợi ý bên dưới để hỏi trợ lý ngay:"), 4);
+
+        for(String prompt : QUICK_PROMPTS){
+            TextView chip = text("✦  " + prompt, 13, R.color.sb_accent, true);
+            chip.setBackground(shape(color(R.color.sb_tint), 14));
+            chip.setPadding(dp(12), dp(10), dp(12), dp(10));
+            click(chip, 0, dp(16), () -> sendQuickPrompt(prompt));
+            add(card, chip, 8);
+        }
         return card;
     }
 
+    private View recommendationCard(Recommendation item){
+        Product product = item.product;
+        LinearLayout card = panel();
+        card.setPadding(dp(12), dp(10), dp(12), dp(10));
+
+        TextView badge = text("✦ Gợi ý từ ShareBox AI", 11, R.color.sb_accent, true);
+        badge.setBackground(shape(color(R.color.sb_tint), 12));
+        badge.setPadding(dp(8), dp(3), dp(8), dp(3));
+        card.addView(badge, new LinearLayout.LayoutParams(-2, -2));
+
+        String subtitle = product.location.isEmpty() ? product.price() : product.price() + " · " + product.location;
+        add(card, productSummary(product, subtitle), 8);
+
+        if(item.reason != null && !item.reason.isEmpty()){
+            TextView reason = meta(item.reason);
+            reason.setBackground(shape(0x0a0f172a, 10));
+            reason.setPadding(dp(10), dp(6), dp(10), dp(6));
+            add(card, reason, 8);
+        }
+
+        TextView openBtn = button("Xem chi tiết sản phẩm", true, () -> openRecommendationItem(item));
+        openBtn.setMinHeight(dp(38));
+        add(card, openBtn, 8);
+
+        click(card, R.drawable.sb_card, () -> openRecommendationItem(item));
+        return card;
+    }
+
+    private void openRecommendationItem(Recommendation item){
+        View origin = getView();
+        vm.openRecommendation(item, id -> {
+            if(origin != null && getView() == origin) open(R.id.product, id);
+        }, () -> {
+            if(origin != null && getView() == origin) shortNote(getString(R.string.sb_ai_listing_unavailable));
+        });
+    }
+
     @Override public void onDestroyView(){
-        observed=false;
-        composer=null;
+        observed = false;
+        composer = null;
         super.onDestroyView();
     }
-}
+}   

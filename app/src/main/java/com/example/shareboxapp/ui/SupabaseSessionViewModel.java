@@ -48,7 +48,8 @@ public final class SupabaseSessionViewModel extends AndroidViewModel {
         }
     }
 
-    private final SupabaseSessionRepository repository;
+    private volatile SupabaseSessionRepository repository;
+    private final Application appContext;
     private final MutableLiveData<State> state = new MutableLiveData<>();
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
     private final Handler main = new Handler(Looper.getMainLooper());
@@ -64,9 +65,18 @@ public final class SupabaseSessionViewModel extends AndroidViewModel {
 
     public SupabaseSessionViewModel(Application application) {
         super(application);
-        repository = new SupabaseSessionRepository(application);
+        this.appContext = application;
         publish(Stage.CHECKING, true, R.string.sb_auth_checking, false, null, null);
         restore();
+    }
+
+    private SupabaseSessionRepository repo() {
+        SupabaseSessionRepository instance = repository;
+        if (instance == null) {
+            instance = new SupabaseSessionRepository(appContext);
+            repository = instance;
+        }
+        return instance;
     }
 
     public LiveData<State> observe() { return state; }
@@ -79,7 +89,7 @@ public final class SupabaseSessionViewModel extends AndroidViewModel {
             T value = null;
             Exception failure = null;
             try {
-                value = repository.authenticated(work);
+                value = repo().authenticated(work);
             } catch (Exception error) {
                 failure = error;
             }
@@ -104,7 +114,7 @@ public final class SupabaseSessionViewModel extends AndroidViewModel {
         if (emailRequestCoolingDown()) return;
         publish(Stage.SIGNED_OUT, true, R.string.sb_auth_working, false, email, null);
         run(() -> {
-            repository.register(email, name, password);
+            repo().register(email, name, password);
             return null;
         }, (ignored, error) -> {
             if (error != null && !(error instanceof EmailRequestUncertain)) {
@@ -125,7 +135,7 @@ public final class SupabaseSessionViewModel extends AndroidViewModel {
         if (session.stage != Stage.VERIFY_EMAIL || session.busy) return;
         publish(Stage.SIGNED_OUT, true, 0, false, session.email, null);
         run(() -> {
-            repository.dismissEmailWaiting();
+            repo().dismissEmailWaiting();
             return null;
         }, (ignored, error) -> publish(Stage.SIGNED_OUT, false,
                 error == null ? 0 : errorMessage(error), error != null, session.email, null));
@@ -135,7 +145,7 @@ public final class SupabaseSessionViewModel extends AndroidViewModel {
         State session = current();
         if (session.stage != Stage.VERIFY_EMAIL || session.busy) return;
         publish(Stage.VERIFY_EMAIL, true, session.message, session.failure, session.email, null);
-        run(repository::checkEmailConfirmation, (verifiedEmail, error) -> {
+        run(() -> repo().checkEmailConfirmation(), (verifiedEmail, error) -> {
             if (verifiedEmail != null) {
                 publish(Stage.SIGNED_OUT, false, R.string.sb_auth_email_confirmed, false, verifiedEmail, null);
             } else {
@@ -149,7 +159,7 @@ public final class SupabaseSessionViewModel extends AndroidViewModel {
         if (session.stage != Stage.VERIFY_EMAIL || session.busy || emailRequestCoolingDown()) return;
         publish(Stage.VERIFY_EMAIL, true, R.string.sb_auth_working, false, session.email, null);
         run(() -> {
-            repository.resendEmailConfirmation();
+            repo().resendEmailConfirmation();
             return null;
         }, (ignored, error) -> {
             delayNextEmailRequest(error);
@@ -160,7 +170,7 @@ public final class SupabaseSessionViewModel extends AndroidViewModel {
     }
 
     private void restoreEmailWaiting(String email) {
-        run(repository::pendingEmailWaiting, (pending, error) -> {
+        run(() -> repo().pendingEmailWaiting(), (pending, error) -> {
             if (pending == null) {
                 publish(Stage.SIGNED_OUT, false, 0, false, email, null);
                 return;
@@ -211,9 +221,10 @@ public final class SupabaseSessionViewModel extends AndroidViewModel {
         Stage checking = waiting ? Stage.VERIFY_EMAIL : Stage.CHECKING;
         publish(checking, true, R.string.sb_auth_checking_confirmation, false, session.email, null);
         run(() -> {
-            if (hasCode) return repository.confirmEmail(code);
-            if (waiting) return repository.checkEmailConfirmation();
-            return repository.verifyEmailTicket(ticket) ? "" : null;
+            SupabaseSessionRepository r = repo();
+            if (hasCode) return r.confirmEmail(code);
+            if (waiting) return r.checkEmailConfirmation();
+            return r.verifyEmailTicket(ticket) ? "" : null;
         }, (email, error) -> {
             confirmingEmail = false;
             if (error == null && email != null) {
@@ -232,7 +243,7 @@ public final class SupabaseSessionViewModel extends AndroidViewModel {
     private void signIn(String email, String password) {
         publish(Stage.SIGNED_OUT, true, R.string.sb_auth_signing_in, false, email, null);
         run(() -> {
-            repository.signIn(email, password);
+            repo().signIn(email, password);
             return null;
         }, (ignored, error) -> {
             if (error != null) {
@@ -250,7 +261,7 @@ public final class SupabaseSessionViewModel extends AndroidViewModel {
 
         publish(Stage.SIGNED_OUT, true, R.string.sb_auth_google_signing_in, false, session.email, null);
         run(() -> {
-            repository.signInWithGoogleIdToken(idToken, rawNonce);
+            repo().signInWithGoogleIdToken(idToken, rawNonce);
             return null;
         }, (ignored, error) -> {
             if (error != null) {
@@ -290,7 +301,7 @@ public final class SupabaseSessionViewModel extends AndroidViewModel {
         String address = origin == Stage.RECOVERY_CODE ? session.email : email;
         publish(origin, true, R.string.sb_auth_working, false, address, null);
         run(() -> {
-            repository.requestPasswordReset(address);
+            repo().requestPasswordReset(address);
             return null;
         }, (ignored, error) -> {
             if (error != null) {
@@ -307,7 +318,7 @@ public final class SupabaseSessionViewModel extends AndroidViewModel {
         if (session.busy || session.stage != Stage.RECOVERY_CODE) return;
         publish(Stage.RECOVERY_CODE, true, R.string.sb_auth_working, false, session.email, null);
         run(() -> {
-            repository.verifyPasswordResetCode(session.email, code);
+            repo().verifyPasswordResetCode(session.email, code);
             return null;
         }, (ignored, error) -> {
             if (error == null) {
@@ -323,7 +334,7 @@ public final class SupabaseSessionViewModel extends AndroidViewModel {
         if (session.busy || session.stage != Stage.RECOVERY_PASSWORD) return;
         publish(Stage.RECOVERY_PASSWORD, true, R.string.sb_auth_working, false, session.email, null);
         run(() -> {
-            repository.completePasswordReset(newPassword);
+            repo().completePasswordReset(newPassword);
             return null;
         }, (ignored, error) -> {
             if (error == null) {
@@ -339,7 +350,8 @@ public final class SupabaseSessionViewModel extends AndroidViewModel {
     public void cancelPasswordReset() {
         State session = current();
         if (session.busy || (session.stage != Stage.RECOVERY_CODE && session.stage != Stage.RECOVERY_PASSWORD)) return;
-        worker.execute(repository::clearPasswordReset);
+        SupabaseSessionRepository currentRepo = repository;
+        if (currentRepo != null) worker.execute(currentRepo::clearPasswordReset);
         publish(Stage.SIGNED_OUT, false, 0, false, session.email, null);
     }
 
@@ -352,10 +364,11 @@ public final class SupabaseSessionViewModel extends AndroidViewModel {
     private void restore() {
         String email = current().email;
         run(() -> {
+            SupabaseSessionRepository r = repo();
             try {
-                return repository.restore();
+                return r.restore();
             } catch (ApiFailure error) {
-                if (error.invalidSession() || "email_not_confirmed".equals(error.code)) repository.clearSession();
+                if (error.invalidSession() || "email_not_confirmed".equals(error.code)) r.clearSession();
                 throw error;
             }
         }, (account, error) -> {
@@ -380,7 +393,7 @@ public final class SupabaseSessionViewModel extends AndroidViewModel {
             return;
         }
         publish(Stage.READY, true, 0, false, session.email, session.account);
-        run(() -> repository.updateProfile(session.account, name, region, bio), (account, error) -> {
+        run(() -> repo().updateProfile(session.account, name, region, bio), (account, error) -> {
             if (error instanceof ApiFailure && ((ApiFailure) error).invalidSession()) {
                 done.complete(null, error);
                 signOut();
@@ -392,13 +405,13 @@ public final class SupabaseSessionViewModel extends AndroidViewModel {
         });
     }
 
-     public void refreshProfile(Consumer<Boolean> done) {
+    public void refreshProfile(Consumer<Boolean> done) {
         State session = current();
         if (session.stage != Stage.READY || session.busy) {
             done.accept(false);
             return;
         }
-        loadData(session.account.id, token -> repository.restore(), (account, error) -> {
+        loadData(session.account.id, token -> repo().restore(), (account, error) -> {
             State latest = current();
             boolean success = error == null && account != null && session.account.id.equals(account.id);
             if (success && latest.account == session.account && !latest.busy) {
@@ -416,7 +429,7 @@ public final class SupabaseSessionViewModel extends AndroidViewModel {
         }
         publish(Stage.READY, true, 0, false, session.email, session.account);
         run(() -> {
-            repository.changePassword(session.account.id, session.email, currentPassword, newPassword);
+            repo().changePassword(session.account.id, session.email, currentPassword, newPassword);
             return null;
         }, (ignored, error) -> {
             publish(Stage.READY, false, 0, false, session.email, session.account);
@@ -427,7 +440,7 @@ public final class SupabaseSessionViewModel extends AndroidViewModel {
     public void signOut() {
         publish(Stage.SIGNED_OUT, true, 0, false, null, null);
         run(() -> {
-            repository.signOut();
+            repo().signOut();
             return null;
         }, (ignored, error) -> publish(Stage.SIGNED_OUT, false, 0, false, null, null));
     }
@@ -512,7 +525,8 @@ public final class SupabaseSessionViewModel extends AndroidViewModel {
 
     @Override protected void onCleared() {
         operation++;
-        worker.execute(repository::clearPasswordReset);
+        SupabaseSessionRepository currentRepo = repository;
+        if (currentRepo != null) worker.execute(currentRepo::clearPasswordReset);
         worker.shutdown();
         main.removeCallbacksAndMessages(null);
     }

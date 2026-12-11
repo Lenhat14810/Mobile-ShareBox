@@ -41,9 +41,12 @@ public final class ProductCardRenderer {
         CardProductBinding b = CardProductBinding.inflate(inflater);
         if (!grid) {
             b.getRoot().setOrientation(LinearLayout.HORIZONTAL);
-            b.artFrame.setLayoutParams(new LinearLayout.LayoutParams(widgets.dp(124), widgets.dp(140)));
-            b.caption.setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1));
+            b.artFrame.setLayoutParams(new LinearLayout.LayoutParams(widgets.dp(120), widgets.dp(136)));
+            LinearLayout.LayoutParams capLp = new LinearLayout.LayoutParams(0, -2, 1);
+            b.caption.setLayoutParams(capLp);
+            b.caption.setPadding(widgets.dp(12), widgets.dp(10), widgets.dp(12), widgets.dp(10));
             b.name.setMinLines(1);
+            b.name.setMaxLines(2);
         }
         b.artFrame.setBackgroundColor(PageImageLoader.artBg(p.art));
         if (pictures == null || PageImageLoader.pictureCount(p) == 1) {
@@ -57,10 +60,11 @@ public final class ProductCardRenderer {
         b.price.setText(p.price());
         b.price.setTextColor(widgets.color(p.rate == 0 ? R.color.sb_success : R.color.sb_accent));
         b.deposit.setText(p.deposit > 0
-            ? ctx.getString(R.string.sb_product_deposit, money(p.deposit))
-            : ctx.getString(R.string.sb_product_no_deposit));
-        b.location.setText(p.location);
+                ? ctx.getString(R.string.sb_product_deposit, money(p.deposit))
+                : ctx.getString(R.string.sb_product_no_deposit));
+        b.location.setText("⌖ " + p.location);
         b.quantity.setText(ctx.getString(R.string.sb_product_quantity, p.quantity));
+
         bindFavorite(b.favorite, p, wish ? repaint : null);
         b.chatAction.setVisibility(wish ? View.VISIBLE : View.GONE);
         widgets.click(b.chatAction, 0, widgets.dp(14), () -> onChat.accept(p));
@@ -75,8 +79,8 @@ public final class ProductCardRenderer {
             view.setImageTintList(ColorStateList.valueOf(selected ? PINK : widgets.color(R.color.sb_ink)));
             view.setSelected(selected);
             view.setContentDescription(ctx.getString(
-                selected ? R.string.sb_remove_product_favorite : R.string.sb_add_product_favorite,
-                product.name));
+                    selected ? R.string.sb_remove_product_favorite : R.string.sb_add_product_favorite,
+                    product.name));
         };
         show.onChanged(vm.state);
         view.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {

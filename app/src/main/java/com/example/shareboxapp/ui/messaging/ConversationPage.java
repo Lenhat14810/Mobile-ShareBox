@@ -1,5 +1,6 @@
 package com.example.shareboxapp.ui.messaging;
 
+import android.graphics.drawable.GradientDrawable;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.LinearLayout;
@@ -11,18 +12,43 @@ import com.example.shareboxapp.ui.Page;
 abstract class ConversationPage extends Page {
     ConversationPage(int layout){super(layout);}
 
+    protected GradientDrawable bubbleShape(boolean mine){
+        float r=dp(16), tail=dp(4);
+        GradientDrawable shape=new GradientDrawable();
+        shape.setColor(color(mine?R.color.sb_blue:R.color.sb_paper));
+        shape.setCornerRadii(mine
+                ?new float[]{r,r,r,r,tail,tail,r,r}
+                :new float[]{r,r,r,r,r,r,tail,tail});
+        if(!mine)shape.setStroke(dp(1),0x180f172a);
+        return shape;
+    }
+
     protected View bubble(Message message){
         LinearLayout outside=col();
         outside.setGravity(message.mine?Gravity.END:Gravity.START);
+
         LinearLayout inside=col();
-        inside.setPadding(dp(12),dp(9),dp(12),dp(9));
-        inside.setBackgroundResource(message.mine?R.drawable.sb_blue:R.drawable.sb_card);
+        inside.setPadding(dp(13),dp(9),dp(13),dp(8));
+        inside.setBackground(bubbleShape(message.mine));
+        inside.setElevation(dp(1));
+
+        int maxDp=Math.min(300,(int)(getResources().getConfiguration().screenWidthDp*0.76f));
         TextView text=body(message.text);
+        text.setMaxWidth(dp(maxDp));
+        text.setLineSpacing(dp(2),1.05f);
         if(message.mine)text.setTextColor(WHITE);
-        add(inside,text,0);
-        int max=getResources().getConfiguration().screenWidthDp;
-        outside.addView(inside,new LinearLayout.LayoutParams(dp(Math.min(310,Math.max(195,max-100))),-2));
-        add(outside,meta(message.time),4);
+        inside.addView(text,new LinearLayout.LayoutParams(-2,-2));
+
+        if(message.time!=null&&!message.time.isEmpty()){
+            TextView time=text(message.time,10,R.color.sb_muted,false);
+            if(message.mine)time.setTextColor(0xd9ffffff);
+            LinearLayout.LayoutParams timeLp=new LinearLayout.LayoutParams(-2,-2);
+            timeLp.topMargin=dp(4);
+            timeLp.gravity=Gravity.END;
+            inside.addView(time,timeLp);
+        }
+
+        outside.addView(inside,new LinearLayout.LayoutParams(-2,-2));
         return outside;
     }
 
