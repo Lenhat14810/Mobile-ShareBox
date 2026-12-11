@@ -144,6 +144,54 @@ public final class ShareBoxViewModel extends ViewModel {
     }
     public void refreshRentals() { rentalController.refreshRentals(null); }
 
+    private final Map<Integer, List<SupabaseDataRepository.TransactionRating>> transactionRatings = new LinkedHashMap<>();
+    private final Set<Integer> ratingSubmitting = new HashSet<>();
+
+    public String sessionUid() { return sessionUid; }
+    public List<SupabaseDataRepository.TransactionRating> transactionRatings(int id) {
+        return transactionRatings.get(id);
+    }
+    public boolean submittingRating(int id) { return ratingSubmitting.contains(id); }
+
+    public void loadTransactionRatings(int id) {
+        var rental = liveRentals.get(id);
+        if (data == null || auth == null || rental == null) return;
+        SupabaseDataRepository source = data;
+        auth.loadData(sessionUid, token -> source.transactionRatings(token, rental.remoteId), (rows, error) -> {
+            if (source != data) return;
+            if (error == null) {
+                transactionRatings.put(id, rows);
+                cloudChanged();
+            }
+        });
+    }
+
+    public void submitTransactionRating(int id, int score, String comment, IntConsumer done) {
+        var rental = liveRentals.get(id);
+        if (data == null || auth == null || rental == null || !ratingSubmitting.add(id)) {
+            done.accept(R.string.sb_live_operation_failed);
+            return;
+        }
+        SupabaseDataRepository source = data;
+        String uid = sessionUid;
+        cloudChanged();
+        auth.loadData(uid, token -> {
+            source.submitRating(token, uid, rental, score, comment);
+            return source.transactionRatings(token, rental.remoteId);
+        }, (rows, error) -> {
+            if (source != data) return;
+            ratingSubmitting.remove(id);
+            if (error == null) {
+                transactionRatings.put(id, rows);
+                cloudChanged();
+                done.accept(0);
+            } else {
+                cloudChanged();
+                done.accept(R.string.sb_live_operation_failed);
+            }
+        });
+    }
+
     // =========================================================================
     // SHAREBOX AI ASSISTANT (DELEGATED TO AssistantController)
     // =========================================================================

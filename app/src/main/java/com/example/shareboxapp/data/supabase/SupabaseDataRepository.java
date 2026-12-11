@@ -117,6 +117,7 @@ public final class SupabaseDataRepository {
     public static final class Rental {
         public final int id, productId;
         public final String remoteId;
+        public final String ownerId, requesterId;
         public final LocalDate start, end;
         public final long fee, deposit;
         public final boolean owner;
@@ -126,11 +127,13 @@ public final class SupabaseDataRepository {
         Rental(int id,int productId,JSONObject row,String uid) throws Exception {
             this.id=id;this.productId=productId;
             remoteId=row.getString("id");
+            ownerId=row.getString("owner_id");   
+            requesterId=row.getString("requester_id");
             start=LocalDate.parse(row.getString("start_date"));
             end=LocalDate.parse(row.getString("end_date"));
             fee=amount(row,"rental_fee");
             deposit=amount(row,"deposit_amount");
-            owner=uid.equals(row.getString("owner_id"));
+            owner=uid.equals(ownerId);
             status=row.getString("status");
         }
     }
@@ -221,6 +224,32 @@ public final class SupabaseDataRepository {
             if(rental!=null)rental.obligations.add(new Obligation(row,uid));
         }
         return result;
+    }
+
+    public static final class TransactionRating {
+        public final String reviewerId, revieweeId, comment;
+        public final int score;
+
+        TransactionRating(JSONObject row) throws JSONException {
+            reviewerId = row.getString("reviewer_id");
+            revieweeId = row.getString("reviewee_id");
+            score = row.getInt("score");
+            comment = row.isNull("comment") ? "" : row.optString("comment");
+        }
+    }
+
+    public List<TransactionRating> transactionRatings(String auth, String transactionId) throws Exception {
+        List<TransactionRating> result = new ArrayList<>();
+        for (JSONObject row : AccountActivityApi.transactionRatings(auth, transactionId)) {
+            result.add(new TransactionRating(row));
+        }
+        return result;
+    }
+
+    public void submitRating(String auth, String uid, Rental rental, int score, String comment) throws Exception {
+        if (rental.owner) throw new IllegalStateException("Only requester can rate");
+        if (score < 1 || score > 5) throw new IllegalArgumentException("Invalid rating score");
+        AccountActivityApi.submitRating(auth, rental.remoteId, uid, rental.ownerId, score, comment);
     }
 
     public ChatThreads threads(String auth,String uid) throws Exception {

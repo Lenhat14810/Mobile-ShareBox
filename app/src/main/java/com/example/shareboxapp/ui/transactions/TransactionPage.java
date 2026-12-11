@@ -47,6 +47,7 @@ abstract class TransactionPage extends Page {
         }else{
             renderProgress(rental,progress);
             String status=progress==null?rental.status:progress.status;
+            renderRating(rental,status);
             boolean beforeApproval="PENDING".equals(status)||"REJECTED".equals(status)||"EXPIRED".equals(status);
             if(!beforeApproval){
                 add(frame.content,button("Xem thanh toán",false,()->open(R.id.payment,rental.id)),8);
@@ -150,5 +151,78 @@ abstract class TransactionPage extends Page {
 
     private static int confirmationStatus(boolean recorded){
         return recorded?R.string.sb_rental_confirmation_recorded:R.string.sb_rental_confirmation_pending;
+    }
+
+    private void renderRating(Rental rental, String status) {
+        if (!"COMPLETED".equals(status)) return;
+
+        var ratings = vm.transactionRatings(rental.id);
+        if (ratings == null) {
+            vm.loadTransactionRatings(rental.id);
+            if (!rental.owner) {
+                LinearLayout card = panel();
+                add(card, body("Đánh giá giao dịch"), 0);
+                note(card, "Đang tải thông tin đánh giá...", R.color.sb_muted);
+                add(frame.content, card, 8);
+            }
+            return;
+        }
+
+        com.example.shareboxapp.data.supabase.SupabaseDataRepository.TransactionRating requesterRating = null;
+        for (var r : ratings) {
+            if (rental.requesterId.equals(r.reviewerId)) {
+                requesterRating = r;
+                break;
+            }
+        }
+
+        // Chủ đồ chỉ xem được đánh giá của người thuê (không có form đánh giá)
+        if (rental.owner) {
+            if (requesterRating == null) return;
+            LinearLayout card = panel();
+            add(card, body("Đánh giá từ người thuê"), 0);
+            details(card, "Số sao", requesterRating.score + " / 5 sao");
+            if (!requesterRating.comment.isEmpty()) note(card, requesterRating.comment, R.color.sb_ink);
+            add(frame.content, card, 8);
+            return;
+        }
+
+        // Người thuê: xem đánh giá đã gửi hoặc hiển thị form đánh giá
+        LinearLayout card = panel();
+        add(card, body("Đánh giá giao dịch"), 0);
+        if (requesterRating != null) {
+            details(card, "Đánh giá của bạn", requesterRating.score + " / 5 sao");
+            if (!requesterRating.comment.isEmpty()) note(card, requesterRating.comment, R.color.sb_ink);
+        } else {
+            int selected = memory.getInt("rating_score_" + rental.id, 5);
+            String savedComment = memory.getString("rating_comment_" + rental.id, "");
+            String[] stars = {"1 ★", "2 ★", "3 ★", "4 ★", "5 ★"};
+            chips(card, stars, selected - 1, idx -> {
+                memory.putInt("rating_score_" + rental.id, idx + 1);
+                refresh();
+            });
+            var input = field(card, "Nhận xét", "Chia sẻ trải nghiệm thuê đồ...", savedComment,
+                    android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE, 3);
+            watch(input, text -> memory.putString("rating_comment_" + rental.id, text));
+
+            boolean submitting = vm.submittingRating(rental.id);
+            TextView send = button(submitting ? "Đang gửi đánh giá..." : "Gửi đánh giá", true, () -> {
+                keyboardHide(input);
+                int finalScore = memory.getInt("rating_score_" + rental.id, 5);
+                String finalComment = value(input);
+                vm.submitTransactionRating(rental.id, finalScore, finalComment, err -> {
+                    if (err == 0) {
+                        memory.remove("rating_score_" + rental.id);
+                        memory.remove("rating_comment_" + rental.id);
+                        shortNote("Đã gửi đánh giá thành công");
+                    } else {
+                        shortNote("Không thể gửi đánh giá (có thể đã quá hạn 48 giờ hoặc đã đánh giá).");
+                    }
+                });
+            });
+            send.setEnabled(!submitting);
+            add(card, send, 8);
+        }
+        add(frame.content, card, 8);
     }
 }
