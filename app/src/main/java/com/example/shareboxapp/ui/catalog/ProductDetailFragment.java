@@ -1,70 +1,213 @@
 package com.example.shareboxapp.ui.catalog;
 
+import android.graphics.drawable.GradientDrawable;
 import android.view.Gravity;
-import android.widget.*;
+import android.view.View;
+import android.widget.FrameLayout;
+import android.widget.ImageButton;
+import android.widget.ImageView;
+import android.widget.LinearLayout;
+import android.widget.TextView;
 import com.example.shareboxapp.R;
 import com.example.shareboxapp.ui.Page;
 import com.example.shareboxapp.ui.RatingView;
-import java.util.*;
+import java.util.OptionalDouble;
 import static com.example.shareboxapp.data.Models.*;
 
 public final class ProductDetailFragment extends Page {
     public ProductDetailFragment(){super(R.layout.screen_product);}
+
     @Override protected void render(){
-        Product p=product();
-        if(p==null||p.status==Status.REMOVED){missing("Không tìm thấy sản phẩm");return;}
+        Product p = product();
+        if(p == null || p.status == Status.REMOVED){missing("Không tìm thấy sản phẩm"); return;}
+
         gallery(p);
-        LinearLayout box=frame.content;
-        LinearLayout badge=row();
+        LinearLayout box = frame.content;
+
+        // Hàng nhãn trạng thái (HOT / NEW / Tình trạng)
+        LinearLayout badgeRow = row();
         if(p.hot()){
-            ImageView hot=new ImageView(requireContext());hot.setImageResource(R.drawable.hot_art);hot.setContentDescription("HOT");
-            badge.addView(hot,new LinearLayout.LayoutParams(dp(50),dp(45)));
+            ImageView hot = new ImageView(requireContext());
+            hot.setImageResource(R.drawable.hot_art);
+            hot.setContentDescription("HOT");
+            LinearLayout.LayoutParams hotLp = new LinearLayout.LayoutParams(dp(44), dp(38));
+            hotLp.setMarginEnd(dp(6));
+            badgeRow.addView(hot, hotLp);
         }
-        if(p.recent())badge.addView(tag("NEW",R.color.sb_accent));
-        badge.addView(tag(p.condition,R.color.sb_muted));add(box,badge,0);
-        add(box,text(p.name,23,R.color.sb_ink,true),10);
-        add(box,text(p.price(),25,p.rate==0?R.color.sb_success:R.color.sb_accent,true),8);
-        add(box,meta("⌖  "+p.location+"  ·  "+p.category),9);
-        add(box,RatingView.create(this,OptionalDouble.empty()),7);
-        add(box,meta("◇  Số lượng: "+p.quantity),7);
-        LinearLayout deposit=panel();
-        add(deposit,title(p.deposit==0?"Không cần đặt cọc":"Tiền đặt cọc "+money(p.deposit)),0);
-        add(deposit,meta("Tách riêng khỏi phí thuê, hoàn lại khi trả đồ nguyên vẹn"),5);
-        add(box,deposit,14);
-        add(box,title("Mô tả"),15);add(box,meta(p.description.isEmpty()?"Chưa cập nhật":p.description),6);
-        LinearLayout owner=panel();
-        add(owner,productSummary(p,p.owner),0);
-        add(box,owner,14);
-        add(box,meta("Bạn có thể thương lượng qua chat trước khi gửi yêu cầu chính thức."),10);
-        if(!p.own)footer(getString(R.string.sb_chat_product_owner),true,()->openChat(p));
-        footer("Yêu cầu giao dịch",false,()->shortNote(getString(R.string.sb_live_operation_unavailable)));
+        if(p.recent()){
+            TextView newTag = tag("MỚI", R.color.sb_accent);
+            LinearLayout.LayoutParams tagLp = new LinearLayout.LayoutParams(-2, -2);
+            tagLp.setMarginEnd(dp(6));
+            badgeRow.addView(newTag, tagLp);
+        }
+        badgeRow.addView(tag(p.condition, R.color.sb_blue));
+        add(box, badgeRow, 2);
+
+        // Tên sản phẩm & Đánh giá sao
+        add(box, text(p.name, 22, R.color.sb_ink, true), 8);
+        add(box, RatingView.create(this, OptionalDouble.empty()), 6);
+
+        // Thẻ Giá thuê & Tiền cọc đặt cạnh nhau
+        LinearLayout pricingRow = row();
+        LinearLayout rateCard = priceMetricCard("Giá thuê", p.price(),
+                p.rate == 0 ? R.color.sb_success : R.color.sb_accent,
+                p.rate == 0 ? "Chia sẻ miễn phí" : "Tính theo ngày thuê");
+        LinearLayout depositCard = priceMetricCard("Tiền đặt cọc",
+                p.deposit == 0 ? "0 đ" : money(p.deposit),
+                R.color.sb_ink,
+                p.deposit == 0 ? "Không yêu cầu cọc" : "Hoàn lại khi trả đồ");
+
+        LinearLayout.LayoutParams leftLp = new LinearLayout.LayoutParams(0, -1, 1);
+        leftLp.setMarginEnd(dp(8));
+        pricingRow.addView(rateCard, leftLp);
+        pricingRow.addView(depositCard, new LinearLayout.LayoutParams(0, -1, 1));
+        add(box, pricingRow, 12);
+
+        // Lưới 2x2 thông số nhanh (Khu vực, Danh mục, Tình trạng, Số lượng)
+        LinearLayout specsCard = panel();
+        add(specsCard, text("Thông tin chi tiết", 15, R.color.sb_ink, true), 0);
+
+        LinearLayout row1 = row();
+        LinearLayout locCell = specCell("Khu vực", p.location);
+        LinearLayout catCell = specCell("Danh mục", p.category);
+        LinearLayout.LayoutParams c1 = new LinearLayout.LayoutParams(0, -2, 1);
+        c1.setMarginEnd(dp(8));
+        row1.addView(locCell, c1);
+        row1.addView(catCell, new LinearLayout.LayoutParams(0, -2, 1));
+        add(specsCard, row1, 10);
+
+        LinearLayout row2 = row();
+        LinearLayout condCell = specCell("Tình trạng", p.condition);
+        LinearLayout qtyCell = specCell("Sẵn sàng cho thuê", p.quantity + " sản phẩm");
+        LinearLayout.LayoutParams c2 = new LinearLayout.LayoutParams(0, -2, 1);
+        c2.setMarginEnd(dp(8));
+        row2.addView(condCell, c2);
+        row2.addView(qtyCell, new LinearLayout.LayoutParams(0, -2, 1));
+        add(specsCard, row2, 8);
+        add(box, specsCard, 10);
+
+        // Thẻ Mô tả sản phẩm
+        LinearLayout descCard = panel();
+        add(descCard, text("Mô tả sản phẩm", 15, R.color.sb_ink, true), 0);
+        TextView descBody = body(p.description.isEmpty() ? "Chủ sản phẩm chưa cập nhật mô tả chi tiết." : p.description);
+        descBody.setLineSpacing(dp(2), 1.05f);
+        add(descCard, descBody, 6);
+        add(box, descCard, 10);
+
+        // Thẻ Chủ sản phẩm
+        LinearLayout ownerCard = panel();
+        add(ownerCard, text("Người cho thuê", 13, R.color.sb_muted, true), 0);
+        LinearLayout ownerRow = row();
+        TextView ownerAvatar = avatar(initialsOf(p.owner));
+        ownerAvatar.setBackground(shape(color(R.color.sb_inbox_avatar_surface), 100));
+        ownerAvatar.setTextColor(color(R.color.sb_inbox_avatar_ink));
+        LinearLayout.LayoutParams avLp = new LinearLayout.LayoutParams(dp(42), dp(42));
+        avLp.setMarginEnd(dp(12));
+        ownerRow.addView(ownerAvatar, avLp);
+
+        LinearLayout ownerInfo = col();
+        add(ownerInfo, text(p.owner, 15, R.color.sb_ink, true), 0);
+        add(ownerInfo, meta("Thương lượng lịch hẹn và bàn giao qua chat"), 2);
+        weight(ownerRow, ownerInfo);
+        add(ownerCard, ownerRow, 8);
+        add(box, ownerCard, 10);
+
+        // Thanh hành động đáy màn hình gọn gàng
+        if(!p.own){
+            footer(getString(R.string.sb_chat_product_owner), true, () -> openChat(p));
+        }
+        footer("Yêu cầu giao dịch", false, () -> shortNote(getString(R.string.sb_live_operation_unavailable)));
     }
+
+    private LinearLayout priceMetricCard(String label, String value, int valueTone, String sub){
+        LinearLayout card = panel();
+        card.setPadding(dp(12), dp(10), dp(12), dp(10));
+        add(card, meta(label), 0);
+        add(card, text(value, 18, valueTone, true), 3);
+        add(card, text(sub, 11, R.color.sb_muted, false), 3);
+        return card;
+    }
+
+    private LinearLayout specCell(String label, String value){
+        LinearLayout cell = col();
+        cell.setBackground(shape(color(R.color.sb_tint), 12));
+        cell.setPadding(dp(10), dp(8), dp(10), dp(8));
+        add(cell, text(label, 11, R.color.sb_muted, false), 0);
+        add(cell, text(value, 13, R.color.sb_ink, true), 2);
+        return cell;
+    }
+
+    private String initialsOf(String name){
+        if(name == null || name.trim().isEmpty()) return "SB";
+        String[] parts = name.trim().split("\\s+");
+        if(parts.length == 1) return parts[0].substring(0, Math.min(2, parts[0].length())).toUpperCase();
+        return ("" + parts[0].charAt(0) + parts[parts.length - 1].charAt(0)).toUpperCase();
+    }
+
+    private GradientDrawable overlayCircle(){
+        GradientDrawable bg = new GradientDrawable();
+        bg.setColor(0xd9ffffff);
+        bg.setCornerRadius(dp(100));
+        bg.setStroke(dp(1), 0x1a0f172a);
+        return bg;
+    }
+
     private void gallery(Product p){
-        FrameLayout frameImage=new FrameLayout(requireContext());frameImage.setBackgroundColor(artBg(p.art));
-        int count=pictureCount(p);
-        int shown=memory.getInt("picture")%count;
-        ImageView art=image(p.art,p.images.isEmpty()?null:p.images.get(shown),true);
-        FrameLayout.LayoutParams picture=new FrameLayout.LayoutParams(-1,-1);picture.setMargins(dp(40),dp(28),dp(40),dp(20));frameImage.addView(art,picture);
-        FrameLayout.LayoutParams lp=new FrameLayout.LayoutParams(dp(48),dp(48),Gravity.TOP|Gravity.START);lp.setMargins(dp(12),dp(10),dp(12),0);
-        frameImage.addView(icon(R.drawable.sb_ic_back,"Quay lại",this::back),lp);
-        LinearLayout menu=row();
-        ImageButton heart=icon(R.drawable.sb_ic_heart,"Yêu thích",()->{});
-        bindFavorite(heart,p,null);
-        menu.addView(heart);
-        FrameLayout.LayoutParams right=new FrameLayout.LayoutParams(-2,-2,Gravity.TOP|Gravity.END);right.setMargins(0,dp(10),dp(12),0);
-        frameImage.addView(menu,right);
-        if(count>1){
-            FrameLayout.LayoutParams left=new FrameLayout.LayoutParams(dp(48),dp(48),Gravity.START|Gravity.CENTER_VERTICAL);
-            FrameLayout.LayoutParams next=new FrameLayout.LayoutParams(dp(48),dp(48),Gravity.END|Gravity.CENTER_VERTICAL);
-            frameImage.addView(button("‹",false,()->changeImage(shown-1,count)),left);
-            frameImage.addView(button("›",false,()->changeImage(shown+1,count)),next);
-            TextView dots=meta("");StringBuilder s=new StringBuilder();
-            for(int i=0;i<count;i++)s.append(i==shown?"━ ":"• ");
-            dots.setText(s.toString());dots.setTextColor(color(R.color.sb_accent));
-            FrameLayout.LayoutParams dotsLp=new FrameLayout.LayoutParams(-2,-2,Gravity.BOTTOM|Gravity.CENTER_HORIZONTAL);
-            dotsLp.bottomMargin=dp(12);frameImage.addView(dots,dotsLp);
+        FrameLayout frameImage = new FrameLayout(requireContext());
+        frameImage.setBackgroundColor(artBg(p.art));
+
+        int count = pictureCount(p);
+        int shown = memory.getInt("picture") % count;
+        ImageView art = image(p.art, p.images.isEmpty() ? null : p.images.get(shown), true);
+        FrameLayout.LayoutParams picture = new FrameLayout.LayoutParams(-1, -1);
+        picture.setMargins(dp(32), dp(22), dp(32), dp(22));
+        frameImage.addView(art, picture);
+
+        // Nút Quay lại nổi rõ trên mọi nền ảnh
+        ImageButton backBtn = icon(R.drawable.sb_ic_back, "Quay lại", this::back);
+        backBtn.setBackground(overlayCircle());
+        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(dp(44), dp(44), Gravity.TOP | Gravity.START);
+        lp.setMargins(dp(14), dp(12), 0, 0);
+        frameImage.addView(backBtn, lp);
+
+        // Nút Yêu thích nổi rõ góc trên phải
+        ImageButton heart = icon(R.drawable.sb_ic_heart, "Yêu thích", () -> {});
+        heart.setBackground(overlayCircle());
+        bindFavorite(heart, p, null);
+        FrameLayout.LayoutParams right = new FrameLayout.LayoutParams(dp(44), dp(44), Gravity.TOP | Gravity.END);
+        right.setMargins(0, dp(12), dp(14), 0);
+        frameImage.addView(heart, right);
+
+        if(count > 1){
+            TextView prevBtn = textAction("‹", () -> changeImage(shown - 1, count));
+            prevBtn.setBackground(overlayCircle());
+            prevBtn.setTextSize(20);
+            FrameLayout.LayoutParams left = new FrameLayout.LayoutParams(dp(40), dp(40), Gravity.START | Gravity.CENTER_VERTICAL);
+            left.leftMargin = dp(12);
+            frameImage.addView(prevBtn, left);
+
+            TextView nextBtn = textAction("›", () -> changeImage(shown + 1, count));
+            nextBtn.setBackground(overlayCircle());
+            nextBtn.setTextSize(20);
+            FrameLayout.LayoutParams next = new FrameLayout.LayoutParams(dp(40), dp(40), Gravity.END | Gravity.CENTER_VERTICAL);
+            next.rightMargin = dp(12);
+            frameImage.addView(nextBtn, next);
+
+            // Pill đếm số thứ tự ảnh góc dưới phải
+            TextView counter = text((shown + 1) + " / " + count, 11, R.color.sb_ink, true);
+            counter.setBackground(overlayCircle());
+            counter.setPadding(dp(10), dp(4), dp(10), dp(4));
+            FrameLayout.LayoutParams counterLp = new FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM | Gravity.END);
+            counterLp.setMargins(0, 0, dp(14), dp(12));
+            frameImage.addView(counter, counterLp);
         }
-        frame.above.addView(frameImage,new LinearLayout.LayoutParams(-1,dp(Math.min(298,getResources().getConfiguration().screenHeightDp/3))));
+
+        frame.above.addView(frameImage, new LinearLayout.LayoutParams(-1,
+                dp(Math.min(300, getResources().getConfiguration().screenHeightDp / 3))));
     }
-    private void changeImage(int image,int count){memory.putInt("picture",Math.floorMod(image,count));refresh();}
+
+    private void changeImage(int image, int count){
+        memory.putInt("picture", Math.floorMod(image, count));
+        refresh();
+    }
 }

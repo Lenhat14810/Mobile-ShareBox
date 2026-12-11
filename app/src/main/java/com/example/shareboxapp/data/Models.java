@@ -90,10 +90,12 @@ public final class Models {
         public final String name, initials;
         public final Message preview;
         public final List<Message> messages = new ArrayList<>();
+        public final boolean hiddenInInbox, blockedByMe;
         public int unread;
-        public Conversation(int id,int productId,String name,String initials,int unread,Message preview){
+        public Conversation(int id,int productId,String name,String initials,int unread,Message preview,boolean hiddenInInbox,boolean blockedByMe){
             this.id=id;this.productId=productId;this.name=name;this.initials=initials;this.unread=unread;
             this.preview=preview;
+            this.hiddenInInbox=hiddenInInbox;this.blockedByMe=blockedByMe;
         }
         public Message latest() {
             if(!messages.isEmpty())return messages.get(messages.size()-1);

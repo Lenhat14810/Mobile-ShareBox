@@ -15,7 +15,7 @@ public final class AccountActivityApi {
     private AccountActivityApi() {}
 
     public static List<JSONObject> transactions(String auth) throws IOException, JSONException {
-        return rows(auth, "transactions", "id,product_id,owner_id,start_date,end_date,rental_fee,deposit_amount,status",
+        return rows(auth, "transactions", "id,product_id,requester_id,owner_id,start_date,end_date,rental_fee,deposit_amount,status",
                 "created_at.desc,id.asc", Collections.emptyMap());
     }
 
@@ -42,5 +42,24 @@ public final class AccountActivityApi {
     public static List<JSONObject> financeEntries(String auth, String uid) throws IOException, JSONException {
         return rows(auth, "finance_entries", "id,entry_type,direction,amount,description,created_at",
                 "created_at.desc,id.asc", Collections.singletonMap("user_id", "eq." + uid));
+    }
+
+    public static List<JSONObject> transactionRatings(String auth, String transactionId)
+            throws IOException, JSONException {
+        return rows(auth, "ratings", "id,transaction_id,reviewer_id,reviewee_id,score,comment,created_at",
+                "created_at.asc,id.asc", Collections.singletonMap("transaction_id", "eq." + transactionId));
+    }
+
+    public static void submitRating(String auth, String transactionId, String reviewerId, String revieweeId,
+                                    int score, String comment) throws IOException, JSONException {
+        JSONObject payload = new JSONObject()
+                .put("transaction_id", transactionId)
+                .put("reviewer_id", reviewerId)
+                .put("reviewee_id", revieweeId)
+                .put("score", score);
+        if (comment != null && !comment.trim().isEmpty()) {
+            payload.put("comment", comment.trim());
+        }
+        PostgrestApi.insert(auth, "ratings", "return=minimal", Collections.emptyMap(), payload);
     }
 }

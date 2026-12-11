@@ -8,6 +8,7 @@ public final class TransactionDetailFragment extends TransactionPage {
     @Override public void onStart() {
         super.onStart();
         vm.openRentalProgress(itemId());
+        vm.loadTransactionRatings(itemId());
     }
 
     @Override public void onStop() {

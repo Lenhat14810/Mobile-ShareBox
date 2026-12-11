@@ -86,29 +86,55 @@ public final class BoxChatFragment extends ConversationPage {
         super.onStop();
     }
 
+    @Override protected void reloadPage(Consumer<Boolean> done){
+        vm.refreshLiveChat(itemId(),done);
+    }
+
     @Override protected void render(){
         Conversation thread=state.chats.get(itemId());
         if(thread==null){missing("Không tìm thấy cuộc trò chuyện");return;}
         header(thread.name);
+
+        // Thêm avatar nhỏ cạnh tiêu đề trên Header
+        TextView peerAvatar=avatar(thread.initials);
+        peerAvatar.setTextSize(13);
+        peerAvatar.setBackground(shape(color(R.color.sb_inbox_avatar_surface),100));
+        peerAvatar.setTextColor(color(R.color.sb_inbox_avatar_ink));
+        LinearLayout.LayoutParams avatarLp=new LinearLayout.LayoutParams(dp(34),dp(34));
+        avatarLp.setMarginStart(dp(8));
+        frame.header.addView(peerAvatar,1,avatarLp);
+
+        // Thẻ ngữ cảnh sản phẩm + nút giao dịch gộp chung
+        LinearLayout contextCard=panel();
+        contextCard.setPadding(dp(12),dp(10),dp(12),dp(10));
         Product listing=state.product(thread.productId);
         if(listing!=null){
-            LinearLayout info=panel();
-            add(info,productSummary(listing,listing.owner),0);
-            click(info,R.drawable.sb_card,()->open(R.id.product,listing.id));
-            add(frame.above,info,2);
+            View summary=productSummary(listing,listing.price()+" · "+listing.owner);
+            click(summary,0,dp(10),()->open(R.id.product,listing.id));
+            add(contextCard,summary,0);
         }
-        transaction=button(getString(R.string.sb_chat_linked_transaction),false,this::openRentAction);
-        add(frame.above,transaction,4);
+        transaction=button(getString(R.string.sb_chat_linked_transaction),true,this::openRentAction);
+        transaction.setMinHeight(dp(40));
+        transaction.setPadding(dp(12),dp(6),dp(12),dp(6));
+        add(contextCard,transaction,listing!=null?8:0);
+        add(frame.above,contextCard,4);
+
         historyStatus=meta("");
+        historyStatus.setGravity(android.view.Gravity.CENTER);
         historyStatus.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         add(frame.above,historyStatus,4);
+
         historyRetry=button(getString(R.string.sb_chat_retry),false,vm::retryLiveChat);
+        historyRetry.setMinHeight(dp(38));
         add(frame.above,historyRetry,4);
+
         older=button(getString(R.string.sb_chat_older),false,()->{
             vm.loadOlderMessages();
             older.setEnabled(!vm.loadingChatHistory(itemId()));
         });
+        older.setMinHeight(dp(38));
         add(frame.above,older,4);
+
         renderLiveComposer();
         refreshLive();
     }
@@ -342,12 +368,16 @@ public final class BoxChatFragment extends ConversationPage {
             preview.removeAllViews();
             if(pending!=null){
                 LinearLayout strip=row();
+                strip.setBackgroundResource(R.drawable.sb_card);
+                strip.setPadding(dp(8),dp(6),dp(8),dp(6));
                 List<String> files=memory.getStringArrayList("attachmentUris");
                 if(files==null)files=java.util.Collections.emptyList();
                 for(String uri:files){
                     ImageView thumbnail=image(Art.CAMERA,uri,false);
                     thumbnail.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-                    strip.addView(thumbnail,new LinearLayout.LayoutParams(dp(48),dp(48)));
+                    LinearLayout.LayoutParams thumbLp=new LinearLayout.LayoutParams(dp(44),dp(44));
+                    thumbLp.setMarginEnd(dp(6));
+                    strip.addView(thumbnail,thumbLp);
                 }
                 String type=memory.getString("attachmentType");
                 String description=getString(R.string.sb_chat_attachment_count,files.size());
@@ -357,10 +387,10 @@ public final class BoxChatFragment extends ConversationPage {
                     description=getString(R.string.sb_chat_receipt_ready);
                 }
                 TextView label=meta(description);
-                label.setPaddingRelative(dp(8),0,0,0);
+                label.setPaddingRelative(dp(4),0,dp(6),0);
                 weight(strip,label);
-                add(preview,strip,0);
-                add(preview,button(getString(R.string.sb_chat_remove_attachment),false,()->{
+
+                TextView remove=textAction("✕",()->{
                     if(memory.containsKey("attachmentCaption")){
                         String draft=memory.getString("attachmentId");
                         vm.reconcileDiscardedDraft(itemId(),draft,()->{
@@ -373,11 +403,18 @@ public final class BoxChatFragment extends ConversationPage {
                         clearAttachment();
                         refreshLive();
                     }
-                }),2);
+                });
+                remove.setTag("remove_attachment");
+                remove.setMinHeight(dp(36));
+                strip.addView(remove);
+                add(preview,strip,0);
             }
         }
         preview.setVisibility(pending==null?View.GONE:View.VISIBLE);
-        if(pending!=null)preview.getChildAt(1).setEnabled(!busy);
+        if(pending!=null){
+            View removeBtn=preview.findViewWithTag("remove_attachment");
+            if(removeBtn!=null)removeBtn.setEnabled(!busy);
+        }
     }
 
     private void refreshLive(){
@@ -409,10 +446,12 @@ public final class BoxChatFragment extends ConversationPage {
         boolean importFailed=memory.getBoolean("attachmentImportFailed");
         int error=vm.chatHistoryError(itemId());
         boolean allowed=error!=R.string.sb_chat_not_allowed;
-        liveComposer.sendMessage.setEnabled(allowed&&!busy&&!preparing);
+        Conversation conversation=state.chats.get(itemId());
+        boolean blocked=conversation!=null&&conversation.blockedByMe;
+        liveComposer.sendMessage.setEnabled(allowed&&!blocked&&!busy&&!preparing);
         boolean sealed=memory.containsKey("attachmentCaption");
-        liveComposer.attachImage.setEnabled(allowed&&!busy&&!sealed&&!preparing);
-        liveComposer.messageInput.setEnabled(allowed&&!busy&&!sealed);
+        liveComposer.attachImage.setEnabled(allowed&&!blocked&&!busy&&!sealed&&!preparing);
+        liveComposer.messageInput.setEnabled(allowed&&!blocked&&!busy&&!sealed);
         List<String> selected=memory.getStringArrayList("attachmentUris");
         int completed=vm.uploadedChatImages(itemId());
         if(preparing){
@@ -429,13 +468,14 @@ public final class BoxChatFragment extends ConversationPage {
         boolean linked=vm.chatTransaction(itemId())!=null;
         transaction.setText(linked?R.string.sb_chat_linked_transaction:
                 vm.chatOwner(itemId())?R.string.sb_chat_rent_manage_offer:R.string.sb_chat_rent_view_offer);
-        transaction.setEnabled(allowed&&!vm.loadingChatRent(itemId()));
+        transaction.setEnabled(allowed&&(!blocked||linked)&&!vm.loadingChatRent(itemId()));
         int status=error;
         if(status==0&&vm.realtimeFailed())status=R.string.sb_chat_realtime_failed;
         if(status==0&&vm.chatReadNeedsRetry(itemId()))status=R.string.sb_chat_read_retry;
+        historyRetry.setVisibility(status==0?View.GONE:View.VISIBLE);
+        if(status==0&&blocked)status=R.string.sb_chat_blocked;
         historyStatus.setVisibility(status==0?View.GONE:View.VISIBLE);
         if(status!=0)historyStatus.setText(status);
-        historyRetry.setVisibility(status==0?View.GONE:View.VISIBLE);
 
         ChatHistory history=vm.chatHistory(itemId());
         older.setVisibility(history!=null&&history.hasOlder?View.VISIBLE:View.GONE);
@@ -485,30 +525,65 @@ public final class BoxChatFragment extends ConversationPage {
 
     private View messageBubble(ChatMessage message){
         LinearLayout row=col();
+        row.setPadding(dp(4),dp(2),dp(4),dp(2));
+
+        // 1. Tin nhắn hệ thống dạng Pill Badge căn giữa
         if("SYSTEM".equals(message.type)){
-            TextView notice=meta(getString(R.string.sb_chat_system_notice,message.bubble.text,message.bubble.time));
+            row.setGravity(android.view.Gravity.CENTER);
+            TextView notice=text(getString(R.string.sb_chat_system_notice,message.bubble.text,message.bubble.time),
+                    11,R.color.sb_accent,false);
             notice.setGravity(android.view.Gravity.CENTER);
-            add(row,notice,4);
+            notice.setBackground(shape(color(R.color.sb_tint),20));
+            notice.setPadding(dp(12),dp(6),dp(12),dp(6));
+            LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-2,-2);
+            lp.topMargin=dp(6);
+            lp.bottomMargin=dp(4);
+            row.addView(notice,lp);
             return row;
         }
-        row.setGravity(message.bubble.mine?android.view.Gravity.END:android.view.Gravity.START);
-        Conversation thread=state.chats.get(itemId());
-        if(thread!=null)add(row,meta(message.bubble.mine?getString(R.string.sb_chat_you):thread.name),0);
+
+        // 2. Tin nhắn thường & Đính kèm ảnh
+        boolean mine=message.bubble.mine;
+        row.setGravity(mine?android.view.Gravity.END:android.view.Gravity.START);
+
         if(message.imagePositions.isEmpty()&&!message.hasLegacyImage()){
             add(row,bubble(message.bubble),2);
             return row;
         }
+
+        // Khối ảnh đính kèm + chú thích đồng bộ căn lề
+        LinearLayout mediaGroup=col();
+        mediaGroup.setGravity(mine?android.view.Gravity.END:android.view.Gravity.START);
         List<Integer> positions=message.hasLegacyImage()?java.util.Collections.singletonList(0):message.imagePositions;
-        for(int position:positions)add(row,attachmentView(message,position),4);
-        add(row,bubble(message.bubble),0);
+        for(int position:positions){
+            View att=attachmentView(message,position,mine);
+            LinearLayout.LayoutParams attLp=new LinearLayout.LayoutParams(-2,-2);
+            attLp.topMargin=dp(4);
+            mediaGroup.addView(att,attLp);
+        }
+        View captionBubble=bubble(message.bubble);
+        LinearLayout.LayoutParams capLp=new LinearLayout.LayoutParams(-2,-2);
+        capLp.topMargin=dp(4);
+        mediaGroup.addView(captionBubble,capLp);
+
+        LinearLayout.LayoutParams groupLp=new LinearLayout.LayoutParams(-2,-2);
+        groupLp.topMargin=dp(2);
+        row.addView(mediaGroup,groupLp);
         return row;
     }
 
-    private View attachmentView(ChatMessage message,int position){
+    private View attachmentView(ChatMessage message,int position,boolean mine){
         LinearLayout imagePanel=col();
+        imagePanel.setPadding(dp(6),dp(6),dp(6),dp(6));
+        imagePanel.setBackground(bubbleShape(mine));
+        imagePanel.setElevation(dp(1));
+
         ImageView picture=new ImageView(requireContext());
         picture.setAdjustViewBounds(true);
         picture.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        picture.setClipToOutline(true);
+        picture.setBackground(shape(0x10000000,12));
+
         int description=R.string.sb_chat_image;
         if("QR".equals(message.type)){
             description=R.string.sb_chat_qr_image;
@@ -517,15 +592,20 @@ public final class BoxChatFragment extends ConversationPage {
         }
         picture.setContentDescription(getString(description,position+1));
         picture.setMaxHeight(dp(220));
-        imagePanel.addView(picture,new LinearLayout.LayoutParams(dp(176),-2));
+        imagePanel.addView(picture,new LinearLayout.LayoutParams(dp(190),-2));
+
         TextView unavailable=meta(getString(R.string.sb_chat_image_unavailable));
+        if(mine)unavailable.setTextColor(0xd9ffffff);
         unavailable.setTag("image_unavailable");
         unavailable.setVisibility(View.GONE);
-        add(imagePanel,unavailable,2);
+        add(imagePanel,unavailable,4);
+
         TextView retry=button(getString(R.string.sb_chat_retry),false,()->loadAttachment(message,position,picture,imagePanel));
+        retry.setMinHeight(dp(36));
         retry.setTag("image_retry");
         retry.setVisibility(View.GONE);
-        add(imagePanel,retry,2);
+        add(imagePanel,retry,4);
+
         picture.post(()->{if(picture.isAttachedToWindow())loadAttachment(message,position,picture,imagePanel);});
         return imagePanel;
     }
