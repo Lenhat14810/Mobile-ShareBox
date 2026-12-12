@@ -16,6 +16,7 @@ import com.example.shareboxapp.data.supabase.SupabaseDataRepository.RentalPhase;
 import com.example.shareboxapp.data.supabase.SupabaseDataRepository.RentalProgress;
 import com.example.shareboxapp.data.supabase.SupabaseSessionRepository.Account;
 import com.example.shareboxapp.data.supabase.api.ApiFailure;
+import com.example.shareboxapp.data.supabase.api.SupabaseRealtime;
 import com.example.shareboxapp.ui.controllers.AssistantController;
 import com.example.shareboxapp.ui.controllers.ChatController;
 import com.example.shareboxapp.ui.controllers.RentalProgressController;
@@ -50,6 +51,13 @@ public final class ShareBoxViewModel extends ViewModel {
     public final Map<Integer, SupabaseDataRepository.Rental> liveRentals = rentalController.liveRentals;
     private final ChatController chatController = new ChatController(
             () -> state, () -> catalog, liveRentals, feedback, this::cloudChanged);
+    
+    private boolean noticeRealtimeAuthLoading;
+    private final SupabaseRealtime noticeRealtime = new SupabaseRealtime(
+            this::onLiveNoticeArrived,
+            this::connectNoticeRealtime,
+            connected -> {}
+    );
 
     private final Set<Integer> favoriteWrites = new HashSet<>();
     private boolean loading;
@@ -264,6 +272,34 @@ public final class ShareBoxViewModel extends ViewModel {
         });
     }
 
+    private void onLiveNoticeArrived() {
+        if (data == null || sessionUid == null) return;
+        refreshNotifications(ok -> {});
+        chatController.reloadChats();
+        rentalController.refreshRentals(null);
+    }
+
+    public void connectNoticeRealtime() {
+        if (data == null || auth == null || sessionUid == null || noticeRealtimeAuthLoading) return;
+        noticeRealtimeAuthLoading = true;
+        SupabaseDataRepository source = data;
+        String uid = sessionUid;
+        auth.loadData(uid, token -> token, (token, error) -> {
+            if (source != data || !Objects.equals(uid, sessionUid)) return;
+            noticeRealtimeAuthLoading = false;
+            if (error == null) {
+                noticeRealtime.authenticateNotifications(token, uid);
+            } else {
+                noticeRealtime.retryLater();
+            }
+        });
+    }
+
+    public void disconnectNoticeRealtime() {
+        noticeRealtimeAuthLoading = false;
+        noticeRealtime.close();
+    }
+
     public void reload() {
         if (sessionUid == null || loading) return;
         String uid = sessionUid;
@@ -322,7 +358,12 @@ public final class ShareBoxViewModel extends ViewModel {
             state.profile = account.profile;
         }
         changed();
-        if (data != null) reload();
+        disconnectNoticeRealtime();
+        changed();
+        if (data != null) {
+            reload();
+            connectNoticeRealtime();
+        }
         return true;
     }
 
@@ -485,6 +526,7 @@ public final class ShareBoxViewModel extends ViewModel {
 
     @Override
     protected void onCleared() {
+        disconnectNoticeRealtime();
         chatController.dispose();
         rentalController.reset();
     }

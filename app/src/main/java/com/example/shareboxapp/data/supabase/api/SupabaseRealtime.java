@@ -58,6 +58,10 @@ public final class SupabaseRealtime {
         authenticate(authorization,"UPDATE","transactions","id=eq."+transactionId);
     }
 
+    public void authenticateNotifications(String authorization,String userId){
+        authenticate(authorization,"INSERT","notifications","user_id=eq."+userId);
+    }
+
     private void authenticate(String authorization,String eventType,String table,String filter){
         main.removeCallbacks(refreshAuthorization);
         String token=authorization.substring("Bearer ".length());
