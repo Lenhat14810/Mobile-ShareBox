@@ -56,7 +56,10 @@ public final class ShareBoxViewModel extends ViewModel {
     private final SupabaseRealtime noticeRealtime = new SupabaseRealtime(
             this::onLiveNoticeArrived,
             this::connectNoticeRealtime,
-            connected -> {}
+            connected -> {},
+            () -> {
+                if (data != null && sessionUid != null) refreshNotifications(ok -> {});
+            }
     );
 
     private final Set<Integer> favoriteWrites = new HashSet<>();
@@ -357,7 +360,6 @@ public final class ShareBoxViewModel extends ViewModel {
         if (account != null) {
             state.profile = account.profile;
         }
-        changed();
         disconnectNoticeRealtime();
         changed();
         if (data != null) {

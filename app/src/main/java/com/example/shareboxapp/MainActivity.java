@@ -25,6 +25,9 @@ import androidx.navigation.NavController;
 import androidx.navigation.NavOptions;
 import androidx.navigation.fragment.NavHostFragment;
 import com.example.shareboxapp.data.Models;
+
+import java.util.HashMap;
+import java.util.Map;
 import com.example.shareboxapp.databinding.ActivityMainBinding;
 import com.example.shareboxapp.ui.ScreenFragmentFactory;
 import com.example.shareboxapp.ui.ShareBoxViewModel;
@@ -211,13 +214,17 @@ public final class MainActivity extends AppCompatActivity {
 
     private int unreadChatCount() {
         if (model == null || model.state == null) return 0;
-        int count = 0;
-        for (Models.Conversation c : model.state.chats.values()) {
-            if (c.unread > 0) count += c.unread;
+        Map<Integer, Integer> alertsByThread = new HashMap<>();
+        for (Models.Notice notice : model.state.notices) {
+            if (!notice.read && notice.type == Models.NoticeType.CHAT) {
+                alertsByThread.merge(notice.target, 1, Integer::sum);
+            }
         }
-        if (count == 0) {
-            for (Models.Notice n : model.state.notices) {
-                if (!n.read && n.type == Models.NoticeType.CHAT) count++;
+        int count = 0;
+        for (Models.Conversation thread : model.state.chats.values()) {
+            // The inbox reports an unread flag. Alerts can refine the count only for unread threads.
+            if (thread.unread > 0 && !thread.hiddenInInbox) {
+                count += Math.max(thread.unread, alertsByThread.getOrDefault(thread.id, 0));
             }
         }
         return count;

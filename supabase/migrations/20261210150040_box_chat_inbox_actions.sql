@@ -103,5 +103,4 @@ grant execute on function public.box_chat_inbox(), sharebox_chat_private.box_cha
     public.update_box_chat_inbox(uuid, text), sharebox_chat_private.update_box_chat_inbox(uuid, text)
     to authenticated;
 
-notify pgrst, 'reload schema';
 commit;

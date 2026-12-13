@@ -39,6 +39,18 @@ public final class AccountActivityApi {
                 new JSONObject().put("is_read", true).put("read_at", readAt));
     }
 
+    public static void markChatNotificationsRead(String auth, String uid, String conversationId,
+                                                 String through, String readAt) throws IOException, JSONException {
+        Map<String,String> filters = new LinkedHashMap<>();
+        filters.put("user_id", "eq." + uid);
+        filters.put("notification_type", "eq.CHAT_MESSAGE");
+        filters.put("reference_id", "eq." + conversationId);
+        filters.put("created_at", "lte." + through);
+        filters.put("is_read", "eq.false");
+        PostgrestApi.update(auth, "notifications", "return=minimal", filters,
+                new JSONObject().put("is_read", true).put("read_at", readAt));
+    }
+
     public static List<JSONObject> financeEntries(String auth, String uid) throws IOException, JSONException {
         return rows(auth, "finance_entries", "id,entry_type,direction,amount,description,created_at",
                 "created_at.desc,id.asc", Collections.singletonMap("user_id", "eq." + uid));

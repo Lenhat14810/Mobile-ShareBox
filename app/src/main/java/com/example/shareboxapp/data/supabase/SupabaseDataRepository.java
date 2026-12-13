@@ -358,8 +358,10 @@ public final class SupabaseDataRepository {
         }
     }
 
-    public void readChat(String auth,String conversationId,String messageId) throws Exception {
-        ChatApi.readChat(auth,conversationId,messageId);
+    public void readChat(String auth, String uid, String conversationId, ChatMessage latest) throws Exception {
+        ChatApi.readChat(auth, conversationId, latest.id);
+        AccountActivityApi.markChatNotificationsRead(auth, uid, conversationId,
+                latest.createdAt.toString(), Instant.now().toString());
     }
 
     public void updateChatInbox(String auth,String conversationId,ChatInboxAction action) throws Exception {

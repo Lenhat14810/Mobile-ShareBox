@@ -494,7 +494,7 @@ public final class ChatController {
         if (previous != null && latest.id.equals(previous.message) &&
                 (previous.failures >= MAX_CHAT_READ_FAILURES || previous.retryAt > SystemClock.elapsedRealtime())) return;
         if (!chatReads.add(id)) return;
-        auth.loadData(uid, token -> { source.readChat(token, remote, latest.id); return null; }, (ignored, error) -> {
+        auth.loadData(uid, token -> { source.readChat(token, uid, remote, latest); return null; }, (ignored, error) -> {
             if (source != data) return;
             chatReads.remove(id);
             if (chatThreads == null || !chatThreads.ids.containsKey(id)) return;
