@@ -368,35 +368,14 @@ public final class SupabaseDataRepository {
         ChatApi.updateInbox(auth,conversationId,action.name());
     }
 
-    public static final class RentOffer {
-        public final String id;
-        public final LocalDate start, end;
-        public final java.math.BigDecimal daily, fee, deposit;
-
-        RentOffer(JSONObject row) throws JSONException {
-            id=UUID.fromString(row.getString("id")).toString();
-            start=LocalDate.parse(row.getString("start_date"));
-            end=LocalDate.parse(row.getString("end_date"));
-            daily=new java.math.BigDecimal(row.getString("daily_rate"));
-            fee=new java.math.BigDecimal(row.getString("rental_fee"));
-            deposit=new java.math.BigDecimal(row.getString("deposit_amount"));
+    public Rental requestRent(String auth, String uid, String thread, LocalDate start, LocalDate end) throws Exception {
+        JSONObject row = ChatApi.requestRent(auth, thread, start.toString(), end.toString());
+        if (!thread.equals(row.getString("conversation_id")) || !uid.equals(row.getString("requester_id"))
+                || !start.toString().equals(row.getString("start_date"))
+                || !end.toString().equals(row.getString("end_date")) || !"PENDING".equals(row.getString("status"))) {
+            throw new ApiFailure(0, "chat_response_mismatch");
         }
-    }
-
-    public RentOffer rentOffer(String auth,String thread) throws Exception {
-        JSONObject row=ChatApi.rentOffer(auth,thread);
-        return row.length()==0?null:new RentOffer(row);
-    }
-
-    public RentOffer offerRent(String auth,String thread,LocalDate start,LocalDate end) throws Exception {
-        return new RentOffer(ChatApi.offerRent(auth,thread,start.toString(),end.toString()));
-    }
-
-    public Rental createRent(String auth,String uid,String thread,String offer) throws Exception {
-        JSONObject row=ChatApi.createRent(auth,thread,offer);
-        if(!thread.equals(row.getString("conversation_id"))||!uid.equals(row.getString("requester_id"))
-                ||!offer.equals(row.getString("idempotency_key")))throw new ApiFailure(0,"chat_response_mismatch");
-        return new Rental(id(row.getString("id")),id(row.getString("product_id")),row,uid);
+        return new Rental(id(row.getString("id")), id(row.getString("product_id")), row, uid);
     }
 
     public interface ChatImageSource {

@@ -14,7 +14,6 @@ import com.example.shareboxapp.data.supabase.SupabaseDataRepository.ChatImageSou
 import com.example.shareboxapp.data.supabase.SupabaseDataRepository.ChatInboxAction;
 import com.example.shareboxapp.data.supabase.SupabaseDataRepository.ChatMessage;
 import com.example.shareboxapp.data.supabase.SupabaseDataRepository.ChatThreads;
-import com.example.shareboxapp.data.supabase.SupabaseDataRepository.RentOffer;
 import com.example.shareboxapp.data.supabase.SupabaseDataRepository.Rental;
 import com.example.shareboxapp.data.supabase.api.ApiFailure;
 import com.example.shareboxapp.data.supabase.api.StorageApi;
@@ -360,16 +359,14 @@ public final class ChatController {
                 (source, token, uid, remote) -> source.sendChatText(token, uid, remote, messageId, text));
     }
 
-    public void loadRentOffer(int id, Consumer<RentOffer> done) {
-        runRentRequest(id, (source, token, uid, thread) -> source.rentOffer(token, thread), done);
+    public boolean canRequestRent(int id) {
+        return chatThreads != null && chatThreads.ids.containsKey(id)
+                && !chatOwner(id) && chatTransaction(id) == null;
     }
 
-    public void offerRent(int id, LocalDate start, LocalDate end, Consumer<RentOffer> done) {
-        runRentRequest(id, (source, token, uid, thread) -> source.offerRent(token, thread, start, end), done);
-    }
-
-    public void createRent(int id, String offer, IntConsumer opened) {
-        runRentRequest(id, (source, token, uid, thread) -> source.createRent(token, uid, thread, offer), rental -> {
+    public void requestRent(int id, LocalDate start, LocalDate end, IntConsumer opened) {
+        if (!canRequestRent(id)) return;
+        runRentRequest(id, (source, token, uid, thread) -> source.requestRent(token, uid, thread, start, end), rental -> {
             liveRentals.put(rental.id, rental);
             if (chatThreads != null) chatThreads.transactionIds.put(id, rental.id);
             reloadChats();
@@ -565,7 +562,6 @@ public final class ChatController {
             if ("chat_media_unavailable".equals(failure.code)) return R.string.sb_chat_media_unavailable;
             if ("chat_rent_dates".equals(failure.code)) return R.string.sb_chat_rent_dates;
             if ("chat_rent_unavailable".equals(failure.code)) return R.string.sb_chat_rent_unavailable;
-            if ("chat_rent_offer_expired".equals(failure.code)) return R.string.sb_chat_rent_expired;
             if ("chat_rent_link_conflict".equals(failure.code)) return R.string.sb_chat_rent_link_conflict;
         } else if (error instanceof IOException) {
             return R.string.sb_chat_network;

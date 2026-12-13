@@ -36,7 +36,6 @@ import java.util.Locale;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
-import java.text.NumberFormat;
 import java.util.function.Consumer;
 
 import static com.example.shareboxapp.data.Models.*;
@@ -114,7 +113,7 @@ public final class BoxChatFragment extends ConversationPage {
             add(contextCard,summary,0);
         }
         transaction=button(getString(R.string.sb_chat_linked_transaction),true,this::openRentAction);
-        transaction.setMinHeight(dp(40));
+        transaction.setMinHeight(dp(48));
         transaction.setPadding(dp(12),dp(6),dp(12),dp(6));
         add(contextCard,transaction,listing!=null?8:0);
         add(frame.above,contextCard,4);
@@ -143,38 +142,7 @@ public final class BoxChatFragment extends ConversationPage {
         Integer linked=vm.chatTransaction(itemId());
         if(linked!=null){open(R.id.tx_detail,linked);return;}
         View origin=getView();
-        vm.loadRentOffer(itemId(),offer->{
-            if(origin==null||getView()!=origin||!isResumed())return;
-            if(offer==null){
-                if(vm.chatOwner(itemId()))chooseRentDates(origin);
-                else shortNote(getString(R.string.sb_chat_rent_no_offer));
-                return;
-            }
-            NumberFormat amount=NumberFormat.getNumberInstance(Locale.forLanguageTag("vi-VN"));
-            DateTimeFormatter dates=DateTimeFormatter.ofPattern("dd/MM/uuuu");
-            String summary=getString(R.string.sb_chat_rent_summary,dates.format(offer.start),dates.format(offer.end),
-                    amount.format(offer.daily),amount.format(offer.fee),amount.format(offer.deposit));
-            AlertDialog.Builder dialog=new AlertDialog.Builder(requireContext())
-                    .setTitle(R.string.sb_chat_rent_offer).setMessage(summary)
-                    .setNegativeButton(android.R.string.cancel,null);
-            if(vm.chatOwner(itemId())){
-                dialog.setPositiveButton(R.string.sb_chat_rent_replace,(d,w)->chooseRentDates(origin));
-            }else{
-                dialog.setPositiveButton(R.string.sb_chat_rent_confirm,(d,w)->
-                        submitRentRequest(origin,offer.id));
-            }
-            dialog.show();
-        });
-    }
-
-    private void submitRentRequest(View origin,String offerId){
-        new AlertDialog.Builder(requireContext())
-                .setTitle(R.string.sb_chat_rent_submit)
-                .setMessage(R.string.sb_chat_rent_submit_summary)
-                .setNegativeButton(android.R.string.cancel,null)
-                .setPositiveButton(R.string.sb_chat_rent_submit,(d,w)->vm.createRent(itemId(),offerId,linkedId->{
-                    if(getView()==origin&&isResumed())open(R.id.tx_detail,linkedId);
-                })).show();
+        if (origin != null && vm.canRequestRent(itemId())) chooseRentDates(origin);
     }
 
     private void chooseRentDates(View origin){
@@ -187,12 +155,17 @@ public final class BoxChatFragment extends ConversationPage {
                     return;
                 }
                 if(getView()!=origin||!isResumed())return;
-                new AlertDialog.Builder(requireContext()).setTitle(R.string.sb_chat_rent_send_offer)
-                        .setMessage(R.string.sb_chat_rent_offer_consent)
-                        .setNegativeButton(android.R.string.cancel,null)
-                        .setPositiveButton(R.string.sb_chat_rent_send_offer,(d,w)->vm.offerRent(itemId(),start,end,offer->{
-                            if(getView()==origin&&isResumed())shortNote(getString(R.string.sb_chat_rent_offer_sent));
-                        })).show();
+                DateTimeFormatter dates = DateTimeFormatter.ofPattern("dd/MM/uuuu", Locale.getDefault());
+                new AlertDialog.Builder(requireContext())
+                        .setTitle(R.string.sb_chat_rent_submit)
+                        .setMessage(getString(R.string.sb_chat_rent_submit_summary, dates.format(start), dates.format(end)))
+                        .setNegativeButton(android.R.string.cancel, null)
+                        .setPositiveButton(R.string.sb_chat_rent_submit, (dialog, which) -> {
+                            if (getView() != origin || !isResumed()) return;
+                            vm.requestRent(itemId(), start, end, linkedId -> {
+                                if (getView() == origin && isResumed()) open(R.id.tx_detail, linkedId);
+                            });
+                        }).show();
             });
         });
     }
@@ -201,6 +174,7 @@ public final class BoxChatFragment extends ConversationPage {
         DatePickerDialog dialog=new DatePickerDialog(requireContext(),
                 (view,year,month,day)->selected.accept(LocalDate.of(year,month+1,day)),
                 initial.getYear(),initial.getMonthValue()-1,initial.getDayOfMonth());
+        dialog.getDatePicker().setMinDate(initial.atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli());
         dialog.setTitle(title);
         dialog.show();
     }
@@ -466,8 +440,8 @@ public final class BoxChatFragment extends ConversationPage {
         sending.setVisibility(busy||preparing||importFailed?View.VISIBLE:View.GONE);
         renderPreview(busy||preparing);
         boolean linked=vm.chatTransaction(itemId())!=null;
-        transaction.setText(linked?R.string.sb_chat_linked_transaction:
-                vm.chatOwner(itemId())?R.string.sb_chat_rent_manage_offer:R.string.sb_chat_rent_view_offer);
+        transaction.setVisibility(linked || vm.canRequestRent(itemId()) ? View.VISIBLE : View.GONE);
+        transaction.setText(linked ? R.string.sb_chat_linked_transaction : R.string.sb_chat_rent_submit);
         transaction.setEnabled(allowed&&(!blocked||linked)&&!vm.loadingChatRent(itemId()));
         int status=error;
         if(status==0&&vm.realtimeFailed())status=R.string.sb_chat_realtime_failed;

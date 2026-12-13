@@ -10,7 +10,6 @@ import com.example.shareboxapp.data.supabase.SupabaseDataRepository.ChatImageSou
 import com.example.shareboxapp.data.supabase.SupabaseDataRepository.ChatInboxAction;
 import com.example.shareboxapp.data.supabase.SupabaseDataRepository.ChatMessage;
 import com.example.shareboxapp.data.supabase.SupabaseDataRepository.Recommendation;
-import com.example.shareboxapp.data.supabase.SupabaseDataRepository.RentOffer;
 import com.example.shareboxapp.data.supabase.SupabaseDataRepository.RentalDecision;
 import com.example.shareboxapp.data.supabase.SupabaseDataRepository.RentalPhase;
 import com.example.shareboxapp.data.supabase.SupabaseDataRepository.RentalProgress;
@@ -119,11 +118,10 @@ public final class ShareBoxViewModel extends ViewModel {
     public boolean sendLiveChat(int id, String messageId, String text) {
         return chatController.sendLiveChat(id, messageId, text);
     }
-    public void loadRentOffer(int id, Consumer<RentOffer> done) { chatController.loadRentOffer(id, done); }
-    public void offerRent(int id, LocalDate start, LocalDate end, Consumer<RentOffer> done) {
-        chatController.offerRent(id, start, end, done);
+    public boolean canRequestRent(int id) { return chatController.canRequestRent(id); }
+    public void requestRent(int id, LocalDate start, LocalDate end, IntConsumer opened) {
+        chatController.requestRent(id, start, end, opened);
     }
-    public void createRent(int id, String offer, IntConsumer opened) { chatController.createRent(id, offer, opened); }
     public boolean sendChatImages(int id, String messageId, String type, String caption, List<ChatImageSource> images) {
         return chatController.sendChatImages(id, messageId, type, caption, images);
     }

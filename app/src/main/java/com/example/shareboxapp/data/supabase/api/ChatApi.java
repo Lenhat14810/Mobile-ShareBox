@@ -35,7 +35,7 @@ public final class ChatApi {
             "chat_listing_unavailable", "chat_self_not_allowed", "chat_owner_unavailable",
             "chat_not_allowed", "chat_invalid_image", "chat_reservation_expired",
             "chat_upload_quota", "chat_upload_busy", "chat_media_unavailable",
-            "chat_rent_dates", "chat_rent_unavailable", "chat_rent_offer_expired", "chat_rent_link_conflict",
+            "chat_rent_dates", "chat_rent_unavailable", "chat_rent_link_conflict",
             "chat_invalid_inbox_action",
             "rental_progress_unavailable", "rental_progress_conflict", "rental_progress_invalid",
             "rental_progress_frozen", "rental_write_not_enabled", "rental_response_not_due");
@@ -58,11 +58,7 @@ public final class ChatApi {
                 @Header("Authorization") String authorization, @Body RequestBody body);
         @POST("rest/v1/rpc/box_chat_image_status") Call<ResponseBody> imageStatus(
                 @Header("Authorization") String authorization, @Body RequestBody body);
-        @POST("rest/v1/rpc/box_chat_rent_offer") Call<ResponseBody> rentOffer(
-                @Header("Authorization") String authorization, @Body RequestBody body);
-        @POST("rest/v1/rpc/offer_box_chat_rent") Call<ResponseBody> offerRent(
-                @Header("Authorization") String authorization, @Body RequestBody body);
-        @POST("rest/v1/rpc/create_box_chat_rent") Call<ResponseBody> createRent(
+        @POST("rest/v1/rpc/request_box_chat_rent") Call<ResponseBody> requestRent(
                 @Header("Authorization") String authorization, @Body RequestBody body);
         @POST("rest/v1/rpc/box_chat_rental_progress") Call<ResponseBody> rentalProgress(
                 @Header("Authorization") String authorization, @Body RequestBody body);
@@ -154,17 +150,9 @@ public final class ChatApi {
         return chatObject(ROUTES.imageStatus(auth, body("p_conversation_id", conversationId, "p_message_id", messageId)));
     }
 
-    public static JSONObject rentOffer(String auth, String thread) throws IOException, JSONException {
-        return chatObject(ROUTES.rentOffer(auth, body("p_thread", thread)));
-    }
-
-    public static JSONObject offerRent(String auth, String thread, String start, String end)
+    public static JSONObject requestRent(String auth, String thread, String start, String end)
             throws IOException, JSONException {
-        return chatObject(ROUTES.offerRent(auth, body("p_thread", thread, "p_start", start, "p_end", end)));
-    }
-
-    public static JSONObject createRent(String auth, String thread, String offer) throws IOException, JSONException {
-        return chatObject(ROUTES.createRent(auth, body("p_thread", thread, "p_offer", offer)));
+        return chatObject(ROUTES.requestRent(auth, body("p_thread", thread, "p_start", start, "p_end", end)));
     }
 
     public static JSONObject rentalProgress(String auth, String transactionId) throws IOException, JSONException {
