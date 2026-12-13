@@ -20,7 +20,7 @@ public final class AccountActivityApi {
     }
 
     public static List<JSONObject> paymentObligations(String auth) throws IOException, JSONException {
-        return rows(auth, "payment_obligations", "id,transaction_id,payer_id,obligation_type,status,amount",
+        return rows(auth, "payment_obligations", "id,transaction_id,payer_id,payee_id,obligation_type,status,amount",
                 "created_at.asc,id.asc", Collections.emptyMap());
     }
 

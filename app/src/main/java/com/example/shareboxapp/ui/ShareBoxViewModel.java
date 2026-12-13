@@ -151,6 +151,32 @@ public final class ShareBoxViewModel extends ViewModel {
     public void resolveRentalRequest(int id, RentalDecision decision, int expectedVersion) {
         rentalController.resolveRentalRequest(id, decision, expectedVersion);
     }
+    public void updateCase(int id, int version, SupabaseDataRepository.CaseAction action,
+                           String reason, String description, SupabaseDataRepository.Attachment attachment) {
+        rentalController.updateCase(id, version, action, reason, description, attachment);
+    }
+
+    public void saveEvidence(String path, android.content.ContentResolver resolver, android.net.Uri destination, java.util.function.Consumer<Boolean> done) {
+        SupabaseDataRepository source = data;
+        if (source == null || sessionUid == null) { done.accept(false); return; }
+        auth.loadData(sessionUid, token -> {
+            byte[] bytes = source.downloadEvidence(token, path);
+            try (var stream = resolver.openOutputStream(destination)) {
+                if (stream == null) throw new java.io.IOException();
+                stream.write(bytes);
+            }
+            return true;
+        }, (result, error) -> done.accept(error == null));
+    }
+
+    public void confirmPayment(int id, int version, String obligation, String method, String note) {
+        rentalController.confirmPayment(id, version, obligation, method, note);
+    }
+
+    public void settleDeposit(int id, int version, long refund, long deduction, String note) {
+        rentalController.settleDeposit(id, version, refund, deduction, note);
+    }
+
     public void refreshRentals() { rentalController.refreshRentals(null); }
 
     private final Map<Integer, List<SupabaseDataRepository.TransactionRating>> transactionRatings = new LinkedHashMap<>();
@@ -278,6 +304,7 @@ public final class ShareBoxViewModel extends ViewModel {
         refreshNotifications(ok -> {});
         chatController.reloadChats();
         rentalController.refreshRentals(null);
+        refreshFinance();
     }
 
     public void connectNoticeRealtime() {
@@ -303,22 +330,27 @@ public final class ShareBoxViewModel extends ViewModel {
 
     public void reload() {
         if (sessionUid == null || loading) return;
-        String uid = sessionUid;
-        SupabaseDataRepository source = data;
         loading = true;
         loadFailed = false;
         cloudChanged();
         refreshCatalog();
         refreshNotifications(success -> { if (!success) loadFailed = true; });
+        refreshFinance();
+        rentalController.refreshRentals(() -> { loadFailed = true; cloudChanged(); });
+        loading = false;
+        chatController.reloadChats();
+    }
+
+    public void refreshFinance() {
+        SupabaseDataRepository source = data;
+        String uid = sessionUid;
+        if (source == null || auth == null || uid == null) return;
         auth.loadData(uid, token -> source.finance(token, uid), (value, error) -> {
             if (source != data) return;
             if (error == null) { state.entries.clear(); state.entries.addAll(value); }
             else loadFailed = true;
             cloudChanged();
         });
-        rentalController.refreshRentals(() -> { loadFailed = true; cloudChanged(); });
-        loading = false;
-        chatController.reloadChats();
     }
 
     public boolean setSessionIdentity(Account account) {

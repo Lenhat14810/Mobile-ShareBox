@@ -20,6 +20,7 @@ import retrofit2.http.Body;
 import retrofit2.http.GET;
 import retrofit2.http.Header;
 import retrofit2.http.POST;
+import retrofit2.http.Path;
 import retrofit2.http.Query;
 
 import static com.example.shareboxapp.data.supabase.api.ApiResponse.body;
@@ -38,9 +39,30 @@ public final class ChatApi {
             "chat_rent_dates", "chat_rent_unavailable", "chat_rent_link_conflict",
             "chat_invalid_inbox_action",
             "rental_progress_unavailable", "rental_progress_conflict", "rental_progress_invalid",
-            "rental_progress_frozen", "rental_write_not_enabled", "rental_response_not_due");
+            "case_invalid", "payment_invalid", "payment_conflict", "rental_progress_frozen", "rental_write_not_enabled", "rental_response_not_due");
 
     interface Routes {
+        @POST("rest/v1/rpc/box_chat_dispute_detail") Call<ResponseBody> caseDetail(
+                @Header("Authorization") String authorization, @Body RequestBody body);
+        @POST("rest/v1/rpc/request_box_chat_cancellation") Call<ResponseBody> requestCancellation(
+                @Header("Authorization") String authorization, @Body RequestBody body);
+        @POST("rest/v1/rpc/respond_box_chat_cancellation") Call<ResponseBody> respondCancellation(
+                @Header("Authorization") String authorization, @Body RequestBody body);
+        @POST("rest/v1/rpc/open_box_chat_dispute") Call<ResponseBody> openDispute(
+                @Header("Authorization") String authorization, @Body RequestBody body);
+        @POST("rest/v1/rpc/submit_box_chat_dispute_evidence") Call<ResponseBody> submitEvidence(
+                @Header("Authorization") String authorization, @Body RequestBody body);
+        @POST("storage/v1/object/dispute-evidence/{path}") Call<ResponseBody> uploadEvidence(
+                @Header("Authorization") String authorization, @Path(value="path", encoded=true) String path,
+                @Body RequestBody body);
+        @GET("storage/v1/object/authenticated/dispute-evidence/{path}") Call<ResponseBody> downloadEvidence(
+                @Header("Authorization") String authorization, @Path(value="path", encoded=true) String path);
+        @POST("rest/v1/rpc/box_chat_payment_obligations") Call<ResponseBody> payments(
+                @Header("Authorization") String authorization, @Body RequestBody body);
+        @POST("rest/v1/rpc/confirm_box_chat_payment") Call<ResponseBody> confirmPayment(
+                @Header("Authorization") String authorization, @Body RequestBody body);
+        @POST("rest/v1/rpc/settle_box_chat_deposit") Call<ResponseBody> settleDeposit(
+                @Header("Authorization") String authorization, @Body RequestBody body);
         @POST("rest/v1/rpc/open_box_chat") Call<ResponseBody> openChat(
                 @Header("Authorization") String authorization, @Body RequestBody body);
         @POST("rest/v1/rpc/send_box_chat_text") Call<ResponseBody> sendChatText(
@@ -169,6 +191,65 @@ public final class ChatApi {
             throws IOException, JSONException {
         return chatObject(ROUTES.resolveRent(auth,
                 body("p_transaction_id", transactionId, "p_decision", decision, "p_expected_version", version)));
+    }
+
+    public static JSONObject caseDetail(String auth, String tx) throws IOException, JSONException {
+        return chatObject(ROUTES.caseDetail(auth, body("p_transaction_id", tx)));
+    }
+
+    public static void requestCancellation(String auth, String tx, int version, String reason)
+            throws IOException, JSONException {
+        chatObject(ROUTES.requestCancellation(auth, body("p_transaction_id", tx,
+                "p_expected_version", version, "p_reason", reason)));
+    }
+
+    public static void respondCancellation(String auth, String tx, int version, String decision)
+            throws IOException, JSONException {
+        chatObject(ROUTES.respondCancellation(auth, body("p_transaction_id", tx,
+                "p_expected_version", version, "p_decision", decision)));
+    }
+
+    public static void openDispute(String auth, String tx, int version, String reason, String description)
+            throws IOException, JSONException {
+        chatObject(ROUTES.openDispute(auth, body("p_transaction_id", tx, "p_expected_version", version,
+                "p_reason", reason, "p_description", description)));
+    }
+
+    public static void submitEvidence(String auth, String dispute, String path, String description)
+            throws IOException, JSONException {
+        chatObject(ROUTES.submitEvidence(auth, body("p_dispute_id", dispute, "p_storage_path", path,
+                "p_description", description)));
+    }
+
+    public static void uploadEvidence(String auth, String path, String mime, byte[] bytes) throws IOException {
+        execute(ROUTES.uploadEvidence(auth, path, RequestBody.create(okhttp3.MediaType.get(mime), bytes)), ERROR_MESSAGES);
+    }
+
+    public static byte[] downloadEvidence(String auth, String path) throws IOException {
+        var result = ROUTES.downloadEvidence(auth, path).execute();
+        if (!result.isSuccessful() || result.body() == null) {
+            if (result.errorBody() != null) result.errorBody().close();
+            throw new ApiFailure(result.code(), "case_file_failed");
+        }
+        try (ResponseBody file = result.body()) {
+            return file.bytes();
+        }
+    }
+
+    public static JSONObject payments(String auth, String transaction) throws IOException, JSONException {
+        return chatObject(ROUTES.payments(auth, body("p_transaction_id", transaction)));
+    }
+
+    public static JSONObject confirmPayment(String auth, String obligation, String method, String note)
+            throws IOException, JSONException {
+        return chatObject(ROUTES.confirmPayment(auth, body("p_obligation_id", obligation,
+                "p_method", method, "p_note", note)));
+    }
+
+    public static JSONObject settleDeposit(String auth, String transaction, long refund, long deduction, String note)
+            throws IOException, JSONException {
+        return chatObject(ROUTES.settleDeposit(auth, body("p_transaction_id", transaction,
+                "p_refund_amount", refund, "p_deduction_amount", deduction, "p_note", note)));
     }
 
     private static JSONObject chatObject(Call<ResponseBody> call) throws IOException, JSONException {

@@ -65,6 +65,10 @@ public final class SupabaseRealtime {
         authenticate(authorization,"UPDATE","transactions","id=eq."+transactionId);
     }
 
+    public void authenticateEvidence(String authorization, String disputeId) {
+        authenticate(authorization, "INSERT", "dispute_evidences", "dispute_id=eq." + disputeId);
+    }
+
     public void authenticateNotifications(String authorization,String userId){
         authenticate(authorization,"INSERT","notifications","user_id=eq."+userId);
     }
@@ -91,6 +95,15 @@ public final class SupabaseRealtime {
                         JSONArray changes=new JSONArray()
                                 .put(new JSONObject().put("event",eventType).put("schema","public").put("table",table)
                                         .put("filter",filter));
+                        if ("transactions".equals(table)) {
+                            String paymentFilter = filter.replaceFirst("^id=", "transaction_id=");
+                            for (String operation : new String[]{"INSERT", "UPDATE"}) {
+                                changes.put(new JSONObject().put("event", operation).put("schema", "public")
+                                        .put("table", "payment_obligations").put("filter", paymentFilter));
+                                changes.put(new JSONObject().put("event", operation).put("schema", "public")
+                                        .put("table", "disputes").put("filter", paymentFilter));
+                            }
+                        }
                         if ("notifications".equals(table)) {
                             changes.put(new JSONObject().put("event", "UPDATE").put("schema", "public")
                                     .put("table", table).put("filter", filter));
