@@ -220,6 +220,7 @@ public final class ChatController {
             reloadChats(success -> {
                 chatInboxWrites.remove(id);
                 feedback.setValue(success ? successMessage : R.string.sb_refresh_failed);
+                onStateChanged.run();
             });
         });
     }
@@ -359,9 +360,14 @@ public final class ChatController {
                 (source, token, uid, remote) -> source.sendChatText(token, uid, remote, messageId, text));
     }
 
+    private boolean mayWrite(int id){
+        var thread=stateSupplier.get().chats.get(id);
+        return thread!=null && !thread.blocked() && !chatInboxWrites.contains(id) && !chatsFailed;
+    }
+
     public boolean canRequestRent(int id) {
         return chatThreads != null && chatThreads.ids.containsKey(id)
-                && !chatOwner(id) && chatTransaction(id) == null;
+                && mayWrite(id) && !chatOwner(id) && chatTransaction(id) == null;
     }
 
     public void requestRent(int id, LocalDate start, LocalDate end, IntConsumer opened) {
@@ -419,7 +425,7 @@ public final class ChatController {
 
     private boolean sendChat(int id, String messageId, int fallback, ChatWrite write) {
         String remote = chatThreads == null ? null : chatThreads.ids.get(id);
-        if (data == null || auth == null || remote == null || !chatSends.add(id)) return false;
+        if (data == null || auth == null || remote == null || !mayWrite(id) || !chatSends.add(id)) return false;
         uploadedImages.remove(id);
         expiredUploads.remove(id);
         SupabaseDataRepository source = data;
@@ -433,6 +439,7 @@ public final class ChatController {
                     expiredUploads.put(id, messageId);
                 }
                 feedback.setValue(chatError(error, fallback));
+                if(error instanceof ApiFailure && ((ApiFailure)error).status==403)reloadChats();
             } else {
                 acknowledgedMessages.put(id, messageId);
                 reloadChats();

@@ -29,11 +29,25 @@ public final class CatalogApi {
     private static final Routes ROUTES = SupabaseClient.REST.create(Routes.class);
 
     interface Routes {
+        @POST("rest/v1/rpc/sync_product_gallery") Call<ResponseBody> gallery(
+                @Header("Authorization") String auth, @Body RequestBody body);
+        @POST("rest/v1/rpc/box_chat_rating_deadline") Call<ResponseBody> deadline(
+                @Header("Authorization") String auth, @Body RequestBody body);
         @POST("rest/v1/rpc/soft_remove_owned_product") Call<ResponseBody> removeListing(
                 @Header("Authorization") String authorization, @Body RequestBody body);
     }
 
     private CatalogApi() {}
+
+    public static void gallery(String auth,String id,List<String> old,List<String> paths) throws IOException, JSONException {
+        execute(ROUTES.gallery(auth,body("p_id",id,"p_previous",new JSONArray(old),"p_paths",new JSONArray(paths))));
+    }
+
+    public static long deadline(String auth,String id) throws IOException, JSONException {
+        String result=execute(ROUTES.deadline(auth,body("p_transaction_id",id)));
+        if(result.isEmpty() || "null".equals(result)) return 0;
+        return java.time.OffsetDateTime.parse(new JSONArray("["+result+"]").getString(0)).toInstant().toEpochMilli();
+    }
 
     public static List<JSONObject> activeCategories(String auth) throws IOException, JSONException {
         return rows(auth, "categories", "id,name", "name.asc,id.asc",

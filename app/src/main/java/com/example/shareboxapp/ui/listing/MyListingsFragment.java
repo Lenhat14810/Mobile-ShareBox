@@ -44,7 +44,7 @@ public final class MyListingsFragment extends Page {
     }
     private void updateStatus(Product p,String success){
         var requestFrame=frame;
-        vm.saveLiveListing(p,null,null,true,error->{
+        vm.saveLiveListing(p,null,null,true,null,error->{
             if(frame==requestFrame)shortNote(error==0?success:getString(error));
         });
     }

@@ -42,7 +42,7 @@ public final class NotificationsFragment extends Page {
         labels[0] = label("Tất cả", totalUnread);
         for (NoticeType t : NoticeType.values()) {
             long unreadByType = state.notices.stream().filter(n -> !n.read && n.type == t).count();
-            labels[t.ordinal() + 1] = label(t.label, unreadByType);
+            labels[t.ordinal() + 1] = label(category(t), unreadByType);
         }
 
         frame.above.setPadding(dp(16), dp(2), dp(16), dp(8));
@@ -84,9 +84,10 @@ public final class NotificationsFragment extends Page {
         // Huy hiệu icon phân loại thông báo
         TextView badge = text(badgeSymbol(n.type), 15, badgeInk(n.type), true);
         badge.setGravity(Gravity.CENTER);
+        badge.setContentDescription(category(n.type));
         GradientDrawable badgeBg = new GradientDrawable();
         badgeBg.setShape(GradientDrawable.OVAL);
-        badgeBg.setColor(badgeFill(n.type));
+        badgeBg.setColor(color(R.color.sb_tint));
         badge.setBackground(badgeBg);
         LinearLayout.LayoutParams badgeLp = new LinearLayout.LayoutParams(dp(38), dp(38));
         badgeLp.setMarginEnd(dp(12));
@@ -115,45 +116,41 @@ public final class NotificationsFragment extends Page {
         add(card, wrapper, 0);
 
         click(card, bg, () -> {
+            if(n.target==0){shortNote(getString(R.string.sb_notice_missing));return;}
             if (!n.read) vm.markNotifications(n);
-            if (n.type == NoticeType.CHAT && state.chats.containsKey(n.target)) {
-                open(R.id.chat, n.target);
-            } else if (vm.liveRentals.containsKey(n.target)) {
-                open(n.type == NoticeType.PAYMENT ? R.id.payment : R.id.tx_detail, n.target);
-            }
+            if(n.type==NoticeType.CHAT){
+                if(state.chats.containsKey(n.target))open(R.id.chat,n.target);
+                else vm.reloadChats(ok->{
+                    if(frame==null || !isResumed())return;
+                    if(state.chats.containsKey(n.target))open(R.id.chat,n.target);
+                    else shortNote(getString(R.string.sb_notice_missing));
+                });
+            }else open(R.id.tx_detail,n.target);
         });
 
         return card;
     }
 
-    private String badgeSymbol(NoticeType type) {
-        if (type == null) return "🔔";
-        switch (type) {
-            case CHAT:
-                return "💬";
-            case PAYMENT:
-                return "💳";
-            default:
-                String name = type.name();
-                if (name.contains("DISPUTE")) return "⚠️";
-                if (name.contains("RATING")) return "★";
-                if (name.contains("RENTAL") || name.contains("TX") || name.contains("HANDOVER") || name.contains("RETURN")) return "📦";
-                return "🔔";
+    private String category(NoticeType type){
+        switch(type){
+            case DISPUTE:return getString(R.string.sb_nt_dispute);
+            case RATING:return getString(R.string.sb_nt_rating);
+            case HANDOVER:return getString(R.string.sb_nt_handover);
+            case RETURN:return getString(R.string.sb_nt_return);
+            case PAYMENT:return getString(R.string.sb_nt_payment);
+            case CHAT:return getString(R.string.sb_nt_chat);
+            case REQUEST:return getString(R.string.sb_nt_request);
+            default:return getString(R.string.sb_nt_status);
         }
     }
 
-    private int badgeFill(NoticeType type) {
-        if (type == null) return 0x1A64748B;
-        switch (type) {
-            case CHAT:
-                return 0x1A2563EB;
-            case PAYMENT:
-                return 0x1A059669;
-            default:
-                String name = type.name();
-                if (name.contains("DISPUTE")) return 0x1ADC2626;
-                if (name.contains("RATING")) return 0x1AD97706;
-                return 0x1A0D9488;
+    private String badgeSymbol(NoticeType type){
+        switch(type){
+            case CHAT:return getString(R.string.sb_nt_chat_icon);
+            case PAYMENT:return getString(R.string.sb_nt_pay_icon);
+            case DISPUTE:return getString(R.string.sb_nt_case_icon);
+            case RATING:return getString(R.string.sb_nt_star_icon);
+            default:return getString(R.string.sb_nt_rental_icon);
         }
     }
 

@@ -16,11 +16,7 @@ public final class Models {
         public final String label;
         Status(String label) { this.label = label; }
     }
-    public enum NoticeType {
-        CHAT("Tin nhắn"), REQUEST("Yêu cầu"), PAYMENT("Thanh toán"), REMINDER("Nhắc nhở"), STATUS("Trạng thái");
-        public final String label;
-        NoticeType(String label) { this.label = label; }
-    }
+    public enum NoticeType { CHAT, REQUEST, PAYMENT, STATUS, DISPUTE, RATING, HANDOVER, RETURN }
     public enum EntryType {
         INCOME("Thu"), EXPENSE("Chi"), HELD("Đang giữ"), REFUND("Đã hoàn"), DEDUCTION("Khấu trừ");
         public final String label;
@@ -90,12 +86,16 @@ public final class Models {
         public final String name, initials;
         public final Message preview;
         public final List<Message> messages = new ArrayList<>();
-        public final boolean hiddenInInbox, blockedByMe;
+        public final boolean hiddenInInbox, blockedByMe, blockedByOther;
+        public final UserRating reputation;
+        public boolean blocked(){return blockedByMe || blockedByOther;}
         public int unread;
-        public Conversation(int id,int productId,String name,String initials,int unread,Message preview,boolean hiddenInInbox,boolean blockedByMe){
+        public Conversation(int id,int productId,String name,String initials,int unread,Message preview,boolean hiddenInInbox,boolean blockedByMe,boolean blockedByOther,UserRating reputation){
             this.id=id;this.productId=productId;this.name=name;this.initials=initials;this.unread=unread;
             this.preview=preview;
             this.hiddenInInbox=hiddenInInbox;this.blockedByMe=blockedByMe;
+            this.blockedByOther=blockedByOther;
+            this.reputation=reputation;
         }
         public Message latest() {
             if(!messages.isEmpty())return messages.get(messages.size()-1);

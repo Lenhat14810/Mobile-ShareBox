@@ -131,7 +131,7 @@ public final class AiChatFragment extends ConversationPage {
         LinearLayout card = panel();
         card.setPadding(dp(12), dp(10), dp(12), dp(10));
 
-        TextView badge = text("✦ Gợi ý từ ShareBox AI", 11, R.color.sb_accent, true);
+        TextView badge = text(getString(R.string.sb_ai_card_title), 11, R.color.sb_accent, true);
         badge.setBackground(shape(color(R.color.sb_tint), 12));
         badge.setPadding(dp(8), dp(3), dp(8), dp(3));
         card.addView(badge, new LinearLayout.LayoutParams(-2, -2));
@@ -141,12 +141,12 @@ public final class AiChatFragment extends ConversationPage {
 
         if(item.reason != null && !item.reason.isEmpty()){
             TextView reason = meta(item.reason);
-            reason.setBackground(shape(0x0a0f172a, 10));
+            reason.setBackground(shape(color(R.color.sb_tint), 10));
             reason.setPadding(dp(10), dp(6), dp(10), dp(6));
             add(card, reason, 8);
         }
 
-        TextView openBtn = button("Xem chi tiết sản phẩm", true, () -> openRecommendationItem(item));
+        TextView openBtn = button(getString(R.string.sb_ai_card_open), true, () -> openRecommendationItem(item));
         openBtn.setMinHeight(dp(38));
         add(card, openBtn, 8);
 

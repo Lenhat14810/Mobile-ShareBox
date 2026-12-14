@@ -153,6 +153,8 @@ public final class AssistantController {
             if (failure.status == 504) return R.string.sb_ai_timeout;
         }
         if (error instanceof InterruptedIOException) return R.string.sb_ai_timeout;
+        if (error instanceof java.net.UnknownHostException || error instanceof java.net.SocketException)
+            return R.string.sb_ai_offline;
         return R.string.sb_ai_error;
     }
 }

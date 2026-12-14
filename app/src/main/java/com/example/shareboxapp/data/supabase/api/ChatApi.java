@@ -69,7 +69,7 @@ public final class ChatApi {
                 @Header("Authorization") String authorization, @Body RequestBody body);
         @POST("rest/v1/rpc/read_box_chat") Call<ResponseBody> readChat(
                 @Header("Authorization") String authorization, @Body RequestBody body);
-        @GET("rest/v1/rpc/box_chat_inbox") Call<ResponseBody> inbox(
+        @GET("rest/v1/rpc/box_chat_inbox_v2") Call<ResponseBody> inbox(
                 @Header("Authorization") String authorization, @Query("order") String order,
                 @Query("limit") int limit, @Query("offset") int offset);
         @POST("rest/v1/rpc/update_box_chat_inbox") Call<ResponseBody> updateInbox(

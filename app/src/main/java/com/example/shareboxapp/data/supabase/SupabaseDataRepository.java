@@ -364,41 +364,48 @@ public final class SupabaseDataRepository {
         }
     }
 
-    public List<TransactionRating> transactionRatings(String auth, String transactionId) throws Exception {
-        List<TransactionRating> result = new ArrayList<>();
+    public static final class RatingState {
+        public final List<TransactionRating> rows=new ArrayList<>();
+        public final long deadline;
+        public double average;
+        public int count;
+        RatingState(long deadline){this.deadline=deadline;}
+    }
+
+    public RatingState transactionRatings(String auth, Rental rental) throws Exception {
+        String transactionId=rental.remoteId;
+        RatingState result = new RatingState(CatalogApi.deadline(auth,transactionId));
         for (JSONObject row : AccountActivityApi.transactionRatings(auth, transactionId)) {
-            result.add(new TransactionRating(row));
+            result.rows.add(new TransactionRating(row));
+        }
+        if(!result.rows.isEmpty()){
+            try {
+                JSONObject profile=ProfileApi.profile(auth,rental.owner?rental.requesterId:rental.ownerId).optJSONObject(0);
+                if(profile!=null){
+                    result.average=profile.optDouble("rating_average",0);
+                    result.count=profile.optInt("rating_count");
+                }
+            } catch(java.io.IOException | JSONException ignored){
+                // A secondary profile read must not turn a submitted rating into a failed write.
+            }
         }
         return result;
     }
 
     public void submitRating(String auth, String uid, Rental rental, int score, String comment) throws Exception {
-        if (rental.owner) throw new IllegalStateException("Only requester can rate");
+        if (!uid.equals(rental.owner ? rental.ownerId : rental.requesterId)) throw new ApiFailure(403,"rating_denied");
         if (score < 1 || score > 5) throw new IllegalArgumentException("Invalid rating score");
-        AccountActivityApi.submitRating(auth, rental.remoteId, uid, rental.ownerId, score, comment);
+        AccountActivityApi.submitRating(auth, rental.remoteId, uid, rental.owner ? rental.requesterId : rental.ownerId, score, comment);
     }
 
     public ChatThreads threads(String auth,String uid) throws Exception {
         ChatThreads result=new ChatThreads();
-        Map<String,Instant> readTimes=new HashMap<>();
-        List<JSONObject> threads;
-        try{
-            threads=ChatApi.inbox(auth);
-        }catch(ApiFailure error){
-            if(!"PGRST202".equals(error.code))throw error;
-            // Keep the inbox available while the new migration rolls out.
-            for(JSONObject row:ChatApi.readMarkers(auth,uid)){
-                readTimes.put(row.getString("conversation_id"),date(row,"last_read_at").toInstant());
-            }
-            threads=ChatApi.threads(auth);
-        }
-
+        List<JSONObject> threads=ChatApi.inbox(auth);
         Set<String> participants=new LinkedHashSet<>();
         for(JSONObject row:threads)participants.add(otherParticipant(row,uid));
-        Map<String,String> users=ProfileApi.displayNames(auth,new ArrayList<>(participants));
+        Map<String,JSONObject> users=ProfileApi.chatProfiles(auth,new ArrayList<>(participants));
         for(JSONObject row:threads){
-            String remote=row.getString("id");
-            Instant readTime=row.isNull("last_read_at")?readTimes.getOrDefault(remote,Instant.EPOCH):
+            Instant readTime=row.isNull("last_read_at")?Instant.EPOCH:
                     date(row,"last_read_at").toInstant();
             addChat(result,row,uid,users.get(otherParticipant(row,uid)),readTime);
         }
@@ -412,11 +419,14 @@ public final class SupabaseDataRepository {
         }
         String peer=otherParticipant(row,uid);
         ChatThreads result=new ChatThreads();
-        addChat(result,row,uid,ProfileApi.displayNames(auth,Collections.singletonList(peer)).get(peer),Instant.EPOCH);
+        addChat(result,row,uid,ProfileApi.chatProfiles(auth,Collections.singletonList(peer)).get(peer),Instant.EPOCH);
         return result;
     }
 
-    private void addChat(ChatThreads result,JSONObject row,String uid,String name,Instant readTime) throws Exception {
+    private void addChat(ChatThreads result,JSONObject row,String uid,JSONObject profile,Instant readTime) throws Exception {
+        String name=profile==null?null:value(profile,"display_name");
+        int count=profile==null?0:profile.optInt("rating_count");
+        UserRating reputation=count>0?new UserRating(profile.getDouble("rating_average"),count):null;
         String remote=row.getString("id");
         int local=id(remote);
         var last=row.isNull("last_message_at")?null:date(row,"last_message_at");
@@ -424,7 +434,8 @@ public final class SupabaseDataRepository {
         int unread=last!=null&&last.toInstant().isAfter(readTime)?1:0;
         String label=name==null||name.isEmpty()?"Người dùng ShareBox":name;
         result.conversations.put(local,new Conversation(local,id(row.getString("product_id")),label,initials(label),unread,preview,
-                row.optBoolean("hidden_in_inbox"),row.optBoolean("blocked_by_me")));
+                row.optBoolean("hidden_in_inbox"),row.optBoolean("blocked_by_me"),
+                row.optBoolean("blocked_by_other"),reputation));
         result.ids.put(local,remote);
         String transaction=value(row,"transaction_id");
         if(!transaction.isEmpty())result.transactionIds.put(local,id(transaction));
@@ -664,12 +675,21 @@ public final class SupabaseDataRepository {
                 .filter(s->!s.isEmpty()).collect(java.util.stream.Collectors.toCollection(LinkedHashSet::new)));
         Map<String,String> owners=ProfileApi.displayNames(auth,ownerIds);
         Map<String,List<String>> images=new HashMap<>();
-        for(JSONObject row:CatalogApi.productMedia(auth,mediaProductIds)){
-            String productId=row.getString("product_id"), path=row.getString("storage_path");
-            if(!path.startsWith(productId+"/"))continue;
-            String url=StorageApi.publicObject("product-media",path);
-            if(url!=null)images.computeIfAbsent(productId,k->new ArrayList<>()).add(url);
+        List<String> paths=new ArrayList<>(), ids=new ArrayList<>();
+        Map<String,String> prefixes=new HashMap<>();
+        for(JSONObject product:products){
+            String id=product.getString("id");
+            prefixes.put(id,product.getString("owner_id")+"/"+id+"/");
         }
+        for(JSONObject row:CatalogApi.productMedia(auth,mediaProductIds)){
+            String id=row.getString("product_id"), path=row.getString("storage_path");
+            if(prefixes.containsKey(id)&&path.startsWith(prefixes.get(id))){
+                paths.add(path);
+                ids.add(id);
+            }
+        }
+        List<String> signed=StorageApi.signedGallery(auth,paths);
+        for(int i=0;i<signed.size();i++) images.computeIfAbsent(ids.get(i),k->new ArrayList<>()).add(signed.get(i));
         Map<String,Product> result=new LinkedHashMap<>();
         for(JSONObject row:products){
             String id=row.getString("id");
@@ -688,15 +708,12 @@ public final class SupabaseDataRepository {
     }
 
     public Product saveListing(String auth,String uid,String productId,String categoryId,Product p,
-                               Product previous) throws Exception {
+                               Product previous, android.content.ContentResolver resolver) throws Exception {
         boolean creating=previous==null;
         ListingFilters.Condition condition=ListingFilters.Condition.fromStored(p.condition);
         if(!p.own||p.status==Status.REMOVED||categoryId==null||condition==null||p.name.trim().isEmpty()
                 ||p.description.trim().isEmpty()||p.rate<=0||p.deposit<0||p.quantity!=1){
             throw new IllegalArgumentException("Invalid paid rental listing");
-        }
-        if(!p.images.equals(creating?Collections.emptyList():previous.images)){
-            throw new IllegalArgumentException("Unpublished listing media");
         }
         String storedCondition=condition==ListingFilters.Condition.NEW?"NEW":"GOOD";
         JSONObject fields=new JSONObject().put("title",p.name).put("description",p.description)
@@ -726,7 +743,38 @@ public final class SupabaseDataRepository {
         if(!productId.equals(row.getString("id"))||!uid.equals(row.getString("owner_id"))){
             throw new java.io.IOException("Unexpected listing in write response");
         }
-        return readProduct(row,uid,p.category,p.owner,p.images);
+        List<String> prior=creating?Collections.emptyList():previous.images;
+        if(p.images.equals(prior))return readProduct(row,uid,p.category,p.owner,p.images);
+        String folder=uid+"/"+productId+"/";
+        List<String> old=new ArrayList<>(),paths=new ArrayList<>(),uploaded=new ArrayList<>();
+        for(String url:prior){
+            String prefix="/storage/v1/object/sign/product-media/";
+            String path=android.net.Uri.parse(url).getPath();
+            if(path==null||!path.startsWith(prefix+folder))throw new ApiFailure(409,"stale_gallery");
+            old.add(path.substring(prefix.length()));
+        }
+        try {
+            for(String image:p.images){
+                int index=prior.indexOf(image);
+                if(index>=0)paths.add(old.get(index));
+                else{
+                    String path=StorageApi.uploadProduct(auth,folder,resolver,image);
+                    uploaded.add(path);
+                    paths.add(path);
+                }
+            }
+            CatalogApi.gallery(auth,productId,old,paths);
+        } catch(Exception error){
+            // Storage RLS also protects referenced objects on a lost RPC response.
+            for(String path:uploaded){
+                try { StorageApi.deleteProductImage(auth,path); }
+                catch(java.io.IOException cleanup){ error.addSuppressed(cleanup); }
+            }
+            if(error instanceof ApiFailure && "invalid_image".equals(((ApiFailure)error).code))throw error;
+            throw new ApiFailure(409,"gallery_failed");
+        }
+        for(String path:old)if(!paths.contains(path))StorageApi.deleteProductImage(auth,path);
+        return readProduct(row,uid,p.category,p.owner,StorageApi.signedGallery(auth,paths));
     }
 
     public void listingStatus(String auth,String uid,String productId,Status status) throws Exception {
@@ -813,8 +861,10 @@ public final class SupabaseDataRepository {
             case "CHAT_MESSAGE": return NoticeType.CHAT;
             case "RENTAL_REQUEST": return NoticeType.REQUEST;
             case "PAYMENT_UPDATE": return NoticeType.PAYMENT;
-            case "HANDOVER":
-            case "RETURN": return NoticeType.REMINDER;
+            case "HANDOVER": return NoticeType.HANDOVER;
+            case "RETURN": return NoticeType.RETURN;
+            case "RATING": return NoticeType.RATING;
+            case "DISPUTE": return NoticeType.DISPUTE;
             default: return NoticeType.STATUS;
         }
     }

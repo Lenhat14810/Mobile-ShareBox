@@ -26,6 +26,95 @@ public final class StorageApi {
             .build();
     private StorageApi() {}
 
+    private static final int LIMIT = 5 * 1024 * 1024;
+    private static HttpUrl media(String suffix) {
+        return URL.newBuilder().addPathSegments("storage/v1/object/"+suffix).build();
+    }
+
+    public static String uploadProduct(String auth,String folder,android.content.ContentResolver resolver,
+                                       String source) throws IOException {
+        return uploadImage(auth,"product-media",folder,resolver,source,LIMIT);
+    }
+
+    public static String uploadAvatar(String auth,String uid,android.content.ContentResolver resolver,String source) throws IOException {
+        String path=uploadImage(auth,"avatar",uid+"/",resolver,source,2*1024*1024);
+        return publicObject("avatar",path);
+    }
+
+    private static String uploadImage(String auth,String bucket,String folder,android.content.ContentResolver resolver,
+                                      String source,int limit) throws IOException {
+        android.net.Uri uri=android.net.Uri.parse(source);
+        if(!"content".equals(uri.getScheme())) throw new ApiFailure(400,"invalid_image");
+        byte[] bytes;
+        try(java.io.InputStream stream=resolver.openInputStream(uri);
+            java.io.ByteArrayOutputStream buf=new java.io.ByteArrayOutputStream()){
+            if(stream==null) throw new ApiFailure(400,"invalid_image");
+            byte[] block=new byte[16384];
+            for(int n;(n=stream.read(block))!=-1;){
+                if(buf.size()+n>limit) throw new ApiFailure(400,"invalid_image");
+                buf.write(block,0,n);
+            }
+            bytes=buf.toByteArray();
+        }
+        android.graphics.BitmapFactory.Options opts=new android.graphics.BitmapFactory.Options();
+        opts.inJustDecodeBounds=true;
+        android.graphics.BitmapFactory.decodeByteArray(bytes,0,bytes.length,opts);
+        String mime=opts.outMimeType;
+        String ext="image/jpeg".equals(mime)?"jpg":"image/png".equals(mime)?"png":"image/webp".equals(mime)?"webp":null;
+        if(ext==null || ("avatar".equals(bucket) && "webp".equals(ext)) || opts.outWidth<=0 || opts.outHeight<=0) throw new ApiFailure(400,"invalid_image");
+        String path=folder+java.util.UUID.randomUUID()+"."+ext;
+        Request request=new Request.Builder().url(media(bucket+"/"+path)).header("Authorization",auth)
+                .post(RequestBody.create(MediaType.get(mime),bytes)).build();
+        try(Response response=HTTP.newCall(request).execute()){
+            if(!response.isSuccessful())throw new ApiFailure(response.code(),storageError(response));
+        }
+        return path;
+    }
+
+    public static void deleteProductImage(String auth,String path) throws IOException {
+        deleteImage(auth,"product-media",path);
+    }
+
+    public static void deleteAvatar(String auth,String uid,String url) throws IOException {
+        if(url==null)return;
+        String prefix=publicObject("avatar",uid)+"/";
+        if(!url.startsWith(prefix))return;
+        String file=url.substring(prefix.length());
+        if(!file.matches("[a-f0-9-]{36}[.](jpg|png)"))return;
+        deleteImage(auth,"avatar",uid+"/"+file);
+    }
+
+    private static void deleteImage(String auth,String bucket,String path) throws IOException {
+        Request request=new Request.Builder().url(media(bucket+"/"+path)).header("Authorization",auth).delete().build();
+        try(Response response=HTTP.newCall(request).execute()){
+            if(!response.isSuccessful() && response.code()!=404)throw new ApiFailure(response.code(),storageError(response));
+        }
+    }
+
+    public static java.util.List<String> signedGallery(String auth,java.util.List<String> paths) throws IOException,JSONException {
+        java.util.List<String> urls=new java.util.ArrayList<>();
+        if(paths.isEmpty()) return urls;
+        Request request=new Request.Builder().url(media("sign/product-media")).header("Authorization",auth)
+                .post(ApiResponse.body("paths",new org.json.JSONArray(paths),"expiresIn",3600)).build();
+        try(Response response=HTTP.newCall(request).execute()){
+            if(!response.isSuccessful() || response.body()==null)throw new ApiFailure(response.code(),"image_sign");
+            org.json.JSONArray rows=new org.json.JSONArray(response.body().string());
+            java.util.Map<String,String> tokens=new java.util.HashMap<>();
+            for(int i=0;i<rows.length();i++){
+                JSONObject row=rows.getJSONObject(i);
+                String path=row.getString("path"), signed=row.optString("signedURL");
+                if(signed.startsWith("/object/sign/product-media/"+path+"?token="))
+                    tokens.put(path,URL.newBuilder().encodedPath("/storage/v1"+signed.substring(0,signed.indexOf('?')))
+                            .encodedQuery(signed.substring(signed.indexOf('?')+1)).build().toString());
+            }
+            for(String path:paths){
+                if(!tokens.containsKey(path)) throw new ApiFailure(400,"image_sign");
+                urls.add(tokens.get(path));
+            }
+        }
+        return urls;
+    }
+
     public static String publicObject(String bucket, String path) {
         if (path.isEmpty()) return null;
         HttpUrl.Builder url = URL.newBuilder().addPathSegments("storage/v1/object/public").addPathSegment(bucket);
@@ -39,7 +128,8 @@ public final class StorageApi {
     public static byte[] downloadImage(String source) throws IOException {
         HttpUrl url = HttpUrl.parse(source);
         if (url == null || !url.scheme().equals(URL.scheme()) || !url.host().equals(URL.host())
-                || url.port() != URL.port() || !url.encodedPath().startsWith("/storage/v1/object/public/")) return null;
+                || url.port() != URL.port() || (!url.encodedPath().startsWith("/storage/v1/object/public/")
+                && !url.encodedPath().startsWith("/storage/v1/object/sign/product-media/"))) return null;
         try (Response response = HTTP.newCall(new Request.Builder().url(url).build()).execute()) {
             ResponseBody body = response.body();
             if (!response.isSuccessful() || body == null || body.contentLength() > 8_000_000) return null;

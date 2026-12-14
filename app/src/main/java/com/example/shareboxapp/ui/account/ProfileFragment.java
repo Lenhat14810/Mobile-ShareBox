@@ -35,6 +35,7 @@ public final class ProfileFragment extends AccountPage {
         }
         weight(row, words);
         add(summary, row, 0);
+        if(!state.profile.bio.isEmpty())add(summary,text(state.profile.bio,14,R.color.sb_paper,false),8);
         add(summary, RatingView.profile(this, state.profile.rating), 10);
 
         TextView edit = button("Chỉnh sửa hồ sơ", false, () -> open(R.id.edit_profile));
@@ -75,7 +76,7 @@ public final class ProfileFragment extends AccountPage {
         int unreadNotices = (int) state.notices.stream().filter(n -> !n.read).count();
 
         menu(activityMenu, R.drawable.sb_ic_package, "Sản phẩm của tôi", "", 0, () -> open(R.id.my_products));
-        menu(activityMenu, R.drawable.sb_ic_exchange, "Giao dịch của tôi", "", pendingCount, () -> open(R.id.transactions));
+        menu(activityMenu, R.drawable.sb_ic_exchange, getString(R.string.sb_rental_history), "", pendingCount, () -> open(R.id.transactions));
         menu(activityMenu, R.drawable.sb_ic_heart, "Yêu thích", "", 0, () -> open(R.id.wishlist));
         menu(activityMenu, R.drawable.sb_ic_chat, "Chat của tôi", "", unreadChats, () -> host.openTab(R.id.chats));
         menu(activityMenu, R.drawable.sb_ic_finance, "Tài chính", "", 0, () -> open(R.id.finance));

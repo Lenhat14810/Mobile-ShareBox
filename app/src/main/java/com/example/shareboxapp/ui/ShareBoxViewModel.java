@@ -179,31 +179,34 @@ public final class ShareBoxViewModel extends ViewModel {
 
     public void refreshRentals() { rentalController.refreshRentals(null); }
 
-    private final Map<Integer, List<SupabaseDataRepository.TransactionRating>> transactionRatings = new LinkedHashMap<>();
+    private final Map<Integer, SupabaseDataRepository.RatingState> transactionRatings = new LinkedHashMap<>();
+    private final Set<Integer> loadingRatings=new HashSet<>(), failedRatings=new HashSet<>();
+    public boolean ratingReadFailed(int id){return failedRatings.contains(id);}
     private final Set<Integer> ratingSubmitting = new HashSet<>();
 
     public String sessionUid() { return sessionUid; }
-    public List<SupabaseDataRepository.TransactionRating> transactionRatings(int id) {
+    public SupabaseDataRepository.RatingState transactionRatings(int id) {
         return transactionRatings.get(id);
     }
     public boolean submittingRating(int id) { return ratingSubmitting.contains(id); }
 
     public void loadTransactionRatings(int id) {
         var rental = liveRentals.get(id);
-        if (data == null || auth == null || rental == null) return;
-        SupabaseDataRepository source = data;
-        auth.loadData(sessionUid, token -> source.transactionRatings(token, rental.remoteId), (rows, error) -> {
-            if (source != data) return;
-            if (error == null) {
-                transactionRatings.put(id, rows);
-                cloudChanged();
-            }
+        if(data==null || auth==null || rental==null || ratingSubmitting.contains(id) || !loadingRatings.add(id))return;
+        failedRatings.remove(id);
+        SupabaseDataRepository source=data;
+        auth.loadData(sessionUid,token->source.transactionRatings(token,rental),(rows,error)->{
+            if(source!=data)return;
+            loadingRatings.remove(id);
+            if(error==null)transactionRatings.put(id,rows);
+            else failedRatings.add(id);
+            cloudChanged();
         });
     }
 
     public void submitTransactionRating(int id, int score, String comment, IntConsumer done) {
         var rental = liveRentals.get(id);
-        if (data == null || auth == null || rental == null || !ratingSubmitting.add(id)) {
+        if (data == null || auth == null || rental == null || loadingRatings.contains(id) || !ratingSubmitting.add(id)) {
             done.accept(R.string.sb_live_operation_failed);
             return;
         }
@@ -212,10 +215,11 @@ public final class ShareBoxViewModel extends ViewModel {
         cloudChanged();
         auth.loadData(uid, token -> {
             source.submitRating(token, uid, rental, score, comment);
-            return source.transactionRatings(token, rental.remoteId);
+            return source.transactionRatings(token, rental);
         }, (rows, error) -> {
             if (source != data) return;
             ratingSubmitting.remove(id);
+            if (error != null) loadTransactionRatings(id);
             if (error == null) {
                 transactionRatings.put(id, rows);
                 cloudChanged();
@@ -301,7 +305,10 @@ public final class ShareBoxViewModel extends ViewModel {
 
     private void onLiveNoticeArrived() {
         if (data == null || sessionUid == null) return;
-        refreshNotifications(ok -> {});
+        refreshNotifications(ok -> {
+            if(ok && auth!=null && state.notices.stream().anyMatch(n->!n.read && n.type==NoticeType.RATING))
+                auth.refreshProfile(updated->cloudChanged());
+        });
         chatController.reloadChats();
         rentalController.refreshRentals(null);
         refreshFinance();
@@ -362,6 +369,10 @@ public final class ShareBoxViewModel extends ViewModel {
             }
             return false;
         }
+        loadingRatings.clear();
+        failedRatings.clear();
+        transactionRatings.clear();
+        ratingSubmitting.clear();
         sessionUid = uid;
         boolean dark = state.dark;
         state = new State();
@@ -470,7 +481,7 @@ public final class ShareBoxViewModel extends ViewModel {
         return R.string.sb_listing_categories_failed;
     }
 
-    public void saveLiveListing(Product p, String draftId, String categoryId, boolean statusOnly, IntConsumer done) {
+    public void saveLiveListing(Product p, String draftId, String categoryId, boolean statusOnly, android.content.ContentResolver resolver, IntConsumer done) {
         if (data == null) { done.accept(R.string.sb_live_operation_failed); return; }
         boolean creating = draftId != null;
         String uid = sessionUid;
@@ -485,13 +496,9 @@ public final class ShareBoxViewModel extends ViewModel {
             done.accept(R.string.sb_listing_category_required);
             return;
         }
-        if (!statusOnly && !p.images.equals(creating ? Collections.emptyList() : original.images)) {
-            done.accept(R.string.sb_live_media_unavailable);
-            return;
-        }
         SupabaseDataRepository source = data;
         auth.loadData(uid, token -> {
-            if (!statusOnly) return source.saveListing(token, uid, remote, categoryId, p, original);
+            if (!statusOnly) return source.saveListing(token, uid, remote, categoryId, p, original, resolver);
             source.listingStatus(token, uid, remote, p.status);
             return p;
         }, (saved, error) -> {
@@ -505,6 +512,11 @@ public final class ShareBoxViewModel extends ViewModel {
             }
             if (error instanceof ApiFailure) {
                 ApiFailure failure = (ApiFailure) error;
+                if ("invalid_image".equals(failure.code) || "gallery_failed".equals(failure.code)) {
+                    refreshCatalog();
+                    done.accept("invalid_image".equals(failure.code)?R.string.sb_image_invalid:R.string.sb_gallery_failed);
+                    return;
+                }
                 if ("listing_exists_with_other_values".equals(failure.code)) {
                     refreshCatalog();
                     done.accept(R.string.sb_listing_already_saved);

@@ -559,48 +559,35 @@ abstract class TransactionPage extends Page {
         if(!"COMPLETED".equals(status)) return;
 
         var ratings = vm.transactionRatings(rental.id);
-        if(ratings == null){
-            vm.loadTransactionRatings(rental.id);
-            if(!rental.owner){
-                LinearLayout card = panel();
-                add(card, text("Đánh giá giao dịch", 15, R.color.sb_ink, true), 0);
-                note(card, "Đang tải thông tin đánh giá...", R.color.sb_muted);
-                add(frame.content, card, 8);
-            }
-            return;
-        }
-
-        TransactionRating requesterRating = null;
-        for(var r : ratings){
-            if(rental.requesterId.equals(r.reviewerId)){
-                requesterRating = r;
-                break;
-            }
-        }
-
-        // Chủ đồ: chỉ xem đánh giá từ người thuê (không có form đánh giá)
-        if(rental.owner){
-            if(requesterRating == null) return;
-            LinearLayout card = panel();
-            add(card, text("Đánh giá từ người thuê", 15, R.color.sb_ink, true), 0);
-            add(card, RatingView.stars(this, requesterRating.score), 8);
-            if(!requesterRating.comment.isEmpty()){
-                note(card, "“" + requesterRating.comment + "”", R.color.sb_ink);
-            }
-            add(frame.content, card, 8);
-            return;
-        }
-
-        // Người thuê: xem đánh giá đã gửi hoặc chọn sao trực quan để gửi
         LinearLayout card = panel();
-        add(card, text("Đánh giá giao dịch", 15, R.color.sb_ink, true), 0);
-        if(requesterRating != null){
-            add(card, RatingView.stars(this, requesterRating.score), 8);
-            if(!requesterRating.comment.isEmpty()){
-                note(card, "“" + requesterRating.comment + "”", R.color.sb_ink);
+        add(card, title(getString(R.string.sb_rating_title)), 0);
+        if(ratings == null){
+            if(vm.ratingReadFailed(rental.id)){
+                add(card,button(getString(R.string.sb_rating_retry),false,()->vm.loadTransactionRatings(rental.id)),6);
+            }else{
+                vm.loadTransactionRatings(rental.id);
+                add(card,meta(getString(R.string.sb_rating_loading)),4);
             }
-        }else{
-            add(card, meta("Trải nghiệm của bạn với sản phẩm và chủ đồ thế nào?"), 4);
+            add(frame.content,card,8);
+            return;
+        }
+        boolean sent=false;
+        for(TransactionRating rating:ratings.rows){
+            boolean mine=rating.reviewerId.equals(vm.sessionUid());
+            sent|=mine;
+            add(card,meta(getString(mine?R.string.sb_rating_sent:R.string.sb_rating_received)),6);
+            add(card,RatingView.stars(this,rating.score),8);
+            if(!rating.comment.isEmpty())note(card,rating.comment,R.color.sb_ink);
+        }
+        if(ratings.count>0)add(card,meta(getString(R.string.sb_rating_average,ratings.average,ratings.count)),6);
+        long remaining=ratings.deadline-System.currentTimeMillis();
+        if(!sent && remaining<=0) add(card,meta(getString(R.string.sb_rating_closed)),6);
+        if(!sent && remaining>0){
+            Runnable expire=this::refresh;
+            card.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener(){
+                @Override public void onViewAttachedToWindow(View v){v.postDelayed(expire,remaining);}
+                @Override public void onViewDetachedFromWindow(View v){v.removeCallbacks(expire);}
+            });
             int selected = memory.getInt("rating_score_" + rental.id, 5);
             String savedComment = memory.getString("rating_comment_" + rental.id, "");
             add(card, RatingView.interactive(this, selected, score -> {
@@ -608,12 +595,12 @@ abstract class TransactionPage extends Page {
                 refresh();
             }), 10);
 
-            var input = field(card, "Nhận xét (tùy chọn)", "Chia sẻ thêm về tình trạng đồ, sự đúng hẹn...", savedComment,
+            var input = field(card, getString(R.string.sb_rating_comment), getString(R.string.sb_rating_hint), savedComment,
                     InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE, 3);
             watch(input, text -> memory.putString("rating_comment_" + rental.id, text));
 
             boolean submitting = vm.submittingRating(rental.id);
-            TextView send = button(submitting ? "Đang gửi đánh giá..." : "Gửi đánh giá", true, () -> {
+            TextView send = button(getString(submitting ? R.string.sb_rating_sending : R.string.sb_rating_send), true, () -> {
                 keyboardHide(input);
                 int finalScore = memory.getInt("rating_score_" + rental.id, 5);
                 String finalComment = value(input);
@@ -621,9 +608,9 @@ abstract class TransactionPage extends Page {
                     if(err == 0){
                         memory.remove("rating_score_" + rental.id);
                         memory.remove("rating_comment_" + rental.id);
-                        shortNote("Đã gửi đánh giá thành công");
+                        shortNote(getString(R.string.sb_rating_success));
                     }else{
-                        shortNote("Không thể gửi đánh giá (có thể đã quá hạn 48 giờ hoặc đã đánh giá).");
+                        shortNote(getString(R.string.sb_rating_failed));
                     }
                 });
             });

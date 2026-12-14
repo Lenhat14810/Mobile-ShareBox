@@ -1,6 +1,7 @@
 package com.example.shareboxapp.data.supabase;
 
 import android.content.Context;
+import com.example.shareboxapp.data.supabase.api.StorageApi;
 
 import com.example.shareboxapp.BuildConfig;
 import com.example.shareboxapp.data.supabase.api.ApiFailure;
@@ -52,7 +53,9 @@ public final class SupabaseSessionRepository {
         }
     }
 
+    private final android.content.ContentResolver resolver;
     public SupabaseSessionRepository(Context context) {
+        resolver=context.getApplicationContext().getContentResolver();
         store = new SupabaseSessionStore(context);
         pendingConfirmation = new SupabaseSessionStore(context, "supabase-email-confirmation-v1");
     }
@@ -285,7 +288,7 @@ public final class SupabaseSessionRepository {
         }
     }
 
-    public Account updateProfile(Account expected, String name, String region, String bio) throws Exception {
+    public Account updateProfile(Account expected, String name, String region, String bio, String avatar) throws Exception {
         if (name.trim().isEmpty() || bio.length() > 150) {
             throw new IllegalArgumentException("Invalid profile fields");
         }
@@ -294,6 +297,31 @@ public final class SupabaseSessionRepository {
         if (!profile.name.equals(name)) changes.put("display_name", name);
         if (!profile.area.equals(region)) changes.put("region", region.isEmpty() ? JSONObject.NULL : region);
         if (!profile.bio.equals(bio)) changes.put("bio", bio.isEmpty() ? JSONObject.NULL : bio);
+        // null leaves the existing image alone, an empty selection explicitly clears it.
+        if(avatar!=null){
+            Account before=verifiedAccount(null);
+            if(!expected.id.equals(before.id) || !java.util.Objects.equals(profile.photo,before.profile.photo))
+                throw new ApiFailure(409,"avatar_conflict");
+            String auth=authorization();
+            String next=avatar.isEmpty()?null:StorageApi.uploadAvatar(auth,expected.id,resolver,avatar);
+            changes.put("avatar_url",next==null?JSONObject.NULL:next);
+            Account saved;
+            try {
+                saved=verifiedAccount(new ProfileWrite(expected.id,changes));
+            } catch(Exception failure){
+                // A lost PATCH response may still have committed. Never delete an in-use image.
+                try {
+                    Account latest=verifiedAccount(null);
+                    if(expected.id.equals(latest.id) && !java.util.Objects.equals(next,latest.profile.photo))
+                        StorageApi.deleteAvatar(auth,expected.id,next);
+                } catch(Exception check){failure.addSuppressed(check);}
+                throw failure;
+            }
+            if(!java.util.Objects.equals(saved.profile.photo,next))throw new ApiFailure(409,"avatar_conflict");
+            try {StorageApi.deleteAvatar(auth,expected.id,profile.photo);}
+            catch(IOException e){throw new ApiFailure(409,"avatar_cleanup");}
+            return saved;
+        }
         if (changes.length() == 0) return verifiedAccount(null);
         return verifiedAccount(new ProfileWrite(expected.id, changes));
     }
@@ -357,7 +385,7 @@ public final class SupabaseSessionRepository {
         double average = result.optDouble("rating_average");
         UserRating rating = count > 0 && average >= 1 && average <= 5 ? new UserRating(average, count) : null;
         return new Account(uid, new Profile(name.isEmpty() ? email : name, email, "",
-                value(result, "region"), value(result, "bio"), null, rating));
+                value(result, "region"), value(result, "bio"), result.isNull("avatar_url")?null:result.getString("avatar_url"), rating));
     }
 
     private String authorization() throws Exception {
