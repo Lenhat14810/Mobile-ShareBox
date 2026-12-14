@@ -39,7 +39,13 @@ public final class MyListingsFragment extends Page {
         TextView delete=button("×",false,()->confirm("Gỡ tin?","Tin sẽ biến mất khỏi Khám phá.","Gỡ tin",()->{
             updateStatus(p.status(Status.REMOVED),"Đã gỡ tin");
         }));
-        delete.setTextColor(color(R.color.sb_error));delete.setContentDescription("Xóa tin");action.addView(delete);
+        delete.setTextColor(color(R.color.sb_error));delete.setContentDescription("Xóa tin");
+        delete.setMinWidth(getResources().getDimensionPixelSize(R.dimen.sb_touch_target));
+        action.addView(delete);
+        int gap = getResources().getDimensionPixelSize(R.dimen.sb_listing_action_gap);
+        for (int i = 1; i < action.getChildCount(); i++) {
+            ((LinearLayout.LayoutParams) action.getChildAt(i).getLayoutParams()).setMarginStart(gap);
+        }
         add(card,action,9);return card;
     }
     private void updateStatus(Product p,String success){

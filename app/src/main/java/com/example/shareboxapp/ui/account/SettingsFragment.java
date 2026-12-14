@@ -30,7 +30,7 @@ public final class SettingsFragment extends AccountPage {
         });
         section("HỖ TRỢ & THÔNG TIN", p -> {
             menu(p, R.drawable.sb_ic_help, "Trung tâm trợ giúp", "Hướng dẫn thuê, cọc và bàn giao", 0, this::help);
-            menu(p, R.drawable.sb_ic_info, "Về ShareBox", "Phiên bản 1.0.0", 0, this::about);
+            menu(p, R.drawable.sb_ic_info, "Về ShareBox", "Phiên bản 1.0.0", 0, false, this::about);
         });
 
         TextView signOutBtn = button("Đăng xuất tài khoản", false, this::logout);

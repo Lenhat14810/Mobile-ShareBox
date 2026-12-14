@@ -317,7 +317,6 @@
     <string name="sb_detail_prev">‹</string>
     <string name="sb_detail_next">›</string>
     <string name="sb_detail_missing">Không tìm thấy sản phẩm</string>
-    <string name="sb_detail_new">MỚI</string>
     <string name="sb_detail_rate">Giá thuê</string>
     <string name="sb_detail_free">Chia sẻ miễn phí</string>
     <string name="sb_detail_daily">Tính theo ngày thuê</string>

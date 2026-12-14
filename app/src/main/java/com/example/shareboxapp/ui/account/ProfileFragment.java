@@ -79,7 +79,7 @@ public final class ProfileFragment extends AccountPage {
         menu(activityMenu, R.drawable.sb_ic_exchange, getString(R.string.sb_rental_history), "", pendingCount, () -> open(R.id.transactions));
         menu(activityMenu, R.drawable.sb_ic_heart, "Yêu thích", "", 0, () -> open(R.id.wishlist));
         menu(activityMenu, R.drawable.sb_ic_chat, "Chat của tôi", "", unreadChats, () -> host.openTab(R.id.chats));
-        menu(activityMenu, R.drawable.sb_ic_finance, "Tài chính", "", 0, () -> open(R.id.finance));
+        menu(activityMenu, R.drawable.sb_ic_finance, "Tài chính", "", 0, false, () -> open(R.id.finance));
         add(frame.content, activityMenu, 6);
 
         // 4. Nhóm menu Hệ thống & Hỗ trợ

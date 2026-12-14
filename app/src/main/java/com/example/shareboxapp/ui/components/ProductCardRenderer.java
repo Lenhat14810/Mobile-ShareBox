@@ -48,9 +48,8 @@ public final class ProductCardRenderer {
             b.name.setMinLines(1);
             b.name.setMaxLines(2);
         }
-        b.artFrame.setBackgroundColor(PageImageLoader.artBg(p.art));
         if (pictures == null || PageImageLoader.pictureCount(p) == 1) {
-            PageImageLoader.load(b.image, PageImageLoader.cover(p), PageImageLoader.artId(p.art));
+            PageImageLoader.loadProduct(b.image, PageImageLoader.cover(p), p.art);
         } else {
             bindCardPictures(b, p, pictures);
         }
@@ -115,7 +114,7 @@ public final class ProductCardRenderer {
 
     private void showCardPicture(CardProductBinding card, Product product, int index, int count) {
         String source = product.images.isEmpty() ? null : product.images.get(index);
-        PageImageLoader.load(card.image, source, PageImageLoader.artId(product.art));
+        PageImageLoader.loadProduct(card.image, source, product.art);
         String position = ctx.getString(R.string.sb_product_image_position, index + 1, count);
         ViewCompat.setStateDescription(card.imagePrevious, position);
         ViewCompat.setStateDescription(card.imageNext, position);

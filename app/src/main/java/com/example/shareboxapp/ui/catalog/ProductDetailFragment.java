@@ -9,6 +9,7 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 import com.example.shareboxapp.R;
 import com.example.shareboxapp.ui.Page;
+import com.example.shareboxapp.ui.components.PageImageLoader;
 import com.example.shareboxapp.ui.RatingView;
 import java.util.OptionalDouble;
 import static com.example.shareboxapp.data.Models.*;
@@ -23,7 +24,7 @@ public final class ProductDetailFragment extends Page {
         gallery(p);
         LinearLayout box = frame.content;
 
-        // Hàng nhãn trạng thái (HOT / NEW / Tình trạng)
+        // Hàng nhãn trạng thái (HOT / NEW)
         LinearLayout badgeRow = row();
         if(p.hot()){
             ImageView hot = new ImageView(requireContext());
@@ -34,13 +35,12 @@ public final class ProductDetailFragment extends Page {
             badgeRow.addView(hot, hotLp);
         }
         if(p.recent()){
-            TextView newTag = tag(getString(R.string.sb_detail_new), R.color.sb_accent);
+            TextView newTag = tag(getString(R.string.sb_product_new), R.color.sb_accent);
             LinearLayout.LayoutParams tagLp = new LinearLayout.LayoutParams(-2, -2);
             tagLp.setMarginEnd(dp(6));
             badgeRow.addView(newTag, tagLp);
         }
-        badgeRow.addView(tag(p.condition, R.color.sb_blue));
-        add(box, badgeRow, 2);
+        if (badgeRow.getChildCount() > 0) add(box, badgeRow, 2);
 
         // Tên sản phẩm & Đánh giá sao
         add(box, text(p.name, 22, R.color.sb_ink, true), 8);
@@ -153,13 +153,13 @@ public final class ProductDetailFragment extends Page {
 
     private void gallery(Product p){
         FrameLayout frameImage = new FrameLayout(requireContext());
-        frameImage.setBackgroundColor(artBg(p.art));
 
         int count = pictureCount(p);
-        int shown = memory.getInt("picture") % count;
-        ImageView art = image(p.art, p.images.isEmpty() ? null : p.images.get(shown), true);
+        int initial = getArguments() == null ? 0 : getArguments().getInt("picture");
+        int shown = Math.floorMod(memory.getInt("picture", initial), count);
+        ImageView art = new ImageView(requireContext());
+        PageImageLoader.loadProduct(art, p.images.isEmpty() ? null : p.images.get(shown), p.art);
         FrameLayout.LayoutParams picture = new FrameLayout.LayoutParams(-1, -1);
-        picture.setMargins(dp(32), dp(22), dp(32), dp(22));
         art.setContentDescription(p.name);
         frameImage.addView(art, picture);
 

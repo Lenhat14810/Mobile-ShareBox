@@ -217,13 +217,35 @@ public abstract class Page extends Fragment {
         if (current > 2) scroll.post(() -> { if (current < row.getChildCount()) scroll.smoothScrollTo(row.getChildAt(current).getLeft(), 0); });
     }
     protected void statusFilters(LinearLayout parent, String[] options, int current, Consumer<Integer> choose) {
+        statusFilters(parent, options, current, choose, false);
+    }
+    protected void statusFilters(LinearLayout parent, String[] options, int current, Consumer<Integer> choose,
+                                 boolean compact) {
         HorizontalScrollView scroll = widgets.chipScroll(options, current, choose);
         LinearLayout row = (LinearLayout) scroll.getChildAt(0);
-        add(parent, scroll, 8);
+        if (compact) {
+            int edge = getResources().getDimensionPixelSize(R.dimen.sb_filter_edge);
+            int pad = getResources().getDimensionPixelSize(R.dimen.sb_filter_horizontal);
+            int inset = getResources().getDimensionPixelSize(R.dimen.sb_filter_vertical_inset);
+            scroll.setPaddingRelative(edge, 0, edge, 0);
+            scroll.setClipToPadding(false);
+            for (int i = 0; i < row.getChildCount(); i++) {
+                TextView pill = (TextView) row.getChildAt(i);
+                pill.setBackground(new android.graphics.drawable.InsetDrawable(pill.getBackground(), 0, inset, 0, inset));
+                pill.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, getResources().getDimension(R.dimen.sb_filter_text));
+                pill.setPaddingRelative(pad, inset, pad, inset);
+                if (i == row.getChildCount() - 1)
+                    ((LinearLayout.LayoutParams) pill.getLayoutParams()).setMarginEnd(0);
+            }
+        }
+        add(parent, scroll, compact ? 0 : 8);
         View selected = row.getChildAt(current);
         if (selected != null) {
             selected.setSelected(true);
-            scroll.post(() -> { if (selected.getRight() > scroll.getWidth()) scroll.scrollTo(selected.getRight() - scroll.getWidth(), 0); });
+            scroll.post(() -> {
+                int viewport = scroll.getWidth() - scroll.getPaddingStart() - scroll.getPaddingEnd();
+                if (selected.getRight() > viewport) scroll.scrollTo(selected.getRight() - viewport, 0);
+            });
         }
     }
     protected void equalWidthOptions(LinearLayout parent, int available, int gapDp, TextView... options) {
@@ -292,7 +314,12 @@ public abstract class Page extends Fragment {
     protected int pictureCount(Product product) { return PageImageLoader.pictureCount(product); }
     protected View productCard(Product p, boolean grid, boolean wish, Runnable repaint) { return productCard(p, grid, wish, repaint, null); }
     protected View productCard(Product p, boolean grid, boolean wish, Runnable repaint, Bundle pictures) {
-        return cardRenderer.render(p, grid, wish, repaint, pictures, this::openChat, id -> open(R.id.product, id));
+        return cardRenderer.render(p, grid, wish, repaint, pictures, this::openChat, id -> {
+            Bundle args = new Bundle();
+            args.putInt("id", id);
+            if (pictures != null) args.putInt("picture", pictures.getInt(Integer.toString(id)));
+            host.open(R.id.product, args);
+        });
     }
     protected void bindFavorite(ImageButton view, Product product, Runnable repaint) { cardRenderer.bindFavorite(view, product, repaint); }
     protected View productSummary(Product p, String second) {
