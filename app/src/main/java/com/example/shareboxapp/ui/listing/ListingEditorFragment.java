@@ -212,10 +212,6 @@ public final class ListingEditorFragment extends Page {
                 return;
             }
             List<String> selectedImages=images();
-            if(p==null&&!selectedImages.isEmpty()){
-                shortNote(getString(R.string.sb_listing_remove_previews));
-                return;
-            }
             Art art=p==null?art(categoryName):p.art;
             Product result=new Product(p==null?vm.nextProduct():p.id,value(name),art,number(price),number(deposit),
                     value(area).isEmpty()?state.profile.area:value(area),1,p==null?state.profile.name:p.owner,
@@ -226,7 +222,7 @@ public final class ListingEditorFragment extends Page {
             if(p==null&&!memory.containsKey("create_id"))memory.putString("create_id",UUID.randomUUID().toString());
             var requestFrame=frame;
             saving=true;
-            vm.saveLiveListing(result,p==null?memory.getString("create_id"):null,categoryId,false,error->{
+            vm.saveLiveListing(result,p==null?memory.getString("create_id"):null,categoryId,false,requireContext().getContentResolver(),error->{
                 saving=false;
                 if(frame!=requestFrame)return;
                 if(error!=0){shortNote(getString(error));return;}
@@ -286,27 +282,23 @@ public final class ListingEditorFragment extends Page {
     }
     private void gallery(Product p){
         ArrayList<String> photos=images();
-        if(p!=null&&photos.isEmpty()){
-            add(frame.content,meta(getString(R.string.sb_listing_image_upload_unavailable)),6);
-            return;
-        }
-        if(p==null)add(frame.content,meta(getString(R.string.sb_listing_image_preview_only)),6);
+        add(frame.content,meta(getString(R.string.sb_image_limits)),6);
         HorizontalScrollView scroll=new HorizontalScrollView(requireContext());scroll.setHorizontalScrollBarEnabled(false);
         LinearLayout row=row();
-        if(p==null&&photos.size()<8){
+        if(photos.size()<8){
             View addImage=getLayoutInflater().inflate(R.layout.component_listing_add_image,row,false);
             click(addImage,R.drawable.sb_card,()->this.photos.launch("image/*"));
             row.addView(addImage);
         }
         for(int i=0;i<photos.size();i++){
             final int index=i;
-            Runnable actions=p==null?()->choose(getString(R.string.sb_listing_images),
+            Runnable actions=()->choose(getString(R.string.sb_listing_images),
                     new String[]{getString(R.string.sb_listing_remove_preview)},choice->{
                         photos.remove(index);
                         memory.putStringArrayList("photos",photos);
                         refresh();
-                    }):null;
-            addPhoto(row,p==null?Art.CAMERA:p.art,photos.get(i),i==0?"Ảnh bìa":"Ảnh "+(i+1),actions);
+                    });
+            addPhoto(row,p==null?Art.CAMERA:p.art,photos.get(i),getString(R.string.sb_image_position,i+1),actions);
         }
         scroll.addView(row);add(frame.content,scroll,6);
     }

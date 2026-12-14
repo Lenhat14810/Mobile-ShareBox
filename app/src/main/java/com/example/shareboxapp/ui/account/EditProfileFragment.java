@@ -15,13 +15,34 @@ public final class EditProfileFragment extends AccountPage {
 
     public EditProfileFragment(){super(R.layout.screen_edit_profile);}
 
+    private final androidx.activity.result.ActivityResultLauncher<String> pickAvatar=
+            registerForActivityResult(new androidx.activity.result.contract.ActivityResultContracts.GetContent(),uri->{
+                if(uri!=null && frame!=null){
+                    memory.putString("avatar",uri.toString());
+                    refresh();
+                }
+            });
+
     @Override protected void render(){
         header();
         Profile saved=state.profile;
         LinearLayout portrait=row();
         portrait.setGravity(Gravity.CENTER);
-        portrait.addView(profileAvatar(saved,88));
+        String selection=memory.getString("avatar");
+        String photo=selection==null?saved.photo:selection.isEmpty()?null:selection;
+        portrait.addView(profileAvatar(new Profile(saved.name,saved.email,saved.phone,saved.area,saved.bio,photo),88));
         add(frame.content,portrait,10);
+        add(frame.content,meta(getString(R.string.sb_avatar_limits)),6);
+        LinearLayout actions=row();
+        weight(actions,button(getString(photo==null?R.string.sb_avatar_select:R.string.sb_avatar_replace),false,()->{
+            if(!host.authSession().current().busy)pickAvatar.launch("image/*");
+        }));
+        if(photo!=null)weight(actions,button(getString(R.string.sb_avatar_remove),false,()->{
+            if(host.authSession().current().busy)return;
+            if(saved.photo==null)memory.remove("avatar");else memory.putString("avatar","");
+            refresh();
+        }));
+        add(frame.content,actions,8);
 
         EditText name=field(frame.content,"Họ và tên","",memory.getString("name",saved.name),
                 InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_CAP_WORDS,1);
@@ -57,7 +78,7 @@ public final class EditProfileFragment extends AccountPage {
             bio.setEnabled(false);
             feedback.setVisibility(View.GONE);
             keyboardHide(name);
-            host.authSession().saveProfile(value(name),value(area),value(bio),(profile,error)->{
+            host.authSession().saveProfile(value(name),value(area),value(bio),selection,(profile,error)->{
                 if(frame!=profileFrame)return;
                 save.setEnabled(true);
                 name.setEnabled(true);
@@ -74,7 +95,7 @@ public final class EditProfileFragment extends AccountPage {
             });
         });
         Runnable visibility=()->frame.footer.setVisibility(
-                value(name).equals(saved.name)&&value(area).equals(saved.area)&&value(bio).equals(saved.bio)
+                selection==null&&value(name).equals(saved.name)&&value(area).equals(saved.area)&&value(bio).equals(saved.bio)
                         ?View.GONE:View.VISIBLE);
         watch(name,s->{memory.putString("name",s);visibility.run();});
         watch(area,s->{memory.putString("area",s);visibility.run();});

@@ -125,7 +125,11 @@ public final class InboxFragment extends Page {
 
         add(words,actions,0);
         words.addView(preview,previewSize);
-        if(c.blockedByMe)add(words,meta(getString(R.string.sb_chat_blocked_label)),0);
+        if(c.blocked()){
+            TextView blocked=meta(getString(c.blockedByMe?R.string.sb_chat_blocked_label:R.string.sb_peer_blocked_label));
+            if(c.blockedByMe)blocked.setContentDescription(getString(R.string.sb_chat_blocked));
+            add(words,blocked,0);
+        }
         weight(row,words);
         add(panel,row,0);
         click(panel,unread?R.drawable.sb_tint:R.drawable.sb_card,()->open(R.id.chat,c.id));
@@ -150,7 +154,8 @@ public final class InboxFragment extends Page {
                             break;
                         case 2:
                             if(conversation.blockedByMe){
-                                vm.updateChatInbox(conversation.id,ChatInboxAction.UNBLOCK,R.string.sb_chat_unblock_done);
+                                confirmAction(conversation,R.string.sb_chat_unblock,R.string.sb_peer_unblock_confirm,
+                                        ChatInboxAction.UNBLOCK,R.string.sb_chat_unblock_done);
                             }else{
                                 confirmAction(conversation,R.string.sb_chat_block,R.string.sb_chat_block_confirm,
                                         ChatInboxAction.BLOCK,R.string.sb_chat_block_done);
@@ -161,7 +166,9 @@ public final class InboxFragment extends Page {
     }
 
     private void confirmAction(Conversation conversation,int label,int message,ChatInboxAction action,int success){
-        new AlertDialog.Builder(requireContext()).setTitle(label).setMessage(getString(message,conversation.name))
+        String description=getString(message,conversation.name);
+        if(action==ChatInboxAction.BLOCK)description=getString(R.string.sb_peer_block_inbox,description);
+        new AlertDialog.Builder(requireContext()).setTitle(label).setMessage(description)
                 .setNegativeButton(android.R.string.cancel,null)
                 .setPositiveButton(label,(dialog,which)->vm.updateChatInbox(conversation.id,action,success)).show();
     }

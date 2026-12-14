@@ -20,6 +20,7 @@ public final class SupabaseRealtime {
     private static final String TOPIC="realtime:sharebox-box-chat";
     private final Handler main=new Handler(Looper.getMainLooper());
     private final Runnable invalidated;
+    private final Runnable reconcileNotifications;
     private final Runnable refreshAuthorization;
     private final Consumer<Boolean> connectionChanged;
     private WebSocket socket;
@@ -45,6 +46,12 @@ public final class SupabaseRealtime {
     };
 
     public SupabaseRealtime(Runnable invalidated,Runnable refreshAuthorization,Consumer<Boolean> connectionChanged){
+        this(invalidated, refreshAuthorization, connectionChanged, invalidated);
+    }
+
+    public SupabaseRealtime(Runnable invalidated, Runnable refreshAuthorization,
+                            Consumer<Boolean> connectionChanged, Runnable reconcileNotifications) {
+        this.reconcileNotifications = reconcileNotifications;
         this.invalidated=invalidated;
         this.refreshAuthorization=refreshAuthorization;
         this.connectionChanged=connectionChanged;
@@ -56,6 +63,14 @@ public final class SupabaseRealtime {
 
     public void authenticateRental(String authorization,String transactionId){
         authenticate(authorization,"UPDATE","transactions","id=eq."+transactionId);
+    }
+
+    public void authenticateEvidence(String authorization, String disputeId) {
+        authenticate(authorization, "INSERT", "dispute_evidences", "dispute_id=eq." + disputeId);
+    }
+
+    public void authenticateNotifications(String authorization,String userId){
+        authenticate(authorization,"INSERT","notifications","user_id=eq."+userId);
     }
 
     private void authenticate(String authorization,String eventType,String table,String filter){
@@ -80,6 +95,23 @@ public final class SupabaseRealtime {
                         JSONArray changes=new JSONArray()
                                 .put(new JSONObject().put("event",eventType).put("schema","public").put("table",table)
                                         .put("filter",filter));
+                        if ("transactions".equals(table)) {
+                            String paymentFilter = filter.replaceFirst("^id=", "transaction_id=");
+                            for (String operation : new String[]{"INSERT", "UPDATE"}) {
+                                changes.put(new JSONObject().put("event", operation).put("schema", "public")
+                                        .put("table", "payment_obligations").put("filter", paymentFilter));
+                                changes.put(new JSONObject().put("event", operation).put("schema", "public")
+                                        .put("table", "disputes").put("filter", paymentFilter));
+                            }
+                        }
+                        if ("notifications".equals(table)) {
+                            changes.put(new JSONObject().put("event", "UPDATE").put("schema", "public")
+                                    .put("table", table).put("filter", filter));
+                            // DELETE can carry only the primary key. Use it solely to invalidate
+                            // the local view, then fetch the signed-in user's rows through RLS.
+                            changes.put(new JSONObject().put("event", "DELETE").put("schema", "public")
+                                    .put("table", table));
+                        }
                         JSONObject config=new JSONObject().put("postgres_changes",changes);
                         JSONObject payload=new JSONObject().put("config",config).put("access_token",jwt);
                         joinRef=nextRef();
@@ -119,7 +151,15 @@ public final class SupabaseRealtime {
                                     connectionChanged.accept(true);
                                     invalidated.run(); // Reconcile messages missed while disconnected.
                                 }
-                            }else if(subscribed&&"postgres_changes".equals(kind))invalidated.run();
+                            } else if (subscribed && "postgres_changes".equals(kind)) {
+                                JSONObject change = data.getJSONObject("payload").getJSONObject("data");
+                                if ("notifications".equals(table) && !"INSERT".equals(change.optString("type"))) {
+                                    main.removeCallbacks(reconcileNotifications);
+                                    main.postDelayed(reconcileNotifications, 150);
+                                } else {
+                                    invalidated.run();
+                                }
+                            }
                         }
                     }catch(JSONException ignored){ /* Ignore malformed frames. */ }
                 });
@@ -167,6 +207,7 @@ public final class SupabaseRealtime {
     }
 
     public void close(){
+        main.removeCallbacks(reconcileNotifications);
         main.removeCallbacks(heartbeat);
         main.removeCallbacks(timeout);
         main.removeCallbacks(refreshAuthorization);

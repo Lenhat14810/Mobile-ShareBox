@@ -8,7 +8,8 @@ public final class TransactionDetailFragment extends TransactionPage {
     @Override public void onStart() {
         super.onStart();
         vm.openRentalProgress(itemId());
-        vm.loadTransactionRatings(itemId());
+        var rental=vm.liveRentals.get(itemId());
+        if(rental!=null && "COMPLETED".equals(rental.status))vm.loadTransactionRatings(itemId());
     }
 
     @Override public void onStop() {

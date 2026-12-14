@@ -36,14 +36,13 @@ import java.util.Locale;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
-import java.text.NumberFormat;
 import java.util.function.Consumer;
 
 import static com.example.shareboxapp.data.Models.*;
 
 public final class BoxChatFragment extends ConversationPage {
     private ComponentComposerBinding liveComposer;
-    private TextView historyStatus, historyRetry, older, sending, transaction;
+    private TextView peerAction, peerRating, historyStatus, historyRetry, older, sending, transaction;
     private LinearLayout preview;
     private ChatHistory renderedHistory;
     private String renderedAttachment;
@@ -113,8 +112,14 @@ public final class BoxChatFragment extends ConversationPage {
             click(summary,0,dp(10),()->open(R.id.product,listing.id));
             add(contextCard,summary,0);
         }
+        LinearLayout peer=row();
+        peerRating=meta("");
+        weight(peer,peerRating);
+        peerAction=button(getString(R.string.sb_chat_block),false,this::confirmBlockChange);
+        peer.addView(peerAction);
+        add(contextCard,peer,4);
         transaction=button(getString(R.string.sb_chat_linked_transaction),true,this::openRentAction);
-        transaction.setMinHeight(dp(40));
+        transaction.setMinHeight(dp(48));
         transaction.setPadding(dp(12),dp(6),dp(12),dp(6));
         add(contextCard,transaction,listing!=null?8:0);
         add(frame.above,contextCard,4);
@@ -139,42 +144,24 @@ public final class BoxChatFragment extends ConversationPage {
         refreshLive();
     }
 
+    private void confirmBlockChange(){
+        Conversation thread=state.chats.get(itemId());
+        if(thread==null)return;
+        boolean unblock=thread.blockedByMe;
+        int label=unblock?R.string.sb_chat_unblock:R.string.sb_chat_block;
+        new AlertDialog.Builder(requireContext()).setTitle(label)
+                .setMessage(getString(unblock?R.string.sb_peer_unblock_confirm:R.string.sb_peer_block_confirm,thread.name))
+                .setNegativeButton(android.R.string.cancel,null)
+                .setPositiveButton(label,(dialog,which)->vm.updateChatInbox(thread.id,
+                        unblock?SupabaseDataRepository.ChatInboxAction.UNBLOCK:SupabaseDataRepository.ChatInboxAction.BLOCK,
+                        unblock?R.string.sb_chat_unblock_done:R.string.sb_chat_block_done)).show();
+    }
+
     private void openRentAction(){
         Integer linked=vm.chatTransaction(itemId());
         if(linked!=null){open(R.id.tx_detail,linked);return;}
         View origin=getView();
-        vm.loadRentOffer(itemId(),offer->{
-            if(origin==null||getView()!=origin||!isResumed())return;
-            if(offer==null){
-                if(vm.chatOwner(itemId()))chooseRentDates(origin);
-                else shortNote(getString(R.string.sb_chat_rent_no_offer));
-                return;
-            }
-            NumberFormat amount=NumberFormat.getNumberInstance(Locale.forLanguageTag("vi-VN"));
-            DateTimeFormatter dates=DateTimeFormatter.ofPattern("dd/MM/uuuu");
-            String summary=getString(R.string.sb_chat_rent_summary,dates.format(offer.start),dates.format(offer.end),
-                    amount.format(offer.daily),amount.format(offer.fee),amount.format(offer.deposit));
-            AlertDialog.Builder dialog=new AlertDialog.Builder(requireContext())
-                    .setTitle(R.string.sb_chat_rent_offer).setMessage(summary)
-                    .setNegativeButton(android.R.string.cancel,null);
-            if(vm.chatOwner(itemId())){
-                dialog.setPositiveButton(R.string.sb_chat_rent_replace,(d,w)->chooseRentDates(origin));
-            }else{
-                dialog.setPositiveButton(R.string.sb_chat_rent_confirm,(d,w)->
-                        submitRentRequest(origin,offer.id));
-            }
-            dialog.show();
-        });
-    }
-
-    private void submitRentRequest(View origin,String offerId){
-        new AlertDialog.Builder(requireContext())
-                .setTitle(R.string.sb_chat_rent_submit)
-                .setMessage(R.string.sb_chat_rent_submit_summary)
-                .setNegativeButton(android.R.string.cancel,null)
-                .setPositiveButton(R.string.sb_chat_rent_submit,(d,w)->vm.createRent(itemId(),offerId,linkedId->{
-                    if(getView()==origin&&isResumed())open(R.id.tx_detail,linkedId);
-                })).show();
+        if (origin != null && vm.canRequestRent(itemId())) chooseRentDates(origin);
     }
 
     private void chooseRentDates(View origin){
@@ -187,12 +174,17 @@ public final class BoxChatFragment extends ConversationPage {
                     return;
                 }
                 if(getView()!=origin||!isResumed())return;
-                new AlertDialog.Builder(requireContext()).setTitle(R.string.sb_chat_rent_send_offer)
-                        .setMessage(R.string.sb_chat_rent_offer_consent)
-                        .setNegativeButton(android.R.string.cancel,null)
-                        .setPositiveButton(R.string.sb_chat_rent_send_offer,(d,w)->vm.offerRent(itemId(),start,end,offer->{
-                            if(getView()==origin&&isResumed())shortNote(getString(R.string.sb_chat_rent_offer_sent));
-                        })).show();
+                DateTimeFormatter dates = DateTimeFormatter.ofPattern("dd/MM/uuuu", Locale.getDefault());
+                new AlertDialog.Builder(requireContext())
+                        .setTitle(R.string.sb_chat_rent_submit)
+                        .setMessage(getString(R.string.sb_chat_rent_submit_summary, dates.format(start), dates.format(end)))
+                        .setNegativeButton(android.R.string.cancel, null)
+                        .setPositiveButton(R.string.sb_chat_rent_submit, (dialog, which) -> {
+                            if (getView() != origin || !isResumed()) return;
+                            vm.requestRent(itemId(), start, end, linkedId -> {
+                                if (getView() == origin && isResumed()) open(R.id.tx_detail, linkedId);
+                            });
+                        }).show();
             });
         });
     }
@@ -201,6 +193,7 @@ public final class BoxChatFragment extends ConversationPage {
         DatePickerDialog dialog=new DatePickerDialog(requireContext(),
                 (view,year,month,day)->selected.accept(LocalDate.of(year,month+1,day)),
                 initial.getYear(),initial.getMonthValue()-1,initial.getDayOfMonth());
+        dialog.getDatePicker().setMinDate(initial.atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli());
         dialog.setTitle(title);
         dialog.show();
     }
@@ -447,7 +440,12 @@ public final class BoxChatFragment extends ConversationPage {
         int error=vm.chatHistoryError(itemId());
         boolean allowed=error!=R.string.sb_chat_not_allowed;
         Conversation conversation=state.chats.get(itemId());
-        boolean blocked=conversation!=null&&conversation.blockedByMe;
+        boolean blocked=conversation!=null&&conversation.blocked();
+        allowed=allowed&&conversation!=null&&!vm.chatsFailed();
+        peerAction.setText(conversation!=null&&conversation.blockedByMe?R.string.sb_chat_unblock:R.string.sb_chat_block);
+        UserRating rating=conversation==null?null:conversation.reputation;
+        peerRating.setText(rating==null?getString(R.string.sb_product_rating_unavailable):
+                getString(R.string.sb_peer_rating,rating.average,rating.count));
         liveComposer.sendMessage.setEnabled(allowed&&!blocked&&!busy&&!preparing);
         boolean sealed=memory.containsKey("attachmentCaption");
         liveComposer.attachImage.setEnabled(allowed&&!blocked&&!busy&&!sealed&&!preparing);
@@ -466,14 +464,14 @@ public final class BoxChatFragment extends ConversationPage {
         sending.setVisibility(busy||preparing||importFailed?View.VISIBLE:View.GONE);
         renderPreview(busy||preparing);
         boolean linked=vm.chatTransaction(itemId())!=null;
-        transaction.setText(linked?R.string.sb_chat_linked_transaction:
-                vm.chatOwner(itemId())?R.string.sb_chat_rent_manage_offer:R.string.sb_chat_rent_view_offer);
+        transaction.setVisibility(linked || vm.canRequestRent(itemId()) ? View.VISIBLE : View.GONE);
+        transaction.setText(linked ? R.string.sb_chat_linked_transaction : R.string.sb_chat_rent_submit);
         transaction.setEnabled(allowed&&(!blocked||linked)&&!vm.loadingChatRent(itemId()));
         int status=error;
         if(status==0&&vm.realtimeFailed())status=R.string.sb_chat_realtime_failed;
         if(status==0&&vm.chatReadNeedsRetry(itemId()))status=R.string.sb_chat_read_retry;
         historyRetry.setVisibility(status==0?View.GONE:View.VISIBLE);
-        if(status==0&&blocked)status=R.string.sb_chat_blocked;
+        if(blocked)status=conversation.blockedByMe?R.string.sb_peer_blocked_me:R.string.sb_peer_blocked_other;
         historyStatus.setVisibility(status==0?View.GONE:View.VISIBLE);
         if(status!=0)historyStatus.setText(status);
 

@@ -24,7 +24,7 @@ import static com.example.shareboxapp.data.supabase.api.ApiResponse.body;
 import static com.example.shareboxapp.data.supabase.api.ApiResponse.execute;
 
 public final class ProfileApi {
-    private static final String PROFILE_COLUMNS = "id,display_name,region,bio,rating_average,rating_count";
+    private static final String PROFILE_COLUMNS = "id,display_name,avatar_url,region,bio,rating_average,rating_count";
     private static final int PROFILE_BATCH_SIZE = 100;
     private static final Routes ROUTES = SupabaseClient.REST.create(Routes.class);
 
@@ -44,6 +44,18 @@ public final class ProfileApi {
 
     public static JSONArray update(String auth, String uid, JSONObject changes) throws IOException, JSONException {
         return new JSONArray(execute(ROUTES.updateProfile(auth, "eq." + uid, PROFILE_COLUMNS, body(changes))));
+    }
+
+    public static Map<String,JSONObject> chatProfiles(String auth,List<String> ids) throws IOException,JSONException {
+        Map<String,JSONObject> result=new HashMap<>();
+        for(int offset=0;offset<ids.size();offset+=PROFILE_BATCH_SIZE){
+            List<String> batch=ids.subList(offset,Math.min(offset+PROFILE_BATCH_SIZE,ids.size()));
+            for(JSONObject row:PostgrestApi.rows(auth,"profiles","id,display_name,rating_average,rating_count","id.asc",
+                    Collections.singletonMap("id","in.("+String.join(",",batch)+")"))){
+                result.put(row.getString("id"),row);
+            }
+        }
+        return result;
     }
 
     public static Map<String,String> displayNames(String auth, List<String> ids) throws IOException, JSONException {

@@ -20,7 +20,7 @@ public final class AccountActivityApi {
     }
 
     public static List<JSONObject> paymentObligations(String auth) throws IOException, JSONException {
-        return rows(auth, "payment_obligations", "id,transaction_id,payer_id,obligation_type,status,amount",
+        return rows(auth, "payment_obligations", "id,transaction_id,payer_id,payee_id,obligation_type,status,amount",
                 "created_at.asc,id.asc", Collections.emptyMap());
     }
 
@@ -35,6 +35,18 @@ public final class AccountActivityApi {
         filters.put("user_id", "eq." + uid);
         filters.put("is_read", "eq.false");
         if (noticeId != null) filters.put("id", "eq." + noticeId);
+        PostgrestApi.update(auth, "notifications", "return=minimal", filters,
+                new JSONObject().put("is_read", true).put("read_at", readAt));
+    }
+
+    public static void markChatNotificationsRead(String auth, String uid, String conversationId,
+                                                 String through, String readAt) throws IOException, JSONException {
+        Map<String,String> filters = new LinkedHashMap<>();
+        filters.put("user_id", "eq." + uid);
+        filters.put("notification_type", "eq.CHAT_MESSAGE");
+        filters.put("reference_id", "eq." + conversationId);
+        filters.put("created_at", "lte." + through);
+        filters.put("is_read", "eq.false");
         PostgrestApi.update(auth, "notifications", "return=minimal", filters,
                 new JSONObject().put("is_read", true).put("read_at", readAt));
     }

@@ -386,14 +386,14 @@ public final class SupabaseSessionViewModel extends AndroidViewModel {
         });
     }
 
-    public void saveProfile(String name, String region, String bio, Completion<Profile> done) {
+    public void saveProfile(String name, String region, String bio, String avatar, Completion<Profile> done) {
         State session = current();
         if (session.stage != Stage.READY || session.busy) {
             done.complete(null, new IOException("Session is busy"));
             return;
         }
         publish(Stage.READY, true, 0, false, session.email, session.account);
-        run(() -> repo().updateProfile(session.account, name, region, bio), (account, error) -> {
+        run(() -> repo().updateProfile(session.account, name, region, bio, avatar), (account, error) -> {
             if (error instanceof ApiFailure && ((ApiFailure) error).invalidSession()) {
                 done.complete(null, error);
                 signOut();
@@ -499,6 +499,9 @@ public final class SupabaseSessionViewModel extends AndroidViewModel {
             if (failure.rateLimited()) return R.string.sb_auth_rate_limited;
             if (failure.status >= 500) return R.string.sb_auth_unavailable;
             switch (failure.code) {
+                case "invalid_image": return R.string.sb_avatar_invalid;
+                case "avatar_conflict": return R.string.sb_avatar_conflict;
+                case "avatar_cleanup": return R.string.sb_avatar_cleanup;
                 case "supabase_not_configured": return R.string.sb_auth_cloud_not_configured;
                 case "invalid_credentials": return R.string.sb_auth_invalid_credentials;
                 case "user_already_exists":
