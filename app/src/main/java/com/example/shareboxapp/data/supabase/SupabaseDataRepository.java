@@ -39,7 +39,13 @@ public final class SupabaseDataRepository {
         public final String remoteId, reason;
         public final Product product;
 
-        Recommendation(String remoteId,String reason,Product product){
+        public enum Availability { FREE, BUSY, UNKNOWN }
+        public final Availability availability;
+        public final LocalDate checkedDay;
+
+        Recommendation(String remoteId,String reason,Product product,Availability availability,LocalDate checkedDay){
+            this.availability = availability;
+            this.checkedDay = checkedDay;
             this.remoteId=remoteId;
             this.reason=reason;
             this.product=product;
@@ -645,12 +651,38 @@ public final class SupabaseDataRepository {
                 var candidate=match.getValue();
                 if(product!=null&&candidate.title.equals(product.name)&&candidate.region.equals(product.location)
                         &&candidate.rate==product.rate){
-                    matches.add(new Recommendation(match.getKey(),candidate.reason,product));
+                    matches.add(withAvailability(auth,match.getKey(),candidate.reason,product));
                 }
             }
         }
         String status="matches".equals(response.status)&&matches.isEmpty()?"empty":response.status;
         return new Recommendations(status,response.criteria,matches);
+    }
+
+    private Recommendation withAvailability(String auth, String remote, String reason, Product product) throws Exception {
+        LocalDate today = LocalDate.now(ZoneId.of("Asia/Ho_Chi_Minh"));
+        Recommendation.Availability availability;
+        try {
+            boolean busy = bookedRanges(auth, remote).stream().anyMatch(r -> r.overlaps(today,today.plusDays(1)));
+            availability = busy ? Recommendation.Availability.BUSY : Recommendation.Availability.FREE;
+        } catch (ApiFailure failure) {
+            if (failure.status == 401) throw failure;
+            availability = Recommendation.Availability.UNKNOWN;
+        } catch (IOException | JSONException failure) {
+            availability = Recommendation.Availability.UNKNOWN;
+        }
+        return new Recommendation(remote,reason,product,availability,today);
+    }
+
+    public List<Recommendation> availableNow(String auth, String uid, Set<String> candidates) throws Exception {
+        List<Recommendation> result = new ArrayList<>();
+        if (candidates.isEmpty()) return result;
+        for (var item : publishedProducts(auth,uid,candidates).entrySet()) {
+            Recommendation checked = withAvailability(auth,item.getKey(),null,item.getValue());
+            if (checked.availability == Recommendation.Availability.FREE) result.add(checked);
+            if (result.size() == 3) break;
+        }
+        return result;
     }
 
     public Product recommendedProduct(String auth,String uid,String remoteId) throws Exception {
@@ -825,9 +857,32 @@ public final class SupabaseDataRepository {
         AccountActivityApi.markNotificationRead(auth,uid,noticeId,Instant.now().toString());
     }
 
+    public List<BookedRange> bookedRanges(String auth, String product) throws Exception {
+        org.json.JSONArray rows = AccountActivityApi.bookedRanges(auth, product);
+        List<BookedRange> ranges = new ArrayList<>();
+        for (int i = 0; i < rows.length(); i++) {
+            JSONObject row = rows.getJSONObject(i);
+            ranges.add(new BookedRange(LocalDate.parse(row.getString("start_date")), LocalDate.parse(row.getString("end_date"))));
+        }
+        return ranges;
+    }
+
+    public FinanceSummary summary(String auth) throws Exception {
+        JSONObject row = AccountActivityApi.financeSummary(auth);
+        org.json.JSONArray recent = row.getJSONArray("entries");
+        List<JSONObject> rows = new ArrayList<>();
+        for (int i = 0; i < recent.length(); i++) rows.add(recent.getJSONObject(i));
+        return new FinanceSummary(amount(row,"net_revenue"), amount(row,"held_deposits"),
+                amount(row,"receivables"), amount(row,"pending_refunds"), entries(rows));
+    }
+
     public List<Entry> finance(String auth,String uid) throws Exception {
+        return entries(AccountActivityApi.financeEntries(auth,uid));
+    }
+
+    private List<Entry> entries(List<JSONObject> rows) throws Exception {
         List<Entry> result=new ArrayList<>();
-        for(JSONObject row : AccountActivityApi.financeEntries(auth,uid)){
+        for(JSONObject row : rows){
             String kind=row.getString("entry_type");
             boolean incoming=row.getString("direction").equals("IN");
             EntryType type;

@@ -112,6 +112,29 @@ public final class Models {
             this.id=id;this.type=type;this.title=title;this.body=body;this.time=time;this.target=target;this.read=read;
         }
     }
+    public static final class BookedRange {
+        public final LocalDate start, end;
+        public BookedRange(LocalDate start, LocalDate end) {
+            this.start = start;
+            this.end = end;
+        }
+        public boolean overlaps(LocalDate from, LocalDate to) {
+            return !to.isBefore(start) && !from.isAfter(end);
+        }
+    }
+
+    public static final class FinanceSummary {
+        public final long revenue, held, incoming, refunds;
+        public final List<Entry> recent;
+        public FinanceSummary(long revenue, long held, long incoming, long refunds, List<Entry> recent) {
+            this.revenue = revenue;
+            this.held = held;
+            this.incoming = incoming;
+            this.refunds = refunds;
+            this.recent = recent;
+        }
+    }
+
     public static final class Entry {
         public final String title, sourceType;
         public final long amount;

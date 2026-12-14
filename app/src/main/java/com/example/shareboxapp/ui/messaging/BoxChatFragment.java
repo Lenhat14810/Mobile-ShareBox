@@ -1,6 +1,8 @@
 package com.example.shareboxapp.ui.messaging;
 
-import android.app.DatePickerDialog;
+import android.view.Gravity;
+import android.widget.ScrollView;
+import java.time.YearMonth;
 import android.content.Context;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
@@ -43,7 +45,8 @@ import static com.example.shareboxapp.data.Models.*;
 public final class BoxChatFragment extends ConversationPage {
     private ComponentComposerBinding liveComposer;
     private TextView peerAction, peerRating, historyStatus, historyRetry, older, sending, transaction;
-    private LinearLayout preview;
+    private LinearLayout preview, replyBar;
+    private int replySet;
     private ChatHistory renderedHistory;
     private String renderedAttachment;
     private String importingDraft;
@@ -164,11 +167,32 @@ public final class BoxChatFragment extends ConversationPage {
         if (origin != null && vm.canRequestRent(itemId())) chooseRentDates(origin);
     }
 
+    private boolean checkingDates;
+
     private void chooseRentDates(View origin){
+        Conversation chat = state.chats.get(itemId());
+        if (checkingDates || chat == null) return;
+        checkingDates = true;
+        vm.bookedRanges(chat.productId, ranges -> {
+            checkingDates = false;
+            if (getView() != origin || !isResumed() || !vm.canRequestRent(itemId())) return;
+            if (ranges == null) {
+                shortNote(getString(R.string.sb_dates_error));
+                return;
+            }
+            chooseRentDates(origin, ranges);
+        });
+    }
+
+    private void chooseRentDates(View origin, List<BookedRange> ranges){
         LocalDate today=LocalDate.now(ZoneId.of("Asia/Ho_Chi_Minh"));
-        pickRentDate(R.string.sb_chat_rent_pick_start,today,start->{
+        pickRentDate(R.string.sb_chat_rent_pick_start,today,null,ranges,start->{
             LocalDate firstReturn=start.plusDays(1);
-            pickRentDate(R.string.sb_chat_rent_pick_end,firstReturn,end->{
+            pickRentDate(R.string.sb_chat_rent_pick_end,firstReturn,start,ranges,end->{
+                if (overlaps(ranges,start,end)) {
+                    shortNote(getString(R.string.sb_dates_conflict));
+                    return;
+                }
                 if(start.isBefore(today)||end.isBefore(firstReturn)||end.isAfter(start.plusDays(13))){
                     shortNote(getString(R.string.sb_chat_rent_dates));
                     return;
@@ -189,12 +213,90 @@ public final class BoxChatFragment extends ConversationPage {
         });
     }
 
-    private void pickRentDate(int title,LocalDate initial,Consumer<LocalDate> selected){
-        DatePickerDialog dialog=new DatePickerDialog(requireContext(),
-                (view,year,month,day)->selected.accept(LocalDate.of(year,month+1,day)),
-                initial.getYear(),initial.getMonthValue()-1,initial.getDayOfMonth());
-        dialog.getDatePicker().setMinDate(initial.atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli());
-        dialog.setTitle(title);
+    private static boolean overlaps(List<BookedRange> ranges, LocalDate start, LocalDate end) {
+        for (BookedRange range : ranges) if (range.overlaps(start,end)) return true;
+        return false;
+    }
+
+    private void pickRentDate(int title, LocalDate first, LocalDate start, List<BookedRange> ranges,
+                              Consumer<LocalDate> selected) {
+        ScrollView scroll = new ScrollView(requireContext());
+        LinearLayout box = col();
+        box.setPadding(dp(8),dp(8),dp(8),dp(8));
+        scroll.addView(box);
+        AlertDialog dialog = new AlertDialog.Builder(requireContext()).setTitle(title)
+                .setView(scroll).setNegativeButton(android.R.string.cancel,null).create();
+        class Calendar {
+            YearMonth month = YearMonth.from(first);
+            final LocalDate limit = start == null ? null : start.plusDays(13);
+            void move(int delta) {
+                month = month.plusMonths(delta);
+                draw();
+            }
+            void draw() {
+                box.removeAllViews();
+                LinearLayout bar = row();
+                TextView previous = button(getString(R.string.sb_dates_previous),false,()->move(-1));
+                TextView next = button(getString(R.string.sb_dates_next),false,()->move(1));
+                previous.setEnabled(month.isAfter(YearMonth.from(first)));
+                next.setEnabled(limit == null || month.isBefore(YearMonth.from(limit)));
+                previous.setAlpha(previous.isEnabled()?1f:.45f);
+                next.setAlpha(next.isEnabled()?1f:.45f);
+                weight(bar,previous);
+                TextView label = body(getString(R.string.sb_dates_month,month.getMonthValue(),month.getYear()));
+                label.setGravity(Gravity.CENTER);
+                weight(bar,label);
+                weight(bar,next);
+                add(box,bar,0);
+                LinearLayout week = row();
+                for (java.time.DayOfWeek day : java.time.DayOfWeek.values()) {
+                    TextView name = meta(day.getDisplayName(java.time.format.TextStyle.SHORT,Locale.forLanguageTag("vi")));
+                    name.setGravity(Gravity.CENTER);
+                    weight(week,name);
+                }
+                add(box,week,8);
+                TextView hint = meta(getString(R.string.sb_dates_hint));
+                hint.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+                int offset = month.atDay(1).getDayOfWeek().getValue()-1;
+                int cells = ((offset+month.lengthOfMonth()+6)/7)*7;
+                for (int i=0; i<cells; i++) {
+                    if (i%7==0) { week=row(); add(box,week,0); }
+                    int number = i-offset+1;
+                    if (number<1 || number>month.lengthOfMonth()) {
+                        weight(week,new View(requireContext()));
+                        continue;
+                    }
+                    LocalDate date = month.atDay(number);
+                    boolean booked = overlaps(ranges,date,date);
+                    boolean outside = date.isBefore(first) || (limit != null && date.isAfter(limit));
+                    String full = date.format(DateTimeFormatter.ofPattern("dd/MM/uuuu"));
+                    TextView cell = text(Integer.toString(number),14,booked?R.color.sb_error:R.color.sb_ink,true);
+                    cell.setGravity(Gravity.CENTER);
+                    cell.setMinHeight(dp(48));
+                    cell.setContentDescription(booked ? getString(R.string.sb_dates_unavailable,full) : full);
+                    if (outside) {
+                        cell.setAlpha(.35f);
+                        cell.setEnabled(false);
+                    } else {
+                        click(cell,0,dp(8),()->{
+                            // Tapping an unavailable date explains the conflict without selecting it.
+                            if (booked || (start != null && overlaps(ranges,start,date))
+                                    || (start == null && overlaps(ranges,date,date.plusDays(1)))) {
+                                hint.setTextColor(color(R.color.sb_error));
+                                hint.setText(R.string.sb_dates_conflict);
+                                shortNote(getString(R.string.sb_dates_conflict));
+                                return;
+                            }
+                            dialog.dismiss();
+                            selected.accept(date);
+                        });
+                    }
+                    weight(week,cell);
+                }
+                add(box,hint,8);
+            }
+        }
+        new Calendar().draw();
         dialog.show();
     }
 
@@ -242,7 +344,28 @@ public final class BoxChatFragment extends ConversationPage {
             String[] types={"IMAGE","RECEIPT","QR"};
             choose(getString(R.string.sb_chat_attachments),labels,index->chooseImage(types[index]));
         });
+        replyBar = col();
+        replySet = 0;
+        add(frame.footer,replyBar,0);
         add(frame.footer,liveComposer.getRoot(),2);
+    }
+
+    private void updateReplies(boolean enabled) {
+        int next = enabled ? vm.quickReplies(itemId()) : 0;
+        replyBar.setVisibility(next == 0 ? View.GONE : View.VISIBLE);
+        if (next == replySet) return;
+        replySet = next;
+        replyBar.removeAllViews();
+        if (next == 0) return;
+        String[] replies = getResources().getStringArray(next);
+        chips(replyBar,replies,-1,index -> {
+            if (liveComposer == null || vm.quickReplies(itemId()) != next) return;
+            EditText draft = liveComposer.messageInput;
+            if (!draft.isEnabled()) return;
+            if (draft.length() > 0 && !Character.isWhitespace(draft.getText().charAt(draft.length()-1))) draft.append(" ");
+            draft.append(replies[index]);
+            draft.setSelection(draft.length());
+        });
     }
 
     private void chooseImage(String type){
@@ -450,6 +573,7 @@ public final class BoxChatFragment extends ConversationPage {
         boolean sealed=memory.containsKey("attachmentCaption");
         liveComposer.attachImage.setEnabled(allowed&&!blocked&&!busy&&!sealed&&!preparing);
         liveComposer.messageInput.setEnabled(allowed&&!blocked&&!busy&&!sealed);
+        updateReplies(allowed && !blocked && !busy && !sealed && !preparing);
         List<String> selected=memory.getStringArrayList("attachmentUris");
         int completed=vm.uploadedChatImages(itemId());
         if(preparing){
@@ -644,6 +768,7 @@ public final class BoxChatFragment extends ConversationPage {
     }
 
     @Override public void onDestroyView(){
+        replyBar = null;
         liveComposer=null;
         renderedHistory=null;
         renderedAttachment=null;

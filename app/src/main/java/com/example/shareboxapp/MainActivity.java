@@ -42,6 +42,44 @@ public final class MainActivity extends AppCompatActivity {
     private SupabaseSessionViewModel authSession;
     private int current = R.id.splash, tab = R.id.home;
     private boolean keyboard;
+    private String pendingNotice;
+    private final androidx.activity.result.ActivityResultLauncher<String> notificationPermission =
+            registerForActivityResult(new androidx.activity.result.contract.ActivityResultContracts.RequestPermission(),
+                    granted -> { /* In-app alerts remain available on denial. */ });
+
+    private void promptForNotifications() {
+        if (android.os.Build.VERSION.SDK_INT < 33 || model.sessionUid() == null
+                || authSession.current().stage != SupabaseSessionViewModel.Stage.READY
+                || current == R.id.splash || current == R.id.auth || current == R.id.verify_email
+                || !getLifecycle().getCurrentState().isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)) return;
+        if (checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)
+                == android.content.pm.PackageManager.PERMISSION_GRANTED) return;
+        var prefs = getPreferences(MODE_PRIVATE);
+        if (prefs.getBoolean("notification_prompted",false)) return;
+        prefs.edit().putBoolean("notification_prompted",true).apply();
+        notificationPermission.launch(android.Manifest.permission.POST_NOTIFICATIONS);
+    }
+
+    private void routeNotice() {
+        if (pendingNotice == null || authSession.current().stage != SupabaseSessionViewModel.Stage.READY
+                || current == R.id.splash || current == R.id.auth || current == R.id.verify_email
+                || !getLifecycle().getCurrentState().isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)
+                || getSupportFragmentManager().isStateSaved()) return;
+        Models.Notice notice = model.notificationTarget(pendingNotice);
+        if (notice == null || notice.target == 0) return;
+        boolean chat = notice.type == Models.NoticeType.CHAT;
+        if (chat ? !model.state.chats.containsKey(notice.target) : !model.liveRentals.containsKey(notice.target)) return;
+        pendingNotice = null;
+        Bundle args = new Bundle();
+        args.putInt("id", notice.target);
+        open(chat ? R.id.chat : R.id.tx_detail, args);
+    }
+
+    private void processNotifications() {
+        if (isDestroyed() || isFinishing()) return;
+        routeNotice();
+        promptForNotifications();
+    }
 
     @Override protected void onCreate(Bundle state) {
         getSupportFragmentManager().setFragmentFactory(new ScreenFragmentFactory());
@@ -79,6 +117,7 @@ public final class MainActivity extends AppCompatActivity {
                 });
             }
             if (isTab(current)) tab = current;
+            binding.root.post(this::processNotifications);
             chrome();
             if (current == R.id.notifications || current == R.id.finance) model.reload();
             if (current == R.id.chats) model.reloadChats();
@@ -91,7 +130,12 @@ public final class MainActivity extends AppCompatActivity {
             if (current != R.id.create_product) open(R.id.create_product, null);
         });
         authSession.observe().observe(this, this::updateSessionNavigation);
-        model.changes().observe(this, s -> chrome());
+        pendingNotice = com.example.shareboxapp.ui.notifications.ShareBoxSystemNotifier.consume(getIntent());
+        if (pendingNotice == null && state != null) pendingNotice = state.getString("pendingNotice");
+        model.changes().observe(this, s -> {
+            chrome();
+            if (pendingNotice != null) binding.root.post(this::routeNotice);
+        });
         handleEmailConfirmation(getIntent());
     }
 
@@ -105,6 +149,7 @@ public final class MainActivity extends AppCompatActivity {
 
     @Override protected void onResume() {
         super.onResume();
+        binding.root.post(this::processNotifications);
         authSession.checkEmailVerification();
     }
 
@@ -117,6 +162,8 @@ public final class MainActivity extends AppCompatActivity {
 
     @Override protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
+        pendingNotice = com.example.shareboxapp.ui.notifications.ShareBoxSystemNotifier.consume(intent);
+        binding.root.post(this::routeNotice);
         handleEmailConfirmation(intent);
     }
 
@@ -360,6 +407,7 @@ public final class MainActivity extends AppCompatActivity {
 
     @Override protected void onSaveInstanceState(Bundle out) {
         out.putInt("tab", tab);
+        out.putString("pendingNotice", pendingNotice);
         super.onSaveInstanceState(out);
     }
 }

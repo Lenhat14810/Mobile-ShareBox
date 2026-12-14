@@ -4,6 +4,7 @@ import androidx.lifecycle.LiveData;
 import androidx.lifecycle.MutableLiveData;
 import androidx.lifecycle.ViewModel;
 import com.example.shareboxapp.R;
+import com.example.shareboxapp.ui.notifications.ShareBoxSystemNotifier;
 import com.example.shareboxapp.data.supabase.SupabaseDataRepository;
 import com.example.shareboxapp.data.supabase.SupabaseDataRepository.ChatHistory;
 import com.example.shareboxapp.data.supabase.SupabaseDataRepository.ChatImageSource;
@@ -40,6 +41,16 @@ public final class ShareBoxViewModel extends ViewModel {
     private SupabaseDataRepository data;
     private SupabaseDataRepository.Catalog catalog;
     private SupabaseDataRepository.Inbox inbox;
+    private final ShareBoxSystemNotifier systemNotifier = new ShareBoxSystemNotifier();
+    private int noticeRequest, noticeApplied;
+
+    public Notice notificationTarget(String remote) {
+        if (inbox == null) return null;
+        for (Notice notice : inbox.notices) {
+            if (remote.equals(inbox.noticeIds.get(notice.id))) return notice;
+        }
+        return null;
+    }
 
     private final MutableLiveData<State> live = new MutableLiveData<>(state);
     private final MutableLiveData<Integer> cloud = new MutableLiveData<>(0);
@@ -107,6 +118,7 @@ public final class ShareBoxViewModel extends ViewModel {
     public int chatHistoryError(int id) { return chatController.chatHistoryError(id); }
     public boolean chatReadNeedsRetry(int id) { return chatController.chatReadNeedsRetry(id); }
     public boolean loadingChatHistory(int id) { return chatController.loadingChatHistory(id); }
+    public int quickReplies(int id) { return chatController.quickReplies(id); }
     public boolean chatOwner(int id) { return chatController.chatOwner(id); }
     public Integer chatTransaction(int id) { return chatController.chatTransaction(id); }
     public boolean loadingChatRent(int id) { return chatController.loadingChatRent(id); }
@@ -239,6 +251,7 @@ public final class ShareBoxViewModel extends ViewModel {
     public List<Recommendation> recommendations(Message reply) { return assistantController.recommendations(reply); }
     public boolean canRetryAssistant() { return assistantController.canRetry(); }
     public int assistantError() { return assistantController.error(); }
+    public void availableNow() { assistantController.availableNow(); }
     public boolean ask(String input) { return assistantController.ask(input); }
     public void retryAssistant() { assistantController.retry(); }
     public void openRecommendation(Recommendation item, IntConsumer opened, Runnable unavailable) {
@@ -292,10 +305,13 @@ public final class ShareBoxViewModel extends ViewModel {
     private void refreshNotifications(Consumer<Boolean> done) {
         SupabaseDataRepository source = data;
         String uid = sessionUid;
+        int request = ++noticeRequest;
         auth.loadData(uid, token -> source.notifications(token, uid), (value, error) -> {
             if (source != data) return;
-            if (error == null) {
+            if (error == null && request > noticeApplied) {
+                noticeApplied = request;
                 inbox = value;
+                systemNotifier.sync(auth.getApplication(), value);
                 state.notices.clear(); state.notices.addAll(value.notices);
             }
             done.accept(error == null);
@@ -348,15 +364,43 @@ public final class ShareBoxViewModel extends ViewModel {
         chatController.reloadChats();
     }
 
+    public void bookedRanges(int id, Consumer<List<BookedRange>> done) {
+        SupabaseDataRepository source = data;
+        String uid = sessionUid;
+        String product = catalog == null ? null : catalog.productIds.get(id);
+        if (source == null || uid == null || auth == null || product == null) {
+            done.accept(null);
+            return;
+        }
+        auth.loadData(uid, token -> source.bookedRanges(token, product), (ranges, error) -> {
+            if (source == data && uid.equals(sessionUid)) done.accept(error == null ? ranges : null);
+        });
+    }
+
+    public FinanceSummary financeSummary;
+    public boolean financeFailed;
+    private int financeVersion;
+
     public void refreshFinance() {
         SupabaseDataRepository source = data;
         String uid = sessionUid;
         if (source == null || auth == null || uid == null) return;
-        auth.loadData(uid, token -> source.finance(token, uid), (value, error) -> {
-            if (source != data) return;
-            if (error == null) { state.entries.clear(); state.entries.addAll(value); }
-            else loadFailed = true;
+        int version = ++financeVersion;
+        financeFailed = false;
+        auth.loadData(uid, source::summary, (value, error) -> {
+            if (source != data || version != financeVersion) return;
+            financeFailed = error != null || value == null;
+            financeSummary = financeFailed ? null : value;
             cloudChanged();
+        });
+    }
+
+    public void financeHistory(Consumer<List<Entry>> done) {
+        SupabaseDataRepository source = data;
+        String uid = sessionUid;
+        if (source == null || uid == null || auth == null) return;
+        auth.loadData(uid, token -> source.finance(token, uid), (entries, error) -> {
+            if (source == data) done.accept(error == null ? entries : null);
         });
     }
 
@@ -373,6 +417,9 @@ public final class ShareBoxViewModel extends ViewModel {
         failedRatings.clear();
         transactionRatings.clear();
         ratingSubmitting.clear();
+        financeSummary = null;
+        financeFailed = false;
+        if (auth != null) systemNotifier.clear(auth.getApplication());
         sessionUid = uid;
         boolean dark = state.dark;
         state = new State();
@@ -562,6 +609,7 @@ public final class ShareBoxViewModel extends ViewModel {
             if (source != data) return;
             if (error != null) { feedback.setValue(R.string.sb_live_operation_failed); return; }
             for (Notice row : state.notices) if (notice == null || row.id == notice.id) row.read = true;
+            systemNotifier.sync(auth.getApplication(), inbox);
             cloudChanged();
         });
     }

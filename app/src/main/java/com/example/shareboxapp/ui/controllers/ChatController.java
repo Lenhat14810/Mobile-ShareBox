@@ -108,6 +108,7 @@ public final class ChatController {
         chatRefreshCallbacks.clear();
         chatMessageRefreshCallbacks.clear();
         chatsFailed = false;
+        checkedRental = null;
         chatHistories.clear();
         historyLoads.clear();
         historyFailures.clear();
@@ -363,6 +364,53 @@ public final class ChatController {
     private boolean mayWrite(int id){
         var thread=stateSupplier.get().chats.get(id);
         return thread!=null && !thread.blocked() && !chatInboxWrites.contains(id) && !chatsFailed;
+    }
+
+    private SupabaseDataRepository.Rental checkedRental;
+    private boolean returning;
+
+    public int quickReplies(int id) {
+        if (chatThreads == null || !chatThreads.ids.containsKey(id) || !mayWrite(id)) return 0;
+        Integer linked = chatTransaction(id);
+        if (linked == null) return replySet(chatOwner(id), "NONE", false, false);
+        var rental = liveRentals.get(linked);
+        if (rental == null) return 0;
+        boolean unpaid = rental.obligations.stream().anyMatch(o -> "PENDING".equals(o.status)
+                && ("RENTAL_FEE".equals(o.type) || "DEPOSIT".equals(o.type)));
+        if ("IN_PROGRESS".equals(rental.status) && checkedRental != rental && activeChat == id && auth != null) {
+            // An early return can already be awaiting the other party's confirmation.
+            checkedRental = rental;
+            returning = false;
+            SupabaseDataRepository source = data;
+            String uid = sessionUid;
+            auth.loadData(uid, token -> source.rentalProgress(token,rental.remoteId,uid), (progress,error) -> {
+                if (data != source || checkedRental != rental || error != null || progress == null) return;
+                returning = progress.ownerReturn || progress.requesterReturn;
+                if (returning && activeChat == id) onStateChanged.run();
+            });
+        }
+        boolean due = !rental.end.isAfter(LocalDate.now(java.time.ZoneId.of("Asia/Ho_Chi_Minh")));
+        return replySet(rental.owner,rental.status,unpaid,due || (checkedRental == rental && returning));
+    }
+
+    static int replySet(boolean owner, String status, boolean unpaid, boolean returning) {
+        switch (status) {
+            case "NONE":
+                return owner ? R.array.sb_reply_owner_new : R.array.sb_reply_guest_new;
+            case "PENDING":
+                return owner ? R.array.sb_reply_owner_pending : R.array.sb_reply_guest_pending;
+            case "ACCEPTED":
+                if (unpaid) return owner ? R.array.sb_reply_owner_unpaid : R.array.sb_reply_guest_unpaid;
+                return owner ? R.array.sb_reply_owner_handover : R.array.sb_reply_guest_handover;
+            case "IN_PROGRESS":
+                if (!returning) return owner ? R.array.sb_reply_owner_active : R.array.sb_reply_guest_active;
+                return owner ? R.array.sb_reply_owner_return : R.array.sb_reply_guest_return;
+            case "OVERDUE":
+                return owner ? R.array.sb_reply_owner_return : R.array.sb_reply_guest_return;
+            case "COMPLETED":
+                return owner ? R.array.sb_reply_owner_done : R.array.sb_reply_guest_done;
+            default: return R.array.sb_reply_neutral;
+        }
     }
 
     public boolean canRequestRent(int id) {

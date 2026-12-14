@@ -84,6 +84,18 @@ public final class ProductDetailFragment extends Page {
         row2.addView(qtyCell, new LinearLayout.LayoutParams(0, -2, 1));
         add(specsCard, row2, 8);
         add(box, specsCard, 10);
+        LinearLayout calendar = panel();
+        add(calendar, title(getString(R.string.sb_bookings)), 0);
+        TextView dates = body(getString(R.string.sb_live_loading));
+        add(calendar, dates, 6);
+        add(box, calendar, 10);
+        if (calendarProduct != p.id) {
+            calendarProduct = p.id;
+            ranges = null;
+        }
+        calendarText = dates;
+        if (ranges != null) showRanges();
+        else if (!loadingDates) loadDates(p.id);
 
         // Thẻ Mô tả sản phẩm
         LinearLayout descCard = panel();
@@ -116,6 +128,49 @@ public final class ProductDetailFragment extends Page {
             footer(getString(R.string.sb_chat_product_owner), true, () -> openChat(p));
         }
         footer(getString(R.string.sb_detail_request), false, () -> shortNote(getString(R.string.sb_live_operation_unavailable)));
+    }
+
+    private int calendarProduct;
+    private TextView calendarText;
+    private boolean loadingDates;
+    private java.util.List<BookedRange> ranges;
+
+    @Override public void onStart() {
+        super.onStart();
+        if (calendarText != null && !loadingDates) loadDates(calendarProduct);
+    }
+
+    @Override public void onDestroyView() {
+        calendarText = null;
+        super.onDestroyView();
+    }
+
+    private void loadDates(int product) {
+        loadingDates = true;
+        calendarText.setText(R.string.sb_live_loading);
+        calendarText.setClickable(false);
+        vm.bookedRanges(product, result -> {
+            loadingDates = false;
+            if (calendarText == null || product != calendarProduct) return;
+            ranges = result;
+            showRanges();
+        });
+    }
+
+    private void showRanges() {
+        if (ranges == null) {
+            calendarText.setText(R.string.sb_live_retry);
+            calendarText.setMinHeight(dp(48));
+            calendarText.setOnClickListener(v -> loadDates(calendarProduct));
+            return;
+        }
+        calendarText.setClickable(false);
+        StringBuilder label = new StringBuilder(getString(ranges.isEmpty() ? R.string.sb_dates_free : R.string.sb_dates_busy));
+        java.time.format.DateTimeFormatter fmt = java.time.format.DateTimeFormatter.ofPattern("dd/MM/uuuu");
+        for (BookedRange range : ranges) {
+            label.append('\n').append(getString(R.string.sb_dates_range,fmt.format(range.start),fmt.format(range.end)));
+        }
+        calendarText.setText(label);
     }
 
     private LinearLayout priceMetricCard(String label, String value, int valueTone, String sub){
