@@ -20,7 +20,6 @@ import java.util.function.IntConsumer;
 import static com.example.shareboxapp.data.Models.money;
 
 public final class ProductCardRenderer {
-    private static final int PINK = 0xffea5578;
     private final Context ctx;
     private final LayoutInflater inflater;
     private final PageWidgets widgets;
@@ -39,6 +38,7 @@ public final class ProductCardRenderer {
     public View render(Product p, boolean grid, boolean wish, Runnable repaint, Bundle pictures,
                        Consumer<Product> onChat, IntConsumer onOpenProduct) {
         CardProductBinding b = CardProductBinding.inflate(inflater);
+        b.getRoot().setClipToOutline(true);
         if (!grid) {
             b.getRoot().setOrientation(LinearLayout.HORIZONTAL);
             b.artFrame.setLayoutParams(new LinearLayout.LayoutParams(widgets.dp(120), widgets.dp(136)));
@@ -62,7 +62,7 @@ public final class ProductCardRenderer {
         b.deposit.setText(p.deposit > 0
                 ? ctx.getString(R.string.sb_product_deposit, money(p.deposit))
                 : ctx.getString(R.string.sb_product_no_deposit));
-        b.location.setText("⌖ " + p.location);
+        b.location.setText(ctx.getString(R.string.sb_card_region,p.location));
         b.quantity.setText(ctx.getString(R.string.sb_product_quantity, p.quantity));
 
         bindFavorite(b.favorite, p, wish ? repaint : null);
@@ -76,7 +76,7 @@ public final class ProductCardRenderer {
         Observer<State> show = updated -> {
             boolean selected = updated.favorites.contains(product.id);
             view.setImageResource(selected ? R.drawable.sb_ic_heart_filled : R.drawable.sb_ic_heart);
-            view.setImageTintList(ColorStateList.valueOf(selected ? PINK : widgets.color(R.color.sb_ink)));
+            view.setImageTintList(ColorStateList.valueOf(selected ? widgets.color(R.color.sb_favorite_selected) : widgets.color(R.color.sb_ink)));
             view.setSelected(selected);
             view.setContentDescription(ctx.getString(
                     selected ? R.string.sb_remove_product_favorite : R.string.sb_add_product_favorite,

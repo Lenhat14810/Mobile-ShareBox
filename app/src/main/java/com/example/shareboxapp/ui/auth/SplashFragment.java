@@ -86,16 +86,16 @@ public final class SplashFragment extends Page {
 
     private void setProgressValue(int value){
         if(bar!=null)bar.setProgress(value);
-        if(percent!=null)percent.setText(value+"%");
+        if(percent!=null)percent.setText(percent.getResources().getString(R.string.sb_splash_progress,value));
     }
 
     private void styleRoundedBar(ProgressBar target){
         GradientDrawable bg=new GradientDrawable();
-        bg.setColor(0x40FFFFFF);
+        bg.setColor(color(R.color.sb_splash_track));
         bg.setCornerRadius(dp(100));
 
         GradientDrawable fill=new GradientDrawable();
-        fill.setColor(WHITE);
+        fill.setColor(color(R.color.white));
         fill.setCornerRadius(dp(100));
         ClipDrawable clip=new ClipDrawable(fill,Gravity.START,ClipDrawable.HORIZONTAL);
 

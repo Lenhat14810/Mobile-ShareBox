@@ -75,7 +75,8 @@ android {
         }
         release {
             optimization {
-                enable = false
+                // AGP 9.3 enables R8 and resource optimization together.
+                enable = true
             }
         }
     }
