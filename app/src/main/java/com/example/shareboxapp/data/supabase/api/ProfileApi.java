@@ -24,7 +24,7 @@ import static com.example.shareboxapp.data.supabase.api.ApiResponse.body;
 import static com.example.shareboxapp.data.supabase.api.ApiResponse.execute;
 
 public final class ProfileApi {
-    private static final String PROFILE_COLUMNS = "id,display_name,avatar_url,region,bio,rating_average,rating_count";
+    private static final String PROFILE_COLUMNS = "id,display_name,avatar_url,region,bio,rating_average,rating_count,is_admin";
     private static final int PROFILE_BATCH_SIZE = 100;
     private static final Routes ROUTES = SupabaseClient.REST.create(Routes.class);
 

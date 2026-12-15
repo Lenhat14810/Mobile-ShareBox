@@ -178,6 +178,7 @@ public final class MainActivity extends AppCompatActivity {
     }
 
     private boolean accessible(int destination) {
+        if (destination == R.id.admin_disputes) return authSession.isAdmin();
         if (destination == R.id.verify_email) {
             return authSession.current().stage == SupabaseSessionViewModel.Stage.VERIFY_EMAIL;
         }

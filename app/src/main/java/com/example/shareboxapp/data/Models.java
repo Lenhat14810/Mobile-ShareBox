@@ -68,7 +68,12 @@ public final class Models {
         public Profile(String name,String email,String phone,String area,String bio,String photo) {
             this(name,email,phone,area,bio,photo,null);
         }
+        public final boolean isAdmin;
         public Profile(String name,String email,String phone,String area,String bio,String photo,UserRating rating) {
+            this(name,email,phone,area,bio,photo,rating,false);
+        }
+        public Profile(String name,String email,String phone,String area,String bio,String photo,UserRating rating,boolean isAdmin) {
+            this.isAdmin=isAdmin;
             this.name=name; this.email=email; this.phone=phone; this.area=area; this.bio=bio; this.photo=photo;
             this.rating=rating;
         }

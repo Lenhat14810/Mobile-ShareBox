@@ -385,7 +385,7 @@ public final class SupabaseSessionRepository {
         double average = result.optDouble("rating_average");
         UserRating rating = count > 0 && average >= 1 && average <= 5 ? new UserRating(average, count) : null;
         return new Account(uid, new Profile(name.isEmpty() ? email : name, email, "",
-                value(result, "region"), value(result, "bio"), result.isNull("avatar_url")?null:result.getString("avatar_url"), rating));
+                value(result, "region"), value(result, "bio"), result.isNull("avatar_url")?null:result.getString("avatar_url"), rating, result.optBoolean("is_admin",false)));
     }
 
     private String authorization() throws Exception {

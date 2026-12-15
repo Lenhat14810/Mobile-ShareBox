@@ -67,6 +67,10 @@ public final class ProfileFragment extends AccountPage {
         add(frame.content, statsRow, 10);
 
         // 3. Nhóm menu Hoạt động chia sẻ
+        if (state.profile.isAdmin) {
+            add(frame.content,button(getString(R.string.sb_admin_center),true,
+                    () -> open(R.id.admin_disputes)),14);
+        }
         add(frame.content, meta("HOẠT ĐỘNG CHIA SẺ"), 14);
         LinearLayout activityMenu = panel();
         activityMenu.setPadding(dp(5), dp(2), dp(5), dp(2));

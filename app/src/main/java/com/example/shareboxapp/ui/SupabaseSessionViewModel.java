@@ -80,6 +80,11 @@ public final class SupabaseSessionViewModel extends AndroidViewModel {
     }
 
     public LiveData<State> observe() { return state; }
+    public boolean isAdmin() {
+        State s = current();
+        return s.stage == Stage.READY && s.account != null && s.account.profile.isAdmin;
+    }
+
     public State current() { return state.getValue(); }
 
     public <T> void loadData(String uid, SupabaseSessionRepository.AuthenticatedWork<T> work, Completion<T> done) {

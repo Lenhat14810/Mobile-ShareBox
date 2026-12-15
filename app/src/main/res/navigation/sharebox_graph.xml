@@ -21,4 +21,5 @@
     <fragment android:id="@+id/create_product" android:name="com.example.shareboxapp.ui.listing.ListingEditorFragment" android:label="create_product"/>
     <fragment android:id="@+id/settings" android:name="com.example.shareboxapp.ui.account.SettingsFragment" android:label="settings"/>
     <fragment android:id="@+id/states" android:name="com.example.shareboxapp.ui.catalog.ExploreFragment" android:label="states"/>
+    <fragment android:id="@+id/admin_disputes" android:name="com.example.shareboxapp.ui.account.AdminDisputesFragment" android:label="@string/sb_admin_title"/>
 </navigation>
