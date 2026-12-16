@@ -18,6 +18,7 @@ import android.widget.TextView;
 import androidx.appcompat.content.res.AppCompatResources;
 import androidx.core.view.ViewCompat;
 import com.example.shareboxapp.R;
+import com.example.shareboxapp.ui.VoiceInputController;
 import com.example.shareboxapp.databinding.ComponentHomeHeroBinding;
 import com.example.shareboxapp.ui.Page;
 import com.example.shareboxapp.ui.components.FloatingAiBotHelper;
@@ -31,6 +32,8 @@ import static com.example.shareboxapp.ui.catalog.CatalogSearch.available;
 
 public final class HomeFragment extends Page {
     private FloatingAiBotHelper aiBot;
+
+    private final VoiceInputController voice = new VoiceInputController(this);
 
     public HomeFragment(){super(R.layout.screen_home);}
 
@@ -47,9 +50,12 @@ public final class HomeFragment extends Page {
 
         LinearLayout suggestions = col(), results = col();
         final EditText[] searchInput = {null};
+        final boolean[] submitting = {false};
         final Consumer<String> submit = query -> {
             if(searchInput[0] != null && !value(searchInput[0]).equals(query)){
+                submitting[0] = true;
                 searchInput[0].setText(query);
+                submitting[0] = false;
                 searchInput[0].setSelection(query.length());
             }
             memory.putString("query", query);
@@ -61,8 +67,9 @@ public final class HomeFragment extends Page {
         LinearLayout bar = searchBar(frame.content, getString(R.string.sb_product_search_hint), memory.getString("query", ""), query -> {
             memory.putString("query", query);
             if(query.isEmpty()){memory.remove("committed"); results.removeAllViews();}
-            suggest(suggestions, query, submit);
+            if (!submitting[0]) suggest(suggestions, query, submit);
         }, submit);
+        voice.attachSearch(bar, vm, submit);
         searchInput[0] = (EditText) bar.getChildAt(1);
         bar.getChildAt(1).setOnFocusChangeListener((v, focus) -> {if(focus) suggest(suggestions, memory.getString("query", ""), submit);});
         frame.content.setFocusableInTouchMode(true);

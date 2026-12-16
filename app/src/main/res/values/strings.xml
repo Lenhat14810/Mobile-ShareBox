@@ -434,4 +434,17 @@
     <string name="sb_admin_failed">Không thể xác nhận kết quả. Hãy tải lại hồ sơ trước khi thử lại.</string>
     <string name="sb_admin_image_failed">Không thể mở ảnh chứng cứ.</string>
     <string name="sb_admin_refresh">Tải lại hồ sơ</string>
+    <string name="voice_search">Tìm sản phẩm bằng giọng nói</string>
+    <string name="voice_assistant">Nói yêu cầu với trợ lý AI</string>
+    <string name="voice_listening">Đang nghe…</string>
+    <string name="voice_prompt">Hãy nói yêu cầu của bạn bằng tiếng Việt.</string>
+    <string name="voice_finish">Dừng nghe</string>
+    <string name="voice_cancel">Hủy</string>
+    <string name="voice_allow">Tiếp tục</string>
+    <string name="voice_reason">ShareBox cần dùng mic để chuyển lời nói thành văn bản. Dịch vụ nhận dạng của thiết bị có thể xử lý âm thanh trực tuyến.</string>
+    <string name="voice_denied">Mic chưa được cấp quyền. Hãy bật mic trong Cài đặt.</string>
+    <string name="voice_empty">Chưa nghe rõ. Hãy thử nói lại hoặc nhập bằng bàn phím.</string>
+    <string name="voice_missing">Không thể nhận dạng giọng nói. Hãy kiểm tra dịch vụ giọng nói và kết nối mạng.</string>
+    <string name="voice_wait">Trợ lý chưa sẵn sàng. Vui lòng thử lại sau.</string>
+    <string name="voice_dates">Còn trống từ %1$s đến %2$s</string>
 </resources>

@@ -8,6 +8,7 @@ import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import com.example.shareboxapp.R;
+import com.example.shareboxapp.ui.VoiceInputController;
 import com.example.shareboxapp.data.supabase.SupabaseDataRepository.Recommendation;
 import com.example.shareboxapp.databinding.ComponentComposerBinding;
 import com.example.shareboxapp.ui.ShareBoxViewModel;
@@ -18,6 +19,8 @@ import static com.example.shareboxapp.data.Models.*;
 public final class AiChatFragment extends ConversationPage {
     private boolean observed;
     private ComponentComposerBinding composer;
+
+    private final VoiceInputController voice = new VoiceInputController(this);
 
     public AiChatFragment(){super(R.layout.screen_ai_chat);}
 
@@ -44,6 +47,15 @@ public final class AiChatFragment extends ConversationPage {
             if(action != EditorInfo.IME_ACTION_SEND) return false;
             submit();
             return true;
+        });
+        voice.attachAssistant(composer.getRoot(), query -> {
+            if (state.assistantBusy) {
+                shortNote(getString(R.string.voice_wait));
+            } else if (query.codePointCount(0, query.length()) > ShareBoxViewModel.MAX_ASSISTANT_MESSAGE_LENGTH) {
+                shortNote(getString(R.string.sb_ai_message_too_long, ShareBoxViewModel.MAX_ASSISTANT_MESSAGE_LENGTH));
+            } else if (!vm.ask(query)) {
+                shortNote(getString(R.string.voice_wait));
+            }
         });
         composer.sendMessage.setOnClickListener(view -> submit());
         String area = state.profile.area;
@@ -155,7 +167,12 @@ public final class AiChatFragment extends ConversationPage {
         int label = free ? R.string.sb_smart_free
                 : today && item.availability == Recommendation.Availability.BUSY
                 ? R.string.sb_smart_busy : R.string.sb_smart_unknown;
-        add(card,text(getString(label),13,free ? R.color.sb_success : R.color.sb_muted,true),6);
+        String schedule = getString(label);
+        if (free && item.from != null) {
+            java.time.format.DateTimeFormatter fmt = java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy", java.util.Locale.ROOT);
+            schedule = getString(R.string.voice_dates, item.from.format(fmt), item.through.format(fmt));
+        }
+        add(card,text(schedule,13,free ? R.color.sb_success : R.color.sb_muted,true),6);
 
         if(item.reason != null && !item.reason.isEmpty()){
             TextView reason = meta(item.reason);

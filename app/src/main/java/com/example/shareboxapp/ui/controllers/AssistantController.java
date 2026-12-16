@@ -69,6 +69,15 @@ public final class AssistantController {
         updates.setValue((current == null ? 0 : current) + 1);
     }
 
+    public boolean askCatalog(String input) {
+        if (stateSupplier.get().assistantBusy) return false;
+        JSONObject previous = criteria;
+        criteria = new JSONObject();
+        if (ask(input)) return true;
+        criteria = previous;
+        return false;
+    }
+
     public boolean ask(String input) {
         String question = input.trim();
         State state = stateSupplier.get();

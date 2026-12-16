@@ -1,0 +1,4 @@
+<ImageButton xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="@dimen/sb_touch_target" android:layout_height="@dimen/sb_touch_target"
+    android:background="@null" android:foreground="?attr/selectableItemBackgroundBorderless"
+    android:contentDescription="@string/voice_search" android:src="@drawable/ic_mic" />

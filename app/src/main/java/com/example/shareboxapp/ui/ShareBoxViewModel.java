@@ -252,6 +252,7 @@ public final class ShareBoxViewModel extends ViewModel {
     public boolean canRetryAssistant() { return assistantController.canRetry(); }
     public int assistantError() { return assistantController.error(); }
     public void availableNow() { assistantController.availableNow(); }
+    public boolean askCatalog(String input) { return assistantController.askCatalog(input); }
     public boolean ask(String input) { return assistantController.ask(input); }
     public void retryAssistant() { assistantController.retry(); }
     public void openRecommendation(Recommendation item, IntConsumer opened, Runnable unavailable) {

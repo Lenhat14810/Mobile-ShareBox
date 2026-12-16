@@ -41,9 +41,12 @@ public final class SupabaseDataRepository {
 
         public enum Availability { FREE, BUSY, UNKNOWN }
         public final Availability availability;
-        public final LocalDate checkedDay;
+        public final LocalDate checkedDay, from, through;
 
-        Recommendation(String remoteId,String reason,Product product,Availability availability,LocalDate checkedDay){
+        Recommendation(String remoteId,String reason,Product product,Availability availability,LocalDate checkedDay,
+                       LocalDate from, LocalDate through){
+            this.from = from;
+            this.through = through;
             this.availability = availability;
             this.checkedDay = checkedDay;
             this.remoteId=remoteId;
@@ -641,8 +644,35 @@ public final class SupabaseDataRepository {
         return result;
     }
 
+    // Spell out abbreviated spoken VND amounts for the recommendation service.
+    private static String explicitBudget(String question) {
+        var amount = java.util.regex.Pattern.compile(
+                "(?iu)(?<![\\d.,])([0-9]{1,3}(?:[.,][0-9]{1,3})?)\\s*(triệu|nghìn|ngàn|k)\\b(?!\\s*(?:rưỡi|[0-9]))")
+                .matcher(question);
+        StringBuffer result = new StringBuffer();
+        while (amount.find()) {
+            int shift = amount.group(2).equalsIgnoreCase("triệu") ? 6 : 3;
+            String digits = new java.math.BigDecimal(amount.group(1).replace(',', '.'))
+                    .movePointRight(shift).toBigIntegerExact().toString();
+            amount.appendReplacement(result, digits);
+        }
+        return amount.appendTail(result).toString();
+    }
+
     public Recommendations recommend(String auth,String uid,String question,JSONObject context) throws Exception {
-        var response=RecommendationsApi.recommend(auth,question,context);
+        LocalDate today = LocalDate.now(ZoneId.of("Asia/Ho_Chi_Minh"));
+        String normalized = com.example.shareboxapp.data.Models.search(question);
+        LocalDate from = null, through = null;
+        if (normalized.contains("cuoi tuan")) {
+            LocalDate sunday = today.with(java.time.temporal.TemporalAdjusters.nextOrSame(java.time.DayOfWeek.SUNDAY));
+            through = normalized.contains("tuan sau") ? sunday.plusWeeks(1) : sunday;
+            from = through.equals(today) ? today : through.minusDays(1);
+        } else if (normalized.contains("ngay mai") || normalized.contains("hom nay")
+                || normalized.contains("bay gio") || normalized.contains("hien tai")) {
+            from = normalized.contains("hom nay") || !normalized.contains("ngay mai") ? today : today.plusDays(1);
+            through = normalized.contains("ngay mai") ? today.plusDays(1) : from;
+        }
+        var response=RecommendationsApi.recommend(auth,explicitBudget(question),context);
         List<Recommendation> matches=new ArrayList<>();
         if(!response.matches.isEmpty()){
             var products=publishedProducts(auth,uid,response.matches.keySet());
@@ -651,7 +681,10 @@ public final class SupabaseDataRepository {
                 var candidate=match.getValue();
                 if(product!=null&&candidate.title.equals(product.name)&&candidate.region.equals(product.location)
                         &&candidate.rate==product.rate){
-                    matches.add(withAvailability(auth,match.getKey(),candidate.reason,product));
+                    Recommendation item = withAvailability(auth,match.getKey(),candidate.reason,product,from,through);
+                    if (from != null && item.availability == Recommendation.Availability.UNKNOWN)
+                        throw new java.io.IOException("Availability unavailable");
+                    if (from == null || item.availability == Recommendation.Availability.FREE) matches.add(item);
                 }
             }
         }
@@ -659,11 +692,11 @@ public final class SupabaseDataRepository {
         return new Recommendations(status,response.criteria,matches);
     }
 
-    private Recommendation withAvailability(String auth, String remote, String reason, Product product) throws Exception {
+    private Recommendation withAvailability(String auth, String remote, String reason, Product product, LocalDate from, LocalDate through) throws Exception {
         LocalDate today = LocalDate.now(ZoneId.of("Asia/Ho_Chi_Minh"));
         Recommendation.Availability availability;
         try {
-            boolean busy = bookedRanges(auth, remote).stream().anyMatch(r -> r.overlaps(today,today.plusDays(1)));
+            boolean busy = bookedRanges(auth, remote).stream().anyMatch(r -> r.overlaps(from == null ? today : from, through == null ? today.plusDays(1) : through));
             availability = busy ? Recommendation.Availability.BUSY : Recommendation.Availability.FREE;
         } catch (ApiFailure failure) {
             if (failure.status == 401) throw failure;
@@ -671,14 +704,14 @@ public final class SupabaseDataRepository {
         } catch (IOException | JSONException failure) {
             availability = Recommendation.Availability.UNKNOWN;
         }
-        return new Recommendation(remote,reason,product,availability,today);
+        return new Recommendation(remote,reason,product,availability,today,from,through);
     }
 
     public List<Recommendation> availableNow(String auth, String uid, Set<String> candidates) throws Exception {
         List<Recommendation> result = new ArrayList<>();
         if (candidates.isEmpty()) return result;
         for (var item : publishedProducts(auth,uid,candidates).entrySet()) {
-            Recommendation checked = withAvailability(auth,item.getKey(),null,item.getValue());
+            Recommendation checked = withAvailability(auth,item.getKey(),null,item.getValue(),null,null);
             if (checked.availability == Recommendation.Availability.FREE) result.add(checked);
             if (result.size() == 3) break;
         }

@@ -15,6 +15,7 @@ import androidx.recyclerview.widget.ConcatAdapter;
 import androidx.recyclerview.widget.GridLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 import com.example.shareboxapp.R;
+import com.example.shareboxapp.ui.VoiceInputController;
 import com.example.shareboxapp.data.ListingFilters.Condition;
 import com.example.shareboxapp.data.ListingFilters.Location;
 import com.example.shareboxapp.data.ListingFilters.PriceRange;
@@ -46,6 +47,8 @@ public final class ExploreFragment extends Page {
     private ConcatAdapter resultsAdapter;
     private RecyclerView.Adapter<?> cards;
     private boolean emptyResults;
+    private final VoiceInputController voice = new VoiceInputController(this);
+
     public ExploreFragment(){super(R.layout.screen_explore);}
     @Override public void onStart(){
         super.onStart();
@@ -54,8 +57,13 @@ public final class ExploreFragment extends Page {
     @Override protected void reloadPage(Consumer<Boolean> done){vm.refreshCatalog(done);}
     @Override protected void render(){
         frame.above.setPadding(dp(16),dp(12),dp(16),dp(3));
-        searchBar(frame.above,getString(R.string.sb_product_search_hint),memory.getString("query",""),
+        LinearLayout search = searchBar(frame.above,getString(R.string.sb_product_search_hint),memory.getString("query",""),
                 s->{memory.putString("query",s);results();},null);
+        voice.attachSearch(search, vm, query -> {
+            android.widget.EditText field = (android.widget.EditText) search.getChildAt(1);
+            field.setText(query);
+            field.setSelection(query.length());
+        });
         cardPictures=memory.getBundle("card_pictures");
         if(cardPictures==null){
             cardPictures=new Bundle();
