@@ -44,6 +44,7 @@ import static com.example.shareboxapp.data.Models.*;
 
 public final class BoxChatFragment extends ConversationPage {
     private ComponentComposerBinding liveComposer;
+    private View sendProgress;
     private TextView peerAction, peerRating, historyStatus, historyRetry, older, sending, transaction;
     private LinearLayout preview, replyBar;
     private int replySet;
@@ -98,10 +99,7 @@ public final class BoxChatFragment extends ConversationPage {
         header(thread.name);
 
         // Thêm avatar nhỏ cạnh tiêu đề trên Header
-        TextView peerAvatar=avatar(thread.initials);
-        peerAvatar.setTextSize(13);
-        peerAvatar.setBackground(shape(color(R.color.sb_inbox_avatar_surface),100));
-        peerAvatar.setTextColor(color(R.color.sb_inbox_avatar_ink));
+        View peerAvatar=portrait(thread.initials,thread.avatarUrl,34);
         LinearLayout.LayoutParams avatarLp=new LinearLayout.LayoutParams(dp(34),dp(34));
         avatarLp.setMarginStart(dp(8));
         frame.header.addView(peerAvatar,1,avatarLp);
@@ -317,9 +315,10 @@ public final class BoxChatFragment extends ConversationPage {
     private void renderLiveComposer(){
         preview=col();
         add(frame.footer,preview,3);
-        sending=meta(getString(R.string.sb_chat_sending));
+        sending=meta(getString(R.string.sb_chat_attachment_import_failed));
         sending.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         add(frame.footer,sending,3);
+        sendProgress=inlineLoading(frame.footer,3);
         liveComposer=ComponentComposerBinding.inflate(getLayoutInflater(),frame.footer,false);
         EditText input=liveComposer.messageInput;
         input.setText(memory.getString("draft",""));
@@ -574,18 +573,8 @@ public final class BoxChatFragment extends ConversationPage {
         liveComposer.attachImage.setEnabled(allowed&&!blocked&&!busy&&!sealed&&!preparing);
         liveComposer.messageInput.setEnabled(allowed&&!blocked&&!busy&&!sealed);
         updateReplies(allowed && !blocked && !busy && !sealed && !preparing);
-        List<String> selected=memory.getStringArrayList("attachmentUris");
-        int completed=vm.uploadedChatImages(itemId());
-        if(preparing){
-            sending.setText(R.string.sb_chat_attachment_preparing);
-        }else if(busy&&selected!=null&&completed<selected.size()){
-            sending.setText(getString(R.string.sb_chat_upload_progress,completed,selected.size()));
-        }else if(!busy&&importFailed){
-            sending.setText(R.string.sb_chat_attachment_import_failed);
-        }else{
-            sending.setText(R.string.sb_chat_sending);
-        }
-        sending.setVisibility(busy||preparing||importFailed?View.VISIBLE:View.GONE);
+        sendProgress.setVisibility(busy||preparing?View.VISIBLE:View.GONE);
+        sending.setVisibility(!busy&&!preparing&&importFailed?View.VISIBLE:View.GONE);
         renderPreview(busy||preparing);
         boolean linked=vm.chatTransaction(itemId())!=null;
         transaction.setVisibility(linked || vm.canRequestRent(itemId()) ? View.VISIBLE : View.GONE);
@@ -600,6 +589,7 @@ public final class BoxChatFragment extends ConversationPage {
         if(status!=0)historyStatus.setText(status);
 
         ChatHistory history=vm.chatHistory(itemId());
+        pageLoading(vm.updatingInbox() || (history==null&&error==0));
         older.setVisibility(history!=null&&history.hasOlder?View.VISIBLE:View.GONE);
         older.setEnabled(!vm.loadingChatHistory(itemId()));
         if(history!=null&&history==renderedHistory)return;
@@ -610,7 +600,6 @@ public final class BoxChatFragment extends ConversationPage {
             frame.scroll.setVisibility(View.VISIBLE);
             if(history!=null)empty(frame.content,"◇","Bắt đầu trò chuyện",
                     "Hãy hỏi chủ đồ về lịch trống và tiền đặt cọc.","",null);
-            else if(error==0)add(frame.content,meta(getString(R.string.sb_live_loading)),8);
             renderedHistory=history;
             return;
         }

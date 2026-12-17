@@ -26,7 +26,8 @@ public final class InboxFragment extends Page {
     }
     @Override protected void reloadPage(Consumer<Boolean> done){vm.reloadChats(done);}
     @Override protected void render(){
-        frame.above.setPadding(dp(16),dp(16),dp(16),dp(5));
+        weight(tabHeader(), text(getString(R.string.sb_tab_chat_title), 20, R.color.sb_ink, true));
+        frame.above.setPadding(dp(16),dp(10),dp(16),dp(5));
         LinearLayout ai=panel();ai.setBackgroundResource(R.drawable.sb_gradient);
         TextView name=title("✧   ShareBox AI");name.setTextColor(WHITE);add(ai,name,0);
         TextView assistant=meta("Trợ lý tự động – tìm đồ, so sánh giá thuê");assistant.setTextColor(0xffe5edff);add(ai,assistant,5);
@@ -52,11 +53,12 @@ public final class InboxFragment extends Page {
             Product p=state.product(c.productId);
             return search(c.name+" "+(p==null?"":p.name)).contains(q);
         }).collect(Collectors.toList());
+        pageLoading(vm.updatingInbox());
         frame.content.removeAllViews();
         if(vm.chatsFailed()){
             add(frame.content,button(getString(R.string.sb_live_retry),false,vm::reloadChats),6);
         }else if(data.isEmpty()&&vm.loadingChats()){
-            add(frame.content,meta(getString(R.string.sb_live_loading)),6);
+            pageLoading(true);
         }
         if(data.isEmpty()){
             frame.items.setVisibility(View.GONE);frame.scroll.setVisibility(View.VISIBLE);
@@ -74,16 +76,9 @@ public final class InboxFragment extends Page {
         Message latest=c.preview!=null?c.preview:c.latest();
         LinearLayout panel=panel(), row=row();
         panel.setPaddingRelative(dp(10),dp(3),dp(10),dp(3));
-        if(product!=null){
-            ImageView thumbnail=image(product.art,cover(product),false);
-            thumbnail.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-            row.addView(thumbnail,new LinearLayout.LayoutParams(dp(48),dp(48)));
-        }else{
-            TextView participant=avatar(c.initials);
-            participant.setBackground(shape(color(R.color.sb_inbox_avatar_surface),100));
-            participant.setTextColor(color(R.color.sb_inbox_avatar_ink));
-            row.addView(participant);
-        }
+        View participant = portrait(c.initials, c.avatarUrl, 48);
+        participant.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
+        row.addView(participant);
         LinearLayout words=col();
         words.setPaddingRelative(dp(8),0,0,0);
         LinearLayout actions=row();

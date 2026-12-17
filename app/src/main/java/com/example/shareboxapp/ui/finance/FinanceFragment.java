@@ -67,7 +67,7 @@ public final class FinanceFragment extends Page {
             return;
         }
         if (summary == null) {
-            add(box,meta(getString(R.string.sb_live_loading)),8);
+            pageLoading(true);
             return;
         }
         LinearLayout totals = panel();
@@ -89,7 +89,7 @@ public final class FinanceFragment extends Page {
         if (period != 0) {
             if (history == null) {
                 if (!fetching) loadHistory();
-                add(box,meta(getString(R.string.sb_live_loading)),8);
+                inlineLoading(box,8);
                 return;
             }
             LocalDate today=LocalDate.now();

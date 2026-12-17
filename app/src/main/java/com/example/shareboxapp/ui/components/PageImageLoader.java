@@ -68,6 +68,29 @@ public final class PageImageLoader {
                 }
             };
 
+    private static final android.util.LruCache<String, Bitmap> AVATARS =
+            new android.util.LruCache<>(32);
+    private static int avatarGeneration;
+
+    public static void keepSelection(String selection, String uploaded) {
+        Bitmap preview = AVATARS.remove(selection);
+        if (preview != null && uploaded != null) AVATARS.put(uploaded, preview);
+    }
+
+    public static void forgetAvatar(String source) {
+        if (source != null) {
+            avatarGeneration++;
+            AVATARS.remove(source);
+        }
+    }
+
+    public static void loadAvatar(ImageView target, String source) {
+        target.setTag(source);
+        Bitmap cached = AVATARS.get(source);
+        if (cached != null) target.setImageBitmap(cached);
+        else decode(target, source, null, true);
+    }
+
     public static void loadProduct(ImageView target, String source, Art art) {
         boolean empty = source == null || source.isEmpty();
         int pad = empty ? target.getResources().getDimensionPixelSize(R.dimen.sb_product_fallback_padding) : 0;
@@ -90,17 +113,18 @@ public final class PageImageLoader {
         }
         if (same && target.getDrawable() != null) return;
         target.setImageDrawable(null);
-        decode(target, source, path);
+        decode(target, source, path, false);
     }
 
     public static void load(ImageView target, String source, int fallback) {
         target.setTag(source);
         target.setImageResource(fallback);
         if (source == null || source.isEmpty()) return;
-        decode(target, source, null);
+        decode(target, source, null, false);
     }
 
-    private static void decode(ImageView target, String source, String path) {
+    private static void decode(ImageView target, String source, String path, boolean avatar) {
+        int generation = avatarGeneration;
         Context ctx = target.getContext().getApplicationContext();
         IMAGES.execute(() -> {
             Bitmap result = null;
@@ -132,12 +156,18 @@ public final class PageImageLoader {
                     }
                 }
             } catch (Exception ignored) { /* Giữ ảnh minh họa mặc định khi URI không truy cập được */ }
+            if (avatar && result != null) {
+                int size = Math.min(256, Math.min(result.getWidth(), result.getHeight()));
+                result = android.media.ThumbnailUtils.extractThumbnail(result, size, size);
+            }
             final Bitmap bitmap = result;
             if (bitmap != null && path != null && path.equals(StorageApi.cachedGalleryPath(source))) {
                 PHOTOS.put(path, new Photo(source, bitmap));
             }
             target.post(() -> {
+                if (avatar && generation != avatarGeneration) return;
                 if (bitmap != null && source.equals(target.getTag())) {
+                    if (avatar) AVATARS.put(source, bitmap);
                     target.setImageBitmap(bitmap);
                 }
             });

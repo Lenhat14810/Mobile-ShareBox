@@ -88,14 +88,15 @@ public final class Models {
     }
     public static final class Conversation {
         public final int id, productId;
-        public final String name, initials;
+        public final String name, initials, avatarUrl;
         public final Message preview;
         public final List<Message> messages = new ArrayList<>();
         public final boolean hiddenInInbox, blockedByMe, blockedByOther;
         public final UserRating reputation;
         public boolean blocked(){return blockedByMe || blockedByOther;}
         public int unread;
-        public Conversation(int id,int productId,String name,String initials,int unread,Message preview,boolean hiddenInInbox,boolean blockedByMe,boolean blockedByOther,UserRating reputation){
+        public Conversation(int id,int productId,String name,String initials,int unread,Message preview,boolean hiddenInInbox,boolean blockedByMe,boolean blockedByOther,UserRating reputation,String avatarUrl){
+            this.avatarUrl=avatarUrl;
             this.id=id;this.productId=productId;this.name=name;this.initials=initials;this.unread=unread;
             this.preview=preview;
             this.hiddenInInbox=hiddenInInbox;this.blockedByMe=blockedByMe;

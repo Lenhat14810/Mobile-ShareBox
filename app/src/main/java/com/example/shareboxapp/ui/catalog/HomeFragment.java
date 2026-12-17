@@ -12,7 +12,6 @@ import android.view.View;
 import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.ImageButton;
-import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import androidx.appcompat.content.res.AppCompatResources;
@@ -45,7 +44,6 @@ public final class HomeFragment extends Page {
     @Override protected void reloadPage(Consumer<Boolean> done){vm.refreshHome(done);}
 
     @Override protected void render(){
-        if(aiBot != null) aiBot.detach();
         homeHeader();
 
         LinearLayout suggestions = col(), results = col();
@@ -86,8 +84,8 @@ public final class HomeFragment extends Page {
                 .sorted(Comparator.comparing((Product p) -> p.posted).reversed()).collect(Collectors.toList()));
         featured("Khám phá thêm", products.stream().filter(p -> !p.hot() && !p.recent()).collect(Collectors.toList()));
 
-        if(host.showsHomeAiShortcut()){
-            if(aiBot == null) aiBot = new FloatingAiBotHelper(requireContext(), this, memory, () -> open(R.id.ai_chat));
+        if(aiBot == null && host.showsHomeAiShortcut()){
+            aiBot = new FloatingAiBotHelper(requireContext(), this, memory, () -> open(R.id.ai_chat));
             aiBot.attach(frame.getRoot());
         }
     }
@@ -101,22 +99,9 @@ public final class HomeFragment extends Page {
     }
 
     private void homeHeader(){
-        LinearLayout header = frame.header;
+        LinearLayout header = tabHeader();
         int touchTarget = getResources().getDimensionPixelSize(R.dimen.sb_touch_target);
-        header.setLayoutParams(new LinearLayout.LayoutParams(-1, -2));
-        header.setMinimumHeight(0);
-        header.setPaddingRelative(dp(8), dp(4), dp(8), dp(4));
-        header.setBackgroundResource(R.drawable.sb_home_header);
-        header.setElevation(0);
-        header.setVisibility(View.VISIBLE);
-
-        View avatar = avatar(initials(state.profile.name));
-        if(state.profile.photo != null){
-            ImageView photo = image(Art.CAMERA, state.profile.photo, false);
-            photo.setPadding(0, 0, 0, 0);
-            photo.setScaleType(ImageView.ScaleType.CENTER_CROP);
-            avatar = photo;
-        }
+        View avatar = portrait(initials(state.profile.name), state.profile.photo, 48);
         click(avatar, 0, () -> host.openTab(R.id.profile));
         avatar.setContentDescription(getString(R.string.sb_open_profile, state.profile.name));
         GradientDrawable circle = new GradientDrawable();

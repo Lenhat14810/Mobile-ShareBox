@@ -108,9 +108,7 @@ public final class ListingEditorFragment extends Page {
         categoryOptions.removeAllViews();
         var options=vm.listingCategories().getValue();
         if(options==null){
-            TextView loading=meta(getString(R.string.sb_listing_categories_loading));
-            loading.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
-            add(categoryOptions,loading,6);
+            inlineLoading(categoryOptions,6);
             return;
         }
         if(options.errorMessage!=0||options.names.isEmpty()){
@@ -181,6 +179,8 @@ public final class ListingEditorFragment extends Page {
         price.setFilters(new InputFilter[]{new InputFilter.LengthFilter(9)});
         deposit.setFilters(new InputFilter[]{new InputFilter.LengthFilter(9)});
         add(view,fees,14);
+        View saveProgress=inlineLoading(frame.footer,0);
+        saveProgress.setVisibility(saving?View.VISIBLE:View.GONE);
         footer(p==null?"Đăng tin":"Lưu thay đổi",true,()->{
             if(saving)return;
             boolean invalidName=value(name).isEmpty();
@@ -207,8 +207,7 @@ public final class ListingEditorFragment extends Page {
             String categoryId=selectedLiveCategory(p);
             String categoryName=options==null?null:options.names.get(categoryId);
             if(categoryName==null){
-                int text=options==null?R.string.sb_listing_categories_loading:options.unavailableMessage();
-                shortNote(getString(text));
+                if(options!=null)shortNote(getString(options.unavailableMessage()));
                 return;
             }
             List<String> selectedImages=images();
@@ -222,9 +221,11 @@ public final class ListingEditorFragment extends Page {
             if(p==null&&!memory.containsKey("create_id"))memory.putString("create_id",UUID.randomUUID().toString());
             var requestFrame=frame;
             saving=true;
+            saveProgress.setVisibility(View.VISIBLE);
             vm.saveLiveListing(result,p==null?memory.getString("create_id"):null,categoryId,false,requireContext().getContentResolver(),error->{
                 saving=false;
                 if(frame!=requestFrame)return;
+                saveProgress.setVisibility(View.GONE);
                 if(error!=0){shortNote(getString(error));return;}
                 memory.putBoolean("saved",true);refresh();
             });

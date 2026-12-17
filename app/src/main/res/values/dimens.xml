@@ -18,4 +18,11 @@
     <dimen name="sb_filter_vertical_inset">7dp</dimen>
     <dimen name="sb_filter_text">12sp</dimen>
     <dimen name="sb_product_fallback_padding">12dp</dimen>
+    <dimen name="sb_tab_header_height">68dp</dimen>
+    <dimen name="sb_tab_header_vertical">4dp</dimen>
+    <dimen name="sb_avatar_action_gap">12dp</dimen>
+    <dimen name="sb_avatar_action_height">42dp</dimen>
+    <dimen name="sb_spinner_size">36dp</dimen>
+    <dimen name="sb_spinner_compact">24dp</dimen>
+    <dimen name="sb_spinner_gap">8dp</dimen>
 </resources>

@@ -1,8 +1,5 @@
 package com.example.shareboxapp.ui.components;
 
-import android.animation.AnimatorSet;
-import android.animation.ObjectAnimator;
-import android.animation.ValueAnimator;
 import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.content.Context;
@@ -19,7 +16,6 @@ import android.view.View;
 import android.view.ViewConfiguration;
 import android.view.ViewGroup;
 import android.view.ViewParent;
-import android.view.animation.DecelerateInterpolator;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.TextView;
@@ -37,7 +33,6 @@ public final class FloatingAiBotHelper {
 
     private static final long DROP_SHOW_DELAY_MS = 1500L;
     private static final long ROTATE_INTERVAL_MS = 5000L;
-    private static final long IDLE_SLEEP_DELAY_MS = 16000L;
 
     // Lưu trạng thái tắt theo phiên chạy trong RAM; chỉ reset khi tắt hẳn và mở lại ứng dụng
     private static boolean dismissedThisSession = false;
@@ -49,18 +44,12 @@ public final class FloatingAiBotHelper {
 
     private Runnable bubbleTicker;
     private Runnable showAfterDropTask;
-    private Runnable expressionTicker;
-    private Runnable sleepTask;
     private Runnable resetFaceTask;
-    private AnimatorSet haloAnimator;
     private View botView;
     private View bubbleView;
     private ImageView botIconView;
 
-    private boolean isSleeping = false;
     private boolean isDragging = false;
-    private boolean isShowingSpecialFace = false;
-    private int expressionCycle = 0;
 
     public FloatingAiBotHelper(Context ctx, Page ignored, Bundle memory, Runnable onOpenAi) {
         this.ctx = ctx;
@@ -103,8 +92,6 @@ public final class FloatingAiBotHelper {
 
     private void showTemporaryFace(int drawableRes, long durationMs) {
         if (botIconView == null) return;
-        isSleeping = false;
-        isShowingSpecialFace = true;
         if (resetFaceTask != null) {
             handler.removeCallbacks(resetFaceTask);
             resetFaceTask = null;
@@ -112,29 +99,12 @@ public final class FloatingAiBotHelper {
         setFace(drawableRes);
         if (durationMs > 0) {
             resetFaceTask = () -> {
-                isShowingSpecialFace = false;
-                if (botIconView != null && !isSleeping && !isDragging) {
+                if (botIconView != null && !isDragging) {
                     setFace(R.drawable.sb_ic_ai_bot);
                 }
             };
             handler.postDelayed(resetFaceTask, durationMs);
         }
-    }
-
-    private void resetSleepTimer() {
-        if (sleepTask != null) {
-            handler.removeCallbacks(sleepTask);
-            sleepTask = null;
-        }
-        if (dismissedThisSession || botView == null) return;
-        sleepTask = () -> {
-            if (botView != null && !dismissedThisSession && !isDragging) {
-                isSleeping = true;
-                isShowingSpecialFace = false;
-                setFace(R.drawable.sb_ic_ai_bot_sleepy);
-            }
-        };
-        handler.postDelayed(sleepTask, IDLE_SLEEP_DELAY_MS);
     }
 
     @SuppressLint("ClickableViewAccessibility")
@@ -251,8 +221,6 @@ public final class FloatingAiBotHelper {
                 speechBubble.setVisibility(View.VISIBLE);
                 speechBubble.animate().alpha(1f).setDuration(200).start();
 
-                // Nở nụ cười rạng rỡ khi câu gợi ý bật lên
-                showTemporaryFace(R.drawable.sb_ic_ai_bot_happy, 1200L);
             });
         };
 
@@ -270,9 +238,6 @@ public final class FloatingAiBotHelper {
             handler.postDelayed(showAfterDropTask, DROP_SHOW_DELAY_MS);
         };
 
-        startHalo(haloView);
-        startExpressions();
-        resetSleepTimer();
 
         int touchSlop = ViewConfiguration.get(ctx).getScaledTouchSlop();
         botContainer.setOnTouchListener(new View.OnTouchListener() {
@@ -290,11 +255,7 @@ public final class FloatingAiBotHelper {
                         startLeft = botLp.leftMargin;
                         startTop = botLp.topMargin;
                         isDragging = false;
-                        // Đánh thức robot nếu đang buồn ngủ
-                        if (isSleeping) {
-                            showTemporaryFace(R.drawable.sb_ic_ai_bot_happy, 800L);
-                        }
-                        resetSleepTimer();
+                        showTemporaryFace(R.drawable.sb_ic_ai_bot_happy, 800L);
                         return true;
 
                     case MotionEvent.ACTION_MOVE:
@@ -323,16 +284,18 @@ public final class FloatingAiBotHelper {
                     case MotionEvent.ACTION_UP:
                     case MotionEvent.ACTION_CANCEL:
                         if (parent != null) parent.requestDisallowInterceptTouchEvent(false);
-                        resetSleepTimer();
                         if (isDragging) {
                             isDragging = false;
                             memory.putInt("ai_bot_x", botLp.leftMargin);
                             memory.putInt("ai_bot_y", botLp.topMargin);
                             // Khi thả tay ra: nháy mắt tinh nghịch rồi trở lại bình thường
-                            showTemporaryFace(R.drawable.sb_ic_ai_bot_wink, 650L);
+                            showTemporaryFace(event.getActionMasked() == MotionEvent.ACTION_CANCEL
+                                    ? R.drawable.sb_ic_ai_bot_blink : R.drawable.sb_ic_ai_bot_wink, 650L);
                             scheduleBubbleAfterDelay.run();
                         } else if (event.getActionMasked() == MotionEvent.ACTION_UP) {
                             onOpenAi.run();
+                        } else {
+                            showTemporaryFace(R.drawable.sb_ic_ai_bot_sleepy, 300L);
                         }
                         return true;
                 }
@@ -359,10 +322,7 @@ public final class FloatingAiBotHelper {
             botContainer.setLayoutParams(botLp);
 
             // Chỉ hiện bot sau khi đã nằm đúng vị trí cuối cùng để không nháy ở góc (0, 0)
-            botContainer.setAlpha(0f);
             botContainer.setVisibility(View.VISIBLE);
-            botContainer.animate().alpha(1f).setDuration(180).start();
-
             showBubbleAligned.run();
         });
 
@@ -382,59 +342,7 @@ public final class FloatingAiBotHelper {
         handler.postDelayed(bubbleTicker, ROTATE_INTERVAL_MS);
     }
 
-    private void startHalo(View haloView) {
-        ObjectAnimator sx = ObjectAnimator.ofFloat(haloView, View.SCALE_X, 0.92f, 1.45f);
-        sx.setRepeatCount(ValueAnimator.INFINITE);
-        sx.setRepeatMode(ValueAnimator.RESTART);
-        ObjectAnimator sy = ObjectAnimator.ofFloat(haloView, View.SCALE_Y, 0.92f, 1.45f);
-        sy.setRepeatCount(ValueAnimator.INFINITE);
-        sy.setRepeatMode(ValueAnimator.RESTART);
-        ObjectAnimator alpha = ObjectAnimator.ofFloat(haloView, View.ALPHA, 0.75f, 0f);
-        alpha.setRepeatCount(ValueAnimator.INFINITE);
-        alpha.setRepeatMode(ValueAnimator.RESTART);
-
-        haloAnimator = new AnimatorSet();
-        haloAnimator.playTogether(sx, sy, alpha);
-        haloAnimator.setDuration(1800L);
-        haloAnimator.setInterpolator(new DecelerateInterpolator());
-        haloAnimator.start();
-    }
-
-    /** Chớp mắt tự nhiên; tự động nhường quyền khi bot đang ngủ, đang kéo hoặc đang cười/nháy mắt. */
-    private void startExpressions() {
-        expressionTicker = new Runnable() {
-            @Override public void run() {
-                if (botView == null || dismissedThisSession) return;
-                if (!isSleeping && !isDragging && !isShowingSpecialFace) {
-                    expressionCycle++;
-                    if (expressionCycle % 4 == 0) {
-                        // Mỗi nhịp thứ 4: nháy một mắt tinh nghịch
-                        showTemporaryFace(R.drawable.sb_ic_ai_bot_wink, 500L);
-                    } else {
-                        // Chớp mắt đơn tự nhiên, gọn gàng
-                        setFace(R.drawable.sb_ic_ai_bot_blink);
-                        handler.postDelayed(() -> {
-                            if (botView != null && !isSleeping && !isDragging && !isShowingSpecialFace) {
-                                setFace(R.drawable.sb_ic_ai_bot);
-                            }
-                        }, 130L);
-                    }
-                }
-                handler.postDelayed(this, 4200L);
-            }
-        };
-        handler.postDelayed(expressionTicker, 2400L);
-    }
-
     public void detach() {
-        if (haloAnimator != null) {
-            haloAnimator.cancel();
-            haloAnimator = null;
-        }
-        if (expressionTicker != null) {
-            handler.removeCallbacks(expressionTicker);
-            expressionTicker = null;
-        }
         if (bubbleTicker != null) {
             handler.removeCallbacks(bubbleTicker);
             bubbleTicker = null;
@@ -442,10 +350,6 @@ public final class FloatingAiBotHelper {
         if (showAfterDropTask != null) {
             handler.removeCallbacks(showAfterDropTask);
             showAfterDropTask = null;
-        }
-        if (sleepTask != null) {
-            handler.removeCallbacks(sleepTask);
-            sleepTask = null;
         }
         if (resetFaceTask != null) {
             handler.removeCallbacks(resetFaceTask);
@@ -460,8 +364,6 @@ public final class FloatingAiBotHelper {
         botView = null;
         bubbleView = null;
         botIconView = null;
-        isSleeping = false;
         isDragging = false;
-        isShowingSpecialFace = false;
     }
 }

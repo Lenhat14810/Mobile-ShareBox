@@ -1,13 +1,10 @@
 <resources>
     <string name="app_name">ShareBox</string>
-    <string name="sb_auth_working">Đang xử lý…</string>
     <string name="sb_auth_register">Đăng ký</string>
     <string name="sb_auth_register_wait">Chờ để đăng ký lại</string>
     <string name="sb_auth_signup_uncertain">Chưa xác nhận được thư đã gửi. Hãy kiểm tra hộp thư. Nếu chưa thấy thư, bạn có thể quay lại và thử đăng ký sau.</string>
     <string name="sb_auth_signup_rate_limited">Dịch vụ đang giới hạn gửi thư. Hãy kiểm tra hộp thư và đợi trước khi thử đăng ký lại.</string>
     <string name="sb_auth_signup_not_completed">Chưa thể gửi thư xác minh. Nếu email đã có tài khoản, hãy đăng nhập.</string>
-    <string name="sb_auth_signing_in">Đang đăng nhập…</string>
-    <string name="sb_auth_checking">Đang kiểm tra phiên đăng nhập…</string>
     <string name="sb_auth_verification_sent">Đã gửi liên kết xác minh đến email của bạn.</string>
     <string name="sb_auth_account_disabled">Tài khoản này đã bị vô hiệu hóa.</string>
     <string name="sb_auth_session_expired">Phiên đăng nhập không còn hiệu lực. Hãy đăng nhập lại.</string>
@@ -47,16 +44,12 @@
     <string name="sb_auth_verify_resend">Gửi lại email xác minh</string>
     <string name="sb_auth_verify_resend_wait">Chờ để gửi lại email</string>
     <string name="sb_auth_verification_resent">Hãy kiểm tra hộp thư để nhận liên kết mới.</string>
-    <string name="sb_auth_checking_confirmation">Đang kiểm tra kết quả xác minh email…</string>
     <string name="sb_auth_email_confirmed">Xác minh email thành công! Tài khoản ShareBox của bạn đã được tạo. Vui lòng đăng nhập để tiếp tục.</string>
     <string name="sb_auth_confirmation_link_rejected">Liên kết không hợp lệ hoặc đã hết hạn. Nếu bạn đã xác minh email, hãy đăng nhập.</string>
     <string name="sb_auth_confirmation_not_checked">Chưa kiểm tra được kết quả xác minh trên thiết bị này. Hãy đăng nhập sau khi xác minh email.</string>
     <string name="sb_auth_retry">Thử lại</string>
     <string name="sb_auth_sign_out">Đăng xuất</string>
     <string name="sb_auth_google_continue">Tiếp tục với Google</string>
-    <string name="sb_auth_google_opening">Đang mở trình chọn tài khoản Google…</string>
-    <string name="sb_auth_google_reading">Đang đọc thông tin tài khoản Google…</string>
-    <string name="sb_auth_google_signing_in">Đang đăng nhập ShareBox bằng Google…</string>
     <string name="sb_auth_google_token_rejected">Mã đăng nhập Google không hợp lệ hoặc đã hết hạn. Hãy chọn lại tài khoản và thử lại.</string>
     <string name="sb_auth_google_provider_disabled">Đăng nhập bằng Google chưa được bật trên ShareBox.</string>
     <string name="sb_auth_google_signup_disabled">ShareBox hiện chưa nhận tài khoản Google mới.</string>
@@ -75,13 +68,11 @@
     <string name="sb_auth_cloud_not_configured">Ứng dụng chưa có cấu hình kết nối Supabase.</string>
     <string name="sb_live_operation_unavailable">Tính năng này chưa sẵn sàng trên máy chủ ShareBox.</string>
     <string name="sb_live_operation_failed">Không lưu được dữ liệu. Vui lòng thử lại.</string>
-    <string name="sb_live_loading">Đang tải dữ liệu…</string>
     <string name="sb_live_retry">Không tải được dữ liệu. Nhấn để thử lại.</string>
     <string name="sb_listing_images">Hình ảnh</string>
     <string name="sb_listing_remove_preview">Xóa ảnh khi lưu tin</string>
     <string name="sb_rating_retry">Tải lại đánh giá</string>
     <string name="sb_rating_average">Uy tín đối phương hiện tại: %1$.2f/5 (%2$d đánh giá)</string>
-    <string name="sb_listing_categories_loading">Đang tải danh mục…</string>
     <string name="sb_listing_categories_failed">Không tải được danh mục từ máy chủ.</string>
     <string name="sb_listing_categories_network">Không kết nối được máy chủ để tải danh mục. Kiểm tra mạng và thử lại.</string>
     <string name="sb_listing_categories_permission">Phiên đăng nhập hiện tại không có quyền tải danh mục.</string>
@@ -103,13 +94,11 @@
     <string name="sb_image_limits">Tối đa 8 ảnh JPG, PNG hoặc WebP, mỗi ảnh tối đa 5 MB. Ảnh đầu tiên là ảnh bìa.</string>
     <string name="sb_image_position">Ảnh %1$d, nhấn để xóa</string>
     <string name="sb_rating_title">Đánh giá giao dịch</string>
-    <string name="sb_rating_loading">Đang tải đánh giá…</string>
     <string name="sb_rating_sent">Đánh giá bạn đã gửi</string>
     <string name="sb_rating_received">Đánh giá bạn nhận được</string>
     <string name="sb_rating_closed">Đã đóng đánh giá. Bạn có thể đánh giá trong 48 giờ kể từ khi cả hai xác nhận trả đồ.</string>
     <string name="sb_rating_comment">Nhận xét (tùy chọn)</string>
     <string name="sb_rating_hint">Chia sẻ trải nghiệm giao dịch</string>
-    <string name="sb_rating_sending">Đang gửi đánh giá…</string>
     <string name="sb_rating_send">Gửi đánh giá</string>
     <string name="sb_rating_success">Đã gửi đánh giá</string>
     <string name="sb_rating_failed">Không thể gửi đánh giá. Hãy kiểm tra kết nối và thời hạn 48 giờ.</string>
@@ -127,7 +116,7 @@
     <string name="sb_chat_owner_unavailable">Tài khoản chủ sản phẩm hiện không khả dụng.</string>
     <string name="sb_chat_network">Không kết nối được máy chủ. Kiểm tra mạng rồi thử lại.</string>
     <string name="sb_chat_history_failed">Không tải được lịch sử trò chuyện.</string>
-    <string name="sb_chat_realtime_failed">Đang kết nối lại để nhận tin nhắn mới.</string>
+    <string name="sb_chat_realtime_failed">Mất kết nối tin nhắn. Hãy thử lại.</string>
     <string name="sb_chat_retry">Thử lại</string>
     <string name="sb_chat_older">Tải tin nhắn cũ hơn</string>
     <string name="sb_chat_attach">Đính kèm 1–3 ảnh</string>
@@ -135,10 +124,8 @@
     <string name="sb_chat_attach_qr">Gửi ảnh mã QR thanh toán</string>
     <string name="sb_chat_attach_receipt">Gửi ảnh biên nhận</string>
     <string name="sb_chat_attachment_count">Đã chọn %1$d ảnh</string>
-    <string name="sb_chat_attachment_preparing">Đang chuẩn bị ảnh…</string>
     <string name="sb_chat_attachment_import_failed">Không thể chuẩn bị ảnh. Hãy chọn lại ảnh JPG, PNG hoặc WebP tối đa 10 MiB.</string>
     <string name="sb_chat_max_images">Chọn tối đa 3 ảnh cho mỗi tin nhắn.</string>
-    <string name="sb_chat_upload_progress">Đang tải ảnh (%1$d/%2$d)…</string>
     <string name="sb_chat_upload_quota">Đã đạt giới hạn tải ảnh. Vui lòng thử lại sau.</string>
     <string name="sb_chat_upload_busy">Ảnh đang được xử lý. Đợi một lúc rồi nhấn Gửi để thử lại.</string>
     <string name="sb_chat_reservation_expired">Phiên tải ảnh đã hết hạn. Nhấn Gửi để thử lại.</string>
@@ -152,7 +139,6 @@
     <string name="sb_chat_invalid_image">Chọn ảnh JPG, PNG hoặc WebP tối đa 10 MB.</string>
     <string name="sb_chat_upload_failed">Chưa gửi được ảnh. Kiểm tra kết nối rồi nhấn Gửi để thử lại.</string>
     <string name="sb_chat_image_unavailable">Không tải được ảnh đính kèm.</string>
-    <string name="sb_chat_sending">Đang gửi…</string>
     <string name="sb_chat_linked_transaction">Xem giao dịch đã liên kết</string>
     <string name="sb_chat_read_retry">Chưa cập nhật trạng thái đã đọc. Mở lại hội thoại hoặc thử lại khi có mạng.</string>
     <string name="sb_chat_rent_submit">Gửi yêu cầu thuê</string>
@@ -184,7 +170,6 @@
     <string name="sb_rental_write_unavailable">Tài khoản này chưa được mở thao tác giao dịch thuê.</string>
     <string name="sb_ai_intro">Tìm đồ cho thuê theo loại, khu vực và ngân sách mỗi ngày.</string>
     <string name="sb_ai_example">Ví dụ: Tôi cần thuê máy khoan ở Hà Nội dưới 50.000 ₫ mỗi ngày.</string>
-    <string name="sb_ai_loading">Đang tìm sản phẩm phù hợp…</string>
     <string name="sb_ai_matches">Tôi tìm thấy các tin phù hợp với yêu cầu của bạn.</string>
     <string name="sb_ai_no_matches">Chưa có tin cho thuê phù hợp. Bạn có thể đổi khu vực hoặc điều chỉnh ngân sách.</string>
     <string name="sb_ai_scan_limited">Danh mục có nhiều tin. Hãy cho thêm khu vực hoặc ngân sách để thu hẹp kết quả.</string>
@@ -307,9 +292,9 @@
     <string name="sb_title_transactions">Giao dịch của tôi</string>
     <string name="sb_title_tx_detail">Chi tiết giao dịch</string>
     <string name="sb_title_wishlist">Yêu thích</string>
-    <string name="sb_splash_tagline">Chia sẻ tiện ích – Kết nối cộng đồng</string>
     <string name="sb_splash_initial">0%</string>
     <string name="sb_splash_progress">%1$d%%</string>
+    <string name="sb_splash_tagline">Chia sẻ tiện ích – Kết nối cộng đồng</string>
     <string name="sb_bio_length">%1$d/150</string>
     <string name="sb_card_region">⌖ %1$s</string>
     <string name="sb_detail_stock_count">%1$d sản phẩm</string>
@@ -447,4 +432,14 @@
     <string name="voice_missing">Không thể nhận dạng giọng nói. Hãy kiểm tra dịch vụ giọng nói và kết nối mạng.</string>
     <string name="voice_wait">Trợ lý chưa sẵn sàng. Vui lòng thử lại sau.</string>
     <string name="voice_dates">Còn trống từ %1$s đến %2$s</string>
+    <string name="sb_tab_profile_title">Cá nhân</string>
+    <string name="sb_tab_chat_title">Tin nhắn</string>
+    <string name="sb_reviews_title">Đánh giá &amp; Bình luận</string>
+    <string name="sb_review_product">%1$s/5 · %2$d đánh giá</string>
+    <string name="sb_review_recent_caption">Hiển thị 5 bình luận mới nhất trên tổng số %1$d đánh giá</string>
+    <string name="sb_review_owner">Uy tín chủ đồ · %1$d lượt trên tất cả sản phẩm</string>
+    <string name="sb_review_empty">Sản phẩm này chưa có đánh giá công khai.</string>
+    <string name="sb_review_error">Không tải được đánh giá. Chạm để thử lại.</string>
+    <string name="sb_review_member">Người dùng ShareBox</string>
+    <string name="loading_content_description">Đang tải</string>
 </resources>

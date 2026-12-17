@@ -17,6 +17,7 @@ import java.util.List;
 import static com.example.shareboxapp.data.Models.*;
 
 public final class AiChatFragment extends ConversationPage {
+    private enum Row { LOADING }
     private boolean observed;
     private ComponentComposerBinding composer;
 
@@ -116,10 +117,11 @@ public final class AiChatFragment extends ConversationPage {
             rows.add(Message.text(getString(R.string.sb_ai_example), false, ""));
             rows.add("QUICK_PROMPTS");
         }
-        if(state.assistantBusy) rows.add(Message.text(getString(R.string.sb_ai_loading), false, ""));
+        if(state.assistantBusy) rows.add(Row.LOADING);
         if(vm.assistantError() != 0) rows.add(vm.assistantError());
 
         pageList(rows, 1, row -> {
+            if(row==Row.LOADING) return loadingRow();
             if(row instanceof Message) return bubble((Message) row);
             if("QUICK_PROMPTS".equals(row)) return quickPromptsCard();
             if(row instanceof Recommendation) return recommendationCard((Recommendation) row);

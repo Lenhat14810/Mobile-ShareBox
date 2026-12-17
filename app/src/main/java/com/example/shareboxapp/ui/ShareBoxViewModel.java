@@ -94,7 +94,9 @@ public final class ShareBoxViewModel extends ViewModel {
     public LiveData<Integer> cloudChanges() { return cloud; }
     public LiveData<Integer> cloudFeedback() { return feedback; }
     public void clearFeedback() { feedback.setValue(null); }
-    public boolean loading() { return loading; }
+    public boolean initialCatalogLoading() {
+        return catalog == null && (loading || catalogLoading);
+    }
     public boolean loadFailed() { return loadFailed || catalogLoadFailed; }
     private void cloudChanged() { changed(); cloud.setValue(cloud.getValue() + 1); }
 
@@ -102,6 +104,7 @@ public final class ShareBoxViewModel extends ViewModel {
     // BOX CHAT & REALTIME (DELEGATED TO ChatController)
     // =========================================================================
 
+    public boolean updatingInbox() { return chatController.updatingInbox(); }
     public void reloadChats() { chatController.reloadChats(); }
     public void reloadChats(Consumer<Boolean> done) { chatController.reloadChats(done); }
     public void updateChatInbox(int id, ChatInboxAction action, int successMessage) {
@@ -189,6 +192,7 @@ public final class ShareBoxViewModel extends ViewModel {
         rentalController.settleDeposit(id, version, refund, deduction, note);
     }
 
+    public boolean loadingRentals() { return rentalController.loadingRentals(); }
     public void refreshRentals() { rentalController.refreshRentals(null); }
 
     private final Map<Integer, SupabaseDataRepository.RatingState> transactionRatings = new LinkedHashMap<>();
@@ -275,6 +279,7 @@ public final class ShareBoxViewModel extends ViewModel {
         String uid = sessionUid;
         SupabaseDataRepository source = data;
         catalogLoading = true;
+        if (catalog == null && !loading) cloudChanged();
         auth.loadData(uid, token -> source.catalog(token, uid), (value, error) -> {
             if (source != data) return;
             catalogLoading = false;
@@ -365,6 +370,20 @@ public final class ShareBoxViewModel extends ViewModel {
         chatController.reloadChats();
     }
 
+    public void productFeedback(int id, Consumer<SupabaseDataRepository.ProductFeedback> done) {
+        SupabaseDataRepository source = data;
+        String uid = sessionUid;
+        String product = catalog == null ? null : catalog.productIds.get(id);
+        String owner = product == null ? null : catalog.ownerIds.get(product);
+        if (source == null || uid == null || auth == null || owner == null) {
+            done.accept(null);
+            return;
+        }
+        auth.loadData(uid, token -> source.feedback(token, product, owner), (feedback, error) -> {
+            if (source == data && uid.equals(sessionUid)) done.accept(error == null ? feedback : null);
+        });
+    }
+
     public void bookedRanges(int id, Consumer<List<BookedRange>> done) {
         SupabaseDataRepository source = data;
         String uid = sessionUid;
@@ -409,6 +428,8 @@ public final class ShareBoxViewModel extends ViewModel {
         String uid = account == null ? null : account.id;
         if (Objects.equals(sessionUid, uid)) {
             if (account != null && state.profile != account.profile) {
+                if (!Objects.equals(state.profile.photo, account.profile.photo))
+                    com.example.shareboxapp.ui.components.PageImageLoader.forgetAvatar(state.profile.photo);
                 state.profile = account.profile;
                 changed();
             }
@@ -554,6 +575,7 @@ public final class ShareBoxViewModel extends ViewModel {
             if (error == null) {
                 if (catalog == null) catalog = new SupabaseDataRepository.Catalog();
                 catalog.productIds.put(saved.id, remote);
+                catalog.ownerIds.put(remote, uid);
                 listing(saved);
                 done.accept(0);
                 return;

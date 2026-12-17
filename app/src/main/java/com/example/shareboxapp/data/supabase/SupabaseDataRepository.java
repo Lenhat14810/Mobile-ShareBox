@@ -29,7 +29,53 @@ public final class SupabaseDataRepository {
     public static final int MAX_MESSAGE_LENGTH = 2000;
     private final Map<String,Integer> ids = new HashMap<>();
 
+    public static final class ProductReview {
+        public final int stars;
+        public final String name, avatarUrl, comment, time;
+
+        ProductReview(JSONObject row) throws Exception {
+            stars = row.getInt("score");
+            name = value(row, "reviewer_name").trim();
+            avatarUrl = value(row, "reviewer_avatar_url");
+            comment = value(row, "comment").trim();
+            time = date(row, "created_at").format(java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy · HH:mm"));
+        }
+    }
+
+    public static final class ProductFeedback {
+        public static final int RECENT_LIMIT = 5;
+        public final List<ProductReview> reviews = new ArrayList<>();
+        public final double averageScore;
+        public final long totalCount;
+        public UserRating ownerRating;
+
+        ProductFeedback(JSONArray rows) throws Exception {
+            // Every returned row carries the same full-history aggregates.
+            JSONObject first = rows.length() == 0 ? null : rows.getJSONObject(0);
+            averageScore = first == null ? 0 : first.getDouble("average_score");
+            totalCount = first == null ? 0 : first.getLong("total_count");
+            if (first != null && (!Double.isFinite(averageScore) || averageScore < 1 || averageScore > 5
+                    || totalCount < rows.length())) {
+                throw new JSONException("Invalid product review aggregates");
+            }
+            for (int i = 0; i < Math.min(rows.length(), RECENT_LIMIT); i++) {
+                reviews.add(new ProductReview(rows.getJSONObject(i)));
+            }
+        }
+    }
+
+    public ProductFeedback feedback(String auth, String product, String owner) throws Exception {
+        ProductFeedback result = new ProductFeedback(CatalogApi.publicReviews(auth, product));
+        if (result.reviews.isEmpty()) {
+            JSONObject profile = ProfileApi.chatProfiles(auth, Collections.singletonList(owner)).get(owner);
+            if (profile != null && profile.optInt("rating_count") > 0)
+                result.ownerRating = new UserRating(profile.getDouble("rating_average"), profile.getInt("rating_count"));
+        }
+        return result;
+    }
+
     public static final class Catalog {
+        public final Map<String,String> ownerIds = new HashMap<>();
         public final List<Product> products = new ArrayList<>();
         public final Map<Integer,String> productIds = new HashMap<>();
         public final Set<Integer> favorites = new LinkedHashSet<>();
@@ -444,7 +490,8 @@ public final class SupabaseDataRepository {
         String label=name==null||name.isEmpty()?"Người dùng ShareBox":name;
         result.conversations.put(local,new Conversation(local,id(row.getString("product_id")),label,initials(label),unread,preview,
                 row.optBoolean("hidden_in_inbox"),row.optBoolean("blocked_by_me"),
-                row.optBoolean("blocked_by_other"),reputation));
+                row.optBoolean("blocked_by_other"),reputation,
+                profile==null || profile.isNull("avatar_url") ? null : profile.getString("avatar_url")));
         result.ids.put(local,remote);
         String transaction=value(row,"transaction_id");
         if(!transaction.isEmpty())result.transactionIds.put(local,id(transaction));
@@ -610,6 +657,7 @@ public final class SupabaseDataRepository {
         Catalog result = new Catalog();
         Map<String,String> categoryNames=activeCategories(auth);
         List<JSONObject> products = CatalogApi.products(auth);
+        for (JSONObject row : products) result.ownerIds.put(row.getString("id"), row.getString("owner_id"));
         for(var entry:readProducts(auth,uid,products,categoryNames,Collections.emptySet()).entrySet()){
             Product product=entry.getValue();
             result.products.add(product);

@@ -50,7 +50,9 @@ public final class TransactionsFragment extends TransactionPage {
                 .filter(row -> liveMatches(row, filter))
                 .collect(Collectors.toList());
 
-        if(visible.isEmpty()){
+        if(vm.loadingRentals()){
+            pageLoading(true);
+        }else if(visible.isEmpty()){
             empty(frame.content, "◇", "Chưa có giao dịch",
                     "Các giao dịch thuê và cho thuê phù hợp sẽ xuất hiện tại đây.", "", null);
         }else{

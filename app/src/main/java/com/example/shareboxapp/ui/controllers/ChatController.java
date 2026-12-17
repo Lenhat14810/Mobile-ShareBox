@@ -206,15 +206,14 @@ public final class ChatController {
             feedback.setValue(R.string.sb_chat_action_failed);
             return;
         }
-        if (!chatInboxWrites.add(id)) {
-            feedback.setValue(R.string.sb_chat_action_busy);
-            return;
-        }
+        if (!chatInboxWrites.add(id)) return;
+        onStateChanged.run();
         SupabaseDataRepository source = data;
         auth.loadData(sessionUid, token -> { source.updateChatInbox(token, remote, action); return null; }, (ignored, error) -> {
             if (source != data) return;
             if (error != null) {
                 chatInboxWrites.remove(id);
+                onStateChanged.run();
                 feedback.setValue(chatError(error, R.string.sb_chat_action_failed));
                 return;
             }
@@ -225,6 +224,8 @@ public final class ChatController {
             });
         });
     }
+
+    public boolean updatingInbox() { return !chatInboxWrites.isEmpty(); }
 
     public void openLiveChat(int id) {
         if (activeChat != id) {

@@ -1,0 +1,9 @@
+<ProgressBar xmlns:android="http://schemas.android.com/apk/res/android"
+    style="?android:attr/progressBarStyleSmall"
+    android:layout_width="@dimen/sb_spinner_compact"
+    android:layout_height="@dimen/sb_spinner_compact"
+    android:layout_gravity="center"
+    android:indeterminate="true"
+    android:indeterminateTint="@color/sb_accent"
+    android:contentDescription="@string/loading_content_description"
+    android:importantForAccessibility="yes" />

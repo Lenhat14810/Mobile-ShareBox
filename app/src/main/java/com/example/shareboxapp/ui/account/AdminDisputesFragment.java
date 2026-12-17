@@ -67,7 +67,7 @@ public final class AdminDisputesFragment extends Page {
             return;
         }
         if (loading || submitting) {
-            add(frame.content,meta(getString(R.string.sb_live_loading)),12);
+            pageLoading(true);
             return;
         }
         add(frame.above,button(getString(cases == null ? R.string.sb_live_retry : R.string.sb_admin_refresh),
@@ -210,7 +210,7 @@ public final class AdminDisputesFragment extends Page {
         if (submitting || !authorized()) return;
         submitting = true;
         dismissDialogs();
-        refresh();
+        pageLoading(true);
         session().loadData(vm.sessionUid(),token -> ArbitrationApi.resolve(token,item,refund,note),(ok,error)->{
             submitting = false;
             if (!authorized()) return;

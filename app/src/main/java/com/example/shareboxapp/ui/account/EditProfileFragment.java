@@ -12,6 +12,20 @@ import static com.example.shareboxapp.data.Models.*;
 
 public final class EditProfileFragment extends AccountPage {
 
+    private void avatarAction(LinearLayout actions, TextView button) {
+        int target = getResources().getDimensionPixelSize(R.dimen.sb_touch_target);
+        int height = getResources().getDimensionPixelSize(R.dimen.sb_avatar_action_height);
+        int inset = (target - height) / 2;
+        button.setBackground(new android.graphics.drawable.InsetDrawable(button.getBackground(), 0, inset, 0, inset));
+        button.setPadding(dp(16), dp(4), dp(16), dp(4));
+        button.setMinHeight(target);
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-2, -2);
+        if (actions.getChildCount() > 0) {
+            params.setMarginStart(getResources().getDimensionPixelSize(R.dimen.sb_avatar_action_gap));
+        }
+        actions.addView(button, params);
+    }
+
     public EditProfileFragment(){super(R.layout.screen_edit_profile);}
 
     private final androidx.activity.result.ActivityResultLauncher<String> pickAvatar=
@@ -29,14 +43,15 @@ public final class EditProfileFragment extends AccountPage {
         portrait.setGravity(Gravity.CENTER);
         String selection=memory.getString("avatar");
         String photo=selection==null?saved.photo:selection.isEmpty()?null:selection;
-        portrait.addView(profileAvatar(new Profile(saved.name,saved.email,saved.phone,saved.area,saved.bio,photo),88));
+        portrait.addView(portrait(initials(saved.name), photo, 88, selection != null));
         add(frame.content,portrait,10);
         add(frame.content,meta(getString(R.string.sb_avatar_limits)),6);
         LinearLayout actions=row();
-        weight(actions,button(getString(photo==null?R.string.sb_avatar_select:R.string.sb_avatar_replace),false,()->{
+        actions.setGravity(Gravity.CENTER);
+        avatarAction(actions,button(getString(photo==null?R.string.sb_avatar_select:R.string.sb_avatar_replace),false,()->{
             if(!host.authSession().current().busy)pickAvatar.launch("image/*");
         }));
-        if(photo!=null)weight(actions,button(getString(R.string.sb_avatar_remove),false,()->{
+        if(photo!=null)avatarAction(actions,button(getString(R.string.sb_avatar_remove),false,()->{
             if(host.authSession().current().busy)return;
             if(saved.photo==null)memory.remove("avatar");else memory.putString("avatar","");
             refresh();
@@ -64,22 +79,24 @@ public final class EditProfileFragment extends AccountPage {
         var profileFrame=frame;
         TextView save=button(getString(R.string.sb_edit_save),true,()->{});
         frame.footer.setPadding(dp(16),dp(3),dp(16),dp(8));
-        add(frame.footer,save,5);
+        addAction(frame.footer,save,5);
         save.setOnClickListener(v->{
             if(value(name).isEmpty()){
                 name.setError(getString(R.string.sb_edit_required));
                 return;
             }
             if(host.authSession().current().busy)return;
-            save.setEnabled(false);
+            actionLoading(save,true);
             name.setEnabled(false);
             area.setEnabled(false);
             bio.setEnabled(false);
             feedback.setVisibility(View.GONE);
             keyboardHide(name);
             host.authSession().saveProfile(value(name),value(area),value(bio),selection,(profile,error)->{
-                if(frame!=profileFrame)return;
-                save.setEnabled(true);
+                if (frame != profileFrame) {
+                    return;
+                }
+                actionLoading(save,false);
                 name.setEnabled(true);
                 area.setEnabled(true);
                 bio.setEnabled(true);
@@ -88,6 +105,8 @@ public final class EditProfileFragment extends AccountPage {
                     feedback.setVisibility(View.VISIBLE);
                     return;
                 }
+                if (selection != null && !selection.isEmpty() && profile != null)
+                    com.example.shareboxapp.ui.components.PageImageLoader.keepSelection(selection, profile.photo);
                 memory.clear();
                 shortNote(getString(R.string.sb_edit_success));
                 refresh();

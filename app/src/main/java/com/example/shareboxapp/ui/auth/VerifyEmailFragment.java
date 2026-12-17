@@ -43,7 +43,7 @@ public final class VerifyEmailFragment extends Page {
         add(frame.content,verificationFeedback,0);
         add(frame.content,meta(getString(R.string.sb_auth_verify_instruction)),8);
         resend=button(getString(R.string.sb_auth_verify_resend),true,host.authSession()::resendEmailVerification);
-        add(frame.content,resend,14);
+        addAction(frame.content,resend,14);
         login=button(getString(R.string.sb_auth_back_to_login),false,host.authSession()::leaveEmailWaiting);
         add(frame.content,login,8);
         showVerificationState(session);
@@ -57,6 +57,7 @@ public final class VerifyEmailFragment extends Page {
         }
         verificationFeedback.setTextColor(color(session.failure?R.color.sb_error:R.color.sb_ink));
         resend.setText(session.emailRequestCoolingDown?R.string.sb_auth_verify_resend_wait:R.string.sb_auth_verify_resend);
+        actionLoading(resend,session.busy);
         resend.setEnabled(!session.busy&&!session.emailRequestCoolingDown);
         login.setEnabled(!session.busy);
     }

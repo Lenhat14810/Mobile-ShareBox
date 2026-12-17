@@ -69,7 +69,6 @@
     <string name="sb_chat_block_done">Đã chặn tin nhắn</string>
     <string name="sb_chat_unblock_done">Đã bỏ chặn tin nhắn</string>
     <string name="sb_chat_action_failed">Không thể cập nhật cuộc trò chuyện. Vui lòng thử lại.</string>
-    <string name="sb_chat_action_busy">Đang cập nhật cuộc trò chuyện…</string>
     <string name="sb_inbox_chat_title">Chat</string>
     <string name="sb_chat_blocked_label">Đã chặn</string>
     <string name="sb_chat_blocked">Bạn đã chặn tin nhắn từ người này.</string>

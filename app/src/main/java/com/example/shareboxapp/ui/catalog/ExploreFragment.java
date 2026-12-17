@@ -56,9 +56,10 @@ public final class ExploreFragment extends Page {
     }
     @Override protected void reloadPage(Consumer<Boolean> done){vm.refreshCatalog(done);}
     @Override protected void render(){
-        frame.above.setPadding(dp(16),dp(12),dp(16),dp(3));
-        LinearLayout search = searchBar(frame.above,getString(R.string.sb_product_search_hint),memory.getString("query",""),
+        frame.above.setPadding(dp(16),0,dp(16),dp(3));
+        LinearLayout search = searchBar(tabHeader(),getString(R.string.sb_product_search_hint),memory.getString("query",""),
                 s->{memory.putString("query",s);results();},null);
+        search.setLayoutParams(new LinearLayout.LayoutParams(-1, -2));
         voice.attachSearch(search, vm, query -> {
             android.widget.EditText field = (android.widget.EditText) search.getChildAt(1);
             field.setText(query);

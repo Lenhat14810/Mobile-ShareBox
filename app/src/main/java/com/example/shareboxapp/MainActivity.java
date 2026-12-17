@@ -32,6 +32,7 @@ import com.example.shareboxapp.databinding.ActivityMainBinding;
 import com.example.shareboxapp.ui.ScreenFragmentFactory;
 import com.example.shareboxapp.ui.ShareBoxViewModel;
 import com.example.shareboxapp.ui.SupabaseSessionViewModel;
+import com.example.shareboxapp.ui.auth.SplashFragment;
 import com.example.shareboxapp.ui.listing.ListingEditorFragment;
 
 public final class MainActivity extends AppCompatActivity {
@@ -210,17 +211,23 @@ public final class MainActivity extends AppCompatActivity {
             if (current == target) return;
         }
 
-        if (current == R.id.splash && navHost != null) {
-            var fragment = navHost.getChildFragmentManager().getPrimaryNavigationFragment();
-            if (fragment instanceof com.example.shareboxapp.ui.auth.SplashFragment) {
-                ((com.example.shareboxapp.ui.auth.SplashFragment) fragment)
-                        .completeAndNavigate(() -> {
-                            if (!isFinishing() && !isDestroyed()) reset(target);
-                        });
-                return;
-            }
+        if (current == R.id.splash) {
+            // A fast session result may arrive before the splash view has resumed.
+            var screen = navHost.getChildFragmentManager().getPrimaryNavigationFragment();
+            if (screen instanceof SplashFragment) ((SplashFragment) screen).finishWhenReady();
+            return;
         }
         reset(target);
+    }
+
+    public void onSplashComplete(SplashFragment splash) {
+        if (current != R.id.splash || !splash.isResumed() || isFinishing() || isDestroyed()
+                || navHost.getChildFragmentManager().isStateSaved()
+                || navHost.getChildFragmentManager().getPrimaryNavigationFragment() != splash) return;
+        // Re-evaluate the destination in case the session changed during the hold.
+        var stage = authSession.current().stage;
+        if (stage == SupabaseSessionViewModel.Stage.CHECKING) return;
+        reset(stage == SupabaseSessionViewModel.Stage.READY ? R.id.home : authDestination());
     }
 
     public boolean showsHomeAiShortcut() {

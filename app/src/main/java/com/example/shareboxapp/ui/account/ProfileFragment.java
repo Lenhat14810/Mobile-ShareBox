@@ -7,11 +7,20 @@ import android.widget.TextView;
 import androidx.core.widget.TextViewCompat;
 import com.example.shareboxapp.R;
 import com.example.shareboxapp.ui.RatingView;
+import java.util.function.Consumer;
 
 public final class ProfileFragment extends AccountPage {
     public ProfileFragment(){super(R.layout.screen_profile);}
 
+    @Override protected void reloadPage(Consumer<Boolean> done){
+        host.authSession().refreshProfile(success -> {
+            if(success && frame!=null) refresh();
+            done.accept(success);
+        });
+    }
+
     @Override protected void render(){
+        weight(tabHeader(), text(getString(R.string.sb_tab_profile_title), 20, R.color.sb_ink, true));
         // 1. Thẻ thông tin hồ sơ trên nền gradient
         LinearLayout summary = panel();
         summary.setBackgroundResource(R.drawable.sb_gradient);

@@ -4,10 +4,12 @@ import android.graphics.drawable.GradientDrawable;
 import android.view.Gravity;
 import android.widget.FrameLayout;
 import android.widget.ImageButton;
+import android.view.View;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import com.example.shareboxapp.R;
+import com.example.shareboxapp.data.supabase.SupabaseDataRepository.ProductFeedback;
 import com.example.shareboxapp.ui.Page;
 import com.example.shareboxapp.ui.components.PageImageLoader;
 import com.example.shareboxapp.ui.RatingView;
@@ -44,7 +46,8 @@ public final class ProductDetailFragment extends Page {
 
         // Tên sản phẩm & Đánh giá sao
         add(box, text(p.name, 22, R.color.sb_ink, true), 8);
-        add(box, RatingView.create(this, OptionalDouble.empty()), 6);
+        LinearLayout score = col();
+        add(box, score, 6);
 
         // Thẻ Giá thuê & Tiền cọc đặt cạnh nhau
         LinearLayout pricingRow = row();
@@ -86,7 +89,9 @@ public final class ProductDetailFragment extends Page {
         add(box, specsCard, 10);
         LinearLayout calendar = panel();
         add(calendar, title(getString(R.string.sb_bookings)), 0);
-        TextView dates = body(getString(R.string.sb_live_loading));
+        calendarSpinner = inlineLoading(calendar, 6);
+        TextView dates = body("");
+        dates.setVisibility(View.GONE);
         add(calendar, dates, 6);
         add(box, calendar, 10);
         if (calendarProduct != p.id) {
@@ -122,6 +127,9 @@ public final class ProductDetailFragment extends Page {
         weight(ownerRow, ownerInfo);
         add(ownerCard, ownerRow, 8);
         add(box, ownerCard, 10);
+        LinearLayout reviews = panel();
+        add(box, reviews, 10);
+        showReviews(p.id, score, reviews);
 
         // Thanh hành động đáy màn hình gọn gàng
         if(!p.own){
@@ -130,8 +138,52 @@ public final class ProductDetailFragment extends Page {
         footer(getString(R.string.sb_detail_request), false, () -> shortNote(getString(R.string.sb_live_operation_unavailable)));
     }
 
+    private void showReviews(int id, LinearLayout score, LinearLayout reviews) {
+        score.removeAllViews();
+        reviews.removeAllViews();
+        inlineLoading(score, 0);
+        add(reviews, title(getString(R.string.sb_reviews_title)), 0);
+        LinearLayout content = frame.content;
+        vm.productFeedback(id, result -> {
+            if (frame == null || frame.content != content || reviews.getParent() == null) return;
+            score.removeAllViews();
+            if (result == null) {
+                add(score, textAction(getString(R.string.sb_review_error), () -> showReviews(id, score, reviews)), 0);
+                return;
+            }
+            if (result.reviews.isEmpty()) {
+                if (result.ownerRating != null) {
+                    add(score, RatingView.create(this, OptionalDouble.of(result.ownerRating.average)), 0);
+                    add(score, meta(getString(R.string.sb_review_owner, result.ownerRating.count)), 2);
+                }
+                add(reviews, meta(getString(R.string.sb_review_empty)), 8);
+                return;
+            }
+            add(score, RatingView.product(this, result.averageScore, result.totalCount), 0);
+            if (result.totalCount > ProductFeedback.RECENT_LIMIT) {
+                add(reviews, meta(getString(R.string.sb_review_recent_caption, result.totalCount)), 4);
+            }
+            for (var review : result.reviews) {
+                String author = review.name.isEmpty() ? getString(R.string.sb_review_member) : review.name;
+                LinearLayout identity = row();
+                android.view.View avatar = portrait(initials(author), review.avatarUrl, 40);
+                avatar.setImportantForAccessibility(android.view.View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
+                identity.addView(avatar);
+                LinearLayout words = col();
+                words.setPaddingRelative(dp(10), 0, 0, 0);
+                add(words, text(author, 15, R.color.sb_ink, true), 0);
+                add(words, meta(review.time), 2);
+                weight(identity, words);
+                add(reviews, identity, 14);
+                add(reviews, RatingView.stars(this, review.stars), 4);
+                if (!review.comment.isEmpty()) add(reviews, body(review.comment), 6);
+            }
+        });
+    }
+
     private int calendarProduct;
     private TextView calendarText;
+    private View calendarSpinner;
     private boolean loadingDates;
     private java.util.List<BookedRange> ranges;
 
@@ -142,12 +194,14 @@ public final class ProductDetailFragment extends Page {
 
     @Override public void onDestroyView() {
         calendarText = null;
+        calendarSpinner = null;
         super.onDestroyView();
     }
 
     private void loadDates(int product) {
         loadingDates = true;
-        calendarText.setText(R.string.sb_live_loading);
+        calendarText.setVisibility(View.GONE);
+        calendarSpinner.setVisibility(View.VISIBLE);
         calendarText.setClickable(false);
         vm.bookedRanges(product, result -> {
             loadingDates = false;
@@ -158,6 +212,8 @@ public final class ProductDetailFragment extends Page {
     }
 
     private void showRanges() {
+        calendarSpinner.setVisibility(View.GONE);
+        calendarText.setVisibility(View.VISIBLE);
         if (ranges == null) {
             calendarText.setText(R.string.sb_live_retry);
             calendarText.setMinHeight(dp(48));
