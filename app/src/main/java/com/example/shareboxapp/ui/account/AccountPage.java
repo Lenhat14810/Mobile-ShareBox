@@ -51,12 +51,6 @@ abstract class AccountPage extends Page {
         });
     }
     protected View profileAvatar(Profile profile,int size){
-        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(dp(size),dp(size));
-        if(profile.photo!=null){
-            ImageView pic=image(Art.CAMERA,profile.photo,false);pic.setPadding(0,0,0,0);
-            pic.setScaleType(ImageView.ScaleType.CENTER_CROP);pic.setBackground(shape(color(R.color.sb_tint),100));pic.setClipToOutline(true);
-            pic.setLayoutParams(lp);pic.setContentDescription("Ảnh đại diện");return pic;
-        }
-        TextView p=avatar(initials(profile.name));p.setTextSize(size/3f);p.setLayoutParams(lp);return p;
+        return portrait(initials(profile.name), profile.photo, size);
     }
 }

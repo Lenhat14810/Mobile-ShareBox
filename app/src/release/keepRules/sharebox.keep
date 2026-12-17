@@ -1,0 +1,10 @@
+# Retrofit 2.9 uses dynamic proxies and reads annotations and Call<T> at runtime.
+-keepattributes Signature,InnerClasses,EnclosingMethod,RuntimeVisibleAnnotations,RuntimeVisibleParameterAnnotations,AnnotationDefault
+-keep,allowoptimization,allowobfuscation interface com.example.shareboxapp.data.supabase.api.** {
+    @retrofit2.http.* <methods>;
+}
+-keep,allowoptimization,allowobfuscation interface retrofit2.Call
+-keep,allowoptimization,allowobfuscation class okhttp3.ResponseBody
+
+# Auth, Realtime and Models use direct calls and explicit org.json field names.
+# OkHttp supplies its own consumer rules. No reflective DTO binding is used.

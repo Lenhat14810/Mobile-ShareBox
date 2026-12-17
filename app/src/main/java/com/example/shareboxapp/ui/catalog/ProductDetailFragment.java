@@ -2,14 +2,16 @@ package com.example.shareboxapp.ui.catalog;
 
 import android.graphics.drawable.GradientDrawable;
 import android.view.Gravity;
-import android.view.View;
 import android.widget.FrameLayout;
 import android.widget.ImageButton;
+import android.view.View;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import com.example.shareboxapp.R;
+import com.example.shareboxapp.data.supabase.SupabaseDataRepository.ProductFeedback;
 import com.example.shareboxapp.ui.Page;
+import com.example.shareboxapp.ui.components.PageImageLoader;
 import com.example.shareboxapp.ui.RatingView;
 import java.util.OptionalDouble;
 import static com.example.shareboxapp.data.Models.*;
@@ -19,43 +21,43 @@ public final class ProductDetailFragment extends Page {
 
     @Override protected void render(){
         Product p = product();
-        if(p == null || p.status == Status.REMOVED){missing("Không tìm thấy sản phẩm"); return;}
+        if(p == null || p.status == Status.REMOVED){missing(getString(R.string.sb_detail_missing)); return;}
 
         gallery(p);
         LinearLayout box = frame.content;
 
-        // Hàng nhãn trạng thái (HOT / NEW / Tình trạng)
+        // Hàng nhãn trạng thái (HOT / NEW)
         LinearLayout badgeRow = row();
         if(p.hot()){
             ImageView hot = new ImageView(requireContext());
             hot.setImageResource(R.drawable.hot_art);
-            hot.setContentDescription("HOT");
+            hot.setContentDescription(getString(R.string.sb_product_featured));
             LinearLayout.LayoutParams hotLp = new LinearLayout.LayoutParams(dp(44), dp(38));
             hotLp.setMarginEnd(dp(6));
             badgeRow.addView(hot, hotLp);
         }
         if(p.recent()){
-            TextView newTag = tag("MỚI", R.color.sb_accent);
+            TextView newTag = tag(getString(R.string.sb_product_new), R.color.sb_accent);
             LinearLayout.LayoutParams tagLp = new LinearLayout.LayoutParams(-2, -2);
             tagLp.setMarginEnd(dp(6));
             badgeRow.addView(newTag, tagLp);
         }
-        badgeRow.addView(tag(p.condition, R.color.sb_blue));
-        add(box, badgeRow, 2);
+        if (badgeRow.getChildCount() > 0) add(box, badgeRow, 2);
 
         // Tên sản phẩm & Đánh giá sao
         add(box, text(p.name, 22, R.color.sb_ink, true), 8);
-        add(box, RatingView.create(this, OptionalDouble.empty()), 6);
+        LinearLayout score = col();
+        add(box, score, 6);
 
         // Thẻ Giá thuê & Tiền cọc đặt cạnh nhau
         LinearLayout pricingRow = row();
-        LinearLayout rateCard = priceMetricCard("Giá thuê", p.price(),
+        LinearLayout rateCard = priceMetricCard(getString(R.string.sb_detail_rate), p.price(),
                 p.rate == 0 ? R.color.sb_success : R.color.sb_accent,
-                p.rate == 0 ? "Chia sẻ miễn phí" : "Tính theo ngày thuê");
-        LinearLayout depositCard = priceMetricCard("Tiền đặt cọc",
-                p.deposit == 0 ? "0 đ" : money(p.deposit),
+                p.rate == 0 ? getString(R.string.sb_detail_free) : getString(R.string.sb_detail_daily));
+        LinearLayout depositCard = priceMetricCard(getString(R.string.sb_detail_deposit),
+                p.deposit == 0 ? getString(R.string.sb_detail_zero) : money(p.deposit),
                 R.color.sb_ink,
-                p.deposit == 0 ? "Không yêu cầu cọc" : "Hoàn lại khi trả đồ");
+                p.deposit == 0 ? getString(R.string.sb_detail_no_deposit) : getString(R.string.sb_detail_refunded));
 
         LinearLayout.LayoutParams leftLp = new LinearLayout.LayoutParams(0, -1, 1);
         leftLp.setMarginEnd(dp(8));
@@ -65,11 +67,11 @@ public final class ProductDetailFragment extends Page {
 
         // Lưới 2x2 thông số nhanh (Khu vực, Danh mục, Tình trạng, Số lượng)
         LinearLayout specsCard = panel();
-        add(specsCard, text("Thông tin chi tiết", 15, R.color.sb_ink, true), 0);
+        add(specsCard, text(getString(R.string.sb_detail_specs), 15, R.color.sb_ink, true), 0);
 
         LinearLayout row1 = row();
-        LinearLayout locCell = specCell("Khu vực", p.location);
-        LinearLayout catCell = specCell("Danh mục", p.category);
+        LinearLayout locCell = specCell(getString(R.string.sb_detail_region), p.location);
+        LinearLayout catCell = specCell(getString(R.string.sb_detail_category), p.category);
         LinearLayout.LayoutParams c1 = new LinearLayout.LayoutParams(0, -2, 1);
         c1.setMarginEnd(dp(8));
         row1.addView(locCell, c1);
@@ -77,26 +79,40 @@ public final class ProductDetailFragment extends Page {
         add(specsCard, row1, 10);
 
         LinearLayout row2 = row();
-        LinearLayout condCell = specCell("Tình trạng", p.condition);
-        LinearLayout qtyCell = specCell("Sẵn sàng cho thuê", p.quantity + " sản phẩm");
+        LinearLayout condCell = specCell(getString(R.string.sb_detail_condition), p.condition);
+        LinearLayout qtyCell = specCell(getString(R.string.sb_detail_availability), getString(R.string.sb_detail_stock_count,p.quantity));
         LinearLayout.LayoutParams c2 = new LinearLayout.LayoutParams(0, -2, 1);
         c2.setMarginEnd(dp(8));
         row2.addView(condCell, c2);
         row2.addView(qtyCell, new LinearLayout.LayoutParams(0, -2, 1));
         add(specsCard, row2, 8);
         add(box, specsCard, 10);
+        LinearLayout calendar = panel();
+        add(calendar, title(getString(R.string.sb_bookings)), 0);
+        calendarSpinner = inlineLoading(calendar, 6);
+        TextView dates = body("");
+        dates.setVisibility(View.GONE);
+        add(calendar, dates, 6);
+        add(box, calendar, 10);
+        if (calendarProduct != p.id) {
+            calendarProduct = p.id;
+            ranges = null;
+        }
+        calendarText = dates;
+        if (ranges != null) showRanges();
+        else if (!loadingDates) loadDates(p.id);
 
         // Thẻ Mô tả sản phẩm
         LinearLayout descCard = panel();
-        add(descCard, text("Mô tả sản phẩm", 15, R.color.sb_ink, true), 0);
-        TextView descBody = body(p.description.isEmpty() ? "Chủ sản phẩm chưa cập nhật mô tả chi tiết." : p.description);
+        add(descCard, text(getString(R.string.sb_detail_description), 15, R.color.sb_ink, true), 0);
+        TextView descBody = body(p.description.isEmpty() ? getString(R.string.sb_detail_no_description) : p.description);
         descBody.setLineSpacing(dp(2), 1.05f);
         add(descCard, descBody, 6);
         add(box, descCard, 10);
 
         // Thẻ Chủ sản phẩm
         LinearLayout ownerCard = panel();
-        add(ownerCard, text("Người cho thuê", 13, R.color.sb_muted, true), 0);
+        add(ownerCard, text(getString(R.string.sb_detail_owner), 13, R.color.sb_muted, true), 0);
         LinearLayout ownerRow = row();
         TextView ownerAvatar = avatar(initialsOf(p.owner));
         ownerAvatar.setBackground(shape(color(R.color.sb_inbox_avatar_surface), 100));
@@ -107,16 +123,110 @@ public final class ProductDetailFragment extends Page {
 
         LinearLayout ownerInfo = col();
         add(ownerInfo, text(p.owner, 15, R.color.sb_ink, true), 0);
-        add(ownerInfo, meta("Thương lượng lịch hẹn và bàn giao qua chat"), 2);
+        add(ownerInfo, meta(getString(R.string.sb_detail_negotiate)), 2);
         weight(ownerRow, ownerInfo);
         add(ownerCard, ownerRow, 8);
         add(box, ownerCard, 10);
+        LinearLayout reviews = panel();
+        add(box, reviews, 10);
+        showReviews(p.id, score, reviews);
 
         // Thanh hành động đáy màn hình gọn gàng
         if(!p.own){
             footer(getString(R.string.sb_chat_product_owner), true, () -> openChat(p));
         }
-        footer("Yêu cầu giao dịch", false, () -> shortNote(getString(R.string.sb_live_operation_unavailable)));
+        footer(getString(R.string.sb_detail_request), false, () -> shortNote(getString(R.string.sb_live_operation_unavailable)));
+    }
+
+    private void showReviews(int id, LinearLayout score, LinearLayout reviews) {
+        score.removeAllViews();
+        reviews.removeAllViews();
+        inlineLoading(score, 0);
+        add(reviews, title(getString(R.string.sb_reviews_title)), 0);
+        LinearLayout content = frame.content;
+        vm.productFeedback(id, result -> {
+            if (frame == null || frame.content != content || reviews.getParent() == null) return;
+            score.removeAllViews();
+            if (result == null) {
+                add(score, textAction(getString(R.string.sb_review_error), () -> showReviews(id, score, reviews)), 0);
+                return;
+            }
+            if (result.reviews.isEmpty()) {
+                if (result.ownerRating != null) {
+                    add(score, RatingView.create(this, OptionalDouble.of(result.ownerRating.average)), 0);
+                    add(score, meta(getString(R.string.sb_review_owner, result.ownerRating.count)), 2);
+                }
+                add(reviews, meta(getString(R.string.sb_review_empty)), 8);
+                return;
+            }
+            add(score, RatingView.product(this, result.averageScore, result.totalCount), 0);
+            if (result.totalCount > ProductFeedback.RECENT_LIMIT) {
+                add(reviews, meta(getString(R.string.sb_review_recent_caption, result.totalCount)), 4);
+            }
+            for (var review : result.reviews) {
+                String author = review.name.isEmpty() ? getString(R.string.sb_review_member) : review.name;
+                LinearLayout identity = row();
+                android.view.View avatar = portrait(initials(author), review.avatarUrl, 40);
+                avatar.setImportantForAccessibility(android.view.View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
+                identity.addView(avatar);
+                LinearLayout words = col();
+                words.setPaddingRelative(dp(10), 0, 0, 0);
+                add(words, text(author, 15, R.color.sb_ink, true), 0);
+                add(words, meta(review.time), 2);
+                weight(identity, words);
+                add(reviews, identity, 14);
+                add(reviews, RatingView.stars(this, review.stars), 4);
+                if (!review.comment.isEmpty()) add(reviews, body(review.comment), 6);
+            }
+        });
+    }
+
+    private int calendarProduct;
+    private TextView calendarText;
+    private View calendarSpinner;
+    private boolean loadingDates;
+    private java.util.List<BookedRange> ranges;
+
+    @Override public void onStart() {
+        super.onStart();
+        if (calendarText != null && !loadingDates) loadDates(calendarProduct);
+    }
+
+    @Override public void onDestroyView() {
+        calendarText = null;
+        calendarSpinner = null;
+        super.onDestroyView();
+    }
+
+    private void loadDates(int product) {
+        loadingDates = true;
+        calendarText.setVisibility(View.GONE);
+        calendarSpinner.setVisibility(View.VISIBLE);
+        calendarText.setClickable(false);
+        vm.bookedRanges(product, result -> {
+            loadingDates = false;
+            if (calendarText == null || product != calendarProduct) return;
+            ranges = result;
+            showRanges();
+        });
+    }
+
+    private void showRanges() {
+        calendarSpinner.setVisibility(View.GONE);
+        calendarText.setVisibility(View.VISIBLE);
+        if (ranges == null) {
+            calendarText.setText(R.string.sb_live_retry);
+            calendarText.setMinHeight(dp(48));
+            calendarText.setOnClickListener(v -> loadDates(calendarProduct));
+            return;
+        }
+        calendarText.setClickable(false);
+        StringBuilder label = new StringBuilder(getString(ranges.isEmpty() ? R.string.sb_dates_free : R.string.sb_dates_busy));
+        java.time.format.DateTimeFormatter fmt = java.time.format.DateTimeFormatter.ofPattern("dd/MM/uuuu");
+        for (BookedRange range : ranges) {
+            label.append('\n').append(getString(R.string.sb_dates_range,fmt.format(range.start),fmt.format(range.end)));
+        }
+        calendarText.setText(label);
     }
 
     private LinearLayout priceMetricCard(String label, String value, int valueTone, String sub){
@@ -140,61 +250,64 @@ public final class ProductDetailFragment extends Page {
     private String initialsOf(String name){
         if(name == null || name.trim().isEmpty()) return "SB";
         String[] parts = name.trim().split("\\s+");
-        if(parts.length == 1) return parts[0].substring(0, Math.min(2, parts[0].length())).toUpperCase();
-        return ("" + parts[0].charAt(0) + parts[parts.length - 1].charAt(0)).toUpperCase();
+        if(parts.length == 1) return parts[0].substring(0, Math.min(2, parts[0].length())).toUpperCase(java.util.Locale.ROOT);
+        return ("" + parts[0].charAt(0) + parts[parts.length - 1].charAt(0)).toUpperCase(java.util.Locale.ROOT);
     }
 
     private GradientDrawable overlayCircle(){
         GradientDrawable bg = new GradientDrawable();
-        bg.setColor(0xd9ffffff);
+        bg.setColor(color(R.color.sb_gallery_overlay));
         bg.setCornerRadius(dp(100));
-        bg.setStroke(dp(1), 0x1a0f172a);
+        bg.setStroke(dp(1), color(R.color.sb_gallery_border));
         return bg;
     }
 
     private void gallery(Product p){
         FrameLayout frameImage = new FrameLayout(requireContext());
-        frameImage.setBackgroundColor(artBg(p.art));
 
         int count = pictureCount(p);
-        int shown = memory.getInt("picture") % count;
-        ImageView art = image(p.art, p.images.isEmpty() ? null : p.images.get(shown), true);
+        int initial = getArguments() == null ? 0 : getArguments().getInt("picture");
+        int shown = Math.floorMod(memory.getInt("picture", initial), count);
+        ImageView art = new ImageView(requireContext());
+        PageImageLoader.loadProduct(art, p.images.isEmpty() ? null : p.images.get(shown), p.art);
         FrameLayout.LayoutParams picture = new FrameLayout.LayoutParams(-1, -1);
-        picture.setMargins(dp(32), dp(22), dp(32), dp(22));
+        art.setContentDescription(p.name);
         frameImage.addView(art, picture);
 
         // Nút Quay lại nổi rõ trên mọi nền ảnh
-        ImageButton backBtn = icon(R.drawable.sb_ic_back, "Quay lại", this::back);
+        ImageButton backBtn = icon(R.drawable.sb_ic_back, getString(R.string.sb_detail_back), this::back);
         backBtn.setBackground(overlayCircle());
-        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(dp(44), dp(44), Gravity.TOP | Gravity.START);
+        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(dp(48), dp(48), Gravity.TOP | Gravity.START);
         lp.setMargins(dp(14), dp(12), 0, 0);
         frameImage.addView(backBtn, lp);
 
         // Nút Yêu thích nổi rõ góc trên phải
-        ImageButton heart = icon(R.drawable.sb_ic_heart, "Yêu thích", () -> {});
+        ImageButton heart = icon(R.drawable.sb_ic_heart, getString(R.string.sb_detail_favorite), () -> {});
         heart.setBackground(overlayCircle());
         bindFavorite(heart, p, null);
-        FrameLayout.LayoutParams right = new FrameLayout.LayoutParams(dp(44), dp(44), Gravity.TOP | Gravity.END);
+        FrameLayout.LayoutParams right = new FrameLayout.LayoutParams(dp(48), dp(48), Gravity.TOP | Gravity.END);
         right.setMargins(0, dp(12), dp(14), 0);
         frameImage.addView(heart, right);
 
         if(count > 1){
-            TextView prevBtn = textAction("‹", () -> changeImage(shown - 1, count));
+            TextView prevBtn = textAction(getString(R.string.sb_detail_prev), () -> changeImage(shown - 1, count));
             prevBtn.setBackground(overlayCircle());
             prevBtn.setTextSize(20);
-            FrameLayout.LayoutParams left = new FrameLayout.LayoutParams(dp(40), dp(40), Gravity.START | Gravity.CENTER_VERTICAL);
+            prevBtn.setContentDescription(getString(R.string.sb_previous_product_image,p.name));
+            FrameLayout.LayoutParams left = new FrameLayout.LayoutParams(dp(48), dp(48), Gravity.START | Gravity.CENTER_VERTICAL);
             left.leftMargin = dp(12);
             frameImage.addView(prevBtn, left);
 
-            TextView nextBtn = textAction("›", () -> changeImage(shown + 1, count));
+            TextView nextBtn = textAction(getString(R.string.sb_detail_next), () -> changeImage(shown + 1, count));
             nextBtn.setBackground(overlayCircle());
             nextBtn.setTextSize(20);
-            FrameLayout.LayoutParams next = new FrameLayout.LayoutParams(dp(40), dp(40), Gravity.END | Gravity.CENTER_VERTICAL);
+            nextBtn.setContentDescription(getString(R.string.sb_next_product_image,p.name));
+            FrameLayout.LayoutParams next = new FrameLayout.LayoutParams(dp(48), dp(48), Gravity.END | Gravity.CENTER_VERTICAL);
             next.rightMargin = dp(12);
             frameImage.addView(nextBtn, next);
 
             // Pill đếm số thứ tự ảnh góc dưới phải
-            TextView counter = text((shown + 1) + " / " + count, 11, R.color.sb_ink, true);
+            TextView counter = text(getString(R.string.sb_photo_counter,shown+1,count), 11, R.color.sb_ink, true);
             counter.setBackground(overlayCircle());
             counter.setPadding(dp(10), dp(4), dp(10), dp(4));
             FrameLayout.LayoutParams counterLp = new FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM | Gravity.END);

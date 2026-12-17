@@ -24,7 +24,7 @@ import static com.example.shareboxapp.data.supabase.api.ApiResponse.body;
 import static com.example.shareboxapp.data.supabase.api.ApiResponse.execute;
 
 public final class ProfileApi {
-    private static final String PROFILE_COLUMNS = "id,display_name,avatar_url,region,bio,rating_average,rating_count";
+    private static final String PROFILE_COLUMNS = "id,display_name,avatar_url,region,bio,rating_average,rating_count,is_admin";
     private static final int PROFILE_BATCH_SIZE = 100;
     private static final Routes ROUTES = SupabaseClient.REST.create(Routes.class);
 
@@ -50,7 +50,7 @@ public final class ProfileApi {
         Map<String,JSONObject> result=new HashMap<>();
         for(int offset=0;offset<ids.size();offset+=PROFILE_BATCH_SIZE){
             List<String> batch=ids.subList(offset,Math.min(offset+PROFILE_BATCH_SIZE,ids.size()));
-            for(JSONObject row:PostgrestApi.rows(auth,"profiles","id,display_name,rating_average,rating_count","id.asc",
+            for(JSONObject row:PostgrestApi.rows(auth,"profiles","id,display_name,avatar_url,rating_average,rating_count","id.asc",
                     Collections.singletonMap("id","in.("+String.join(",",batch)+")"))){
                 result.put(row.getString("id"),row);
             }

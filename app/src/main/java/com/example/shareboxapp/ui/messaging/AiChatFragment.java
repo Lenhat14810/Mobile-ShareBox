@@ -8,6 +8,7 @@ import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import com.example.shareboxapp.R;
+import com.example.shareboxapp.ui.VoiceInputController;
 import com.example.shareboxapp.data.supabase.SupabaseDataRepository.Recommendation;
 import com.example.shareboxapp.databinding.ComponentComposerBinding;
 import com.example.shareboxapp.ui.ShareBoxViewModel;
@@ -16,20 +17,16 @@ import java.util.List;
 import static com.example.shareboxapp.data.Models.*;
 
 public final class AiChatFragment extends ConversationPage {
-    private static final String[] QUICK_PROMPTS = {
-            "Gợi ý đồ cắm trại cuối tuần",
-            "Tìm máy ảnh hoặc lens giá tốt",
-            "Đồ dùng sửa chữa nhà cửa",
-            "Sản phẩm cho thuê miễn phí"
-    };
-
+    private enum Row { LOADING }
     private boolean observed;
     private ComponentComposerBinding composer;
+
+    private final VoiceInputController voice = new VoiceInputController(this);
 
     public AiChatFragment(){super(R.layout.screen_ai_chat);}
 
     @Override protected void render(){
-        header("ShareBox AI");
+        header(getString(R.string.sb_smart_title));
 
         TextView introduction = meta(getString(R.string.sb_ai_intro));
         introduction.setBackground(shape(color(R.color.sb_tint), 12));
@@ -52,7 +49,33 @@ public final class AiChatFragment extends ConversationPage {
             submit();
             return true;
         });
+        voice.attachAssistant(composer.getRoot(), query -> {
+            if (state.assistantBusy) {
+                shortNote(getString(R.string.voice_wait));
+            } else if (query.codePointCount(0, query.length()) > ShareBoxViewModel.MAX_ASSISTANT_MESSAGE_LENGTH) {
+                shortNote(getString(R.string.sb_ai_message_too_long, ShareBoxViewModel.MAX_ASSISTANT_MESSAGE_LENGTH));
+            } else if (!vm.ask(query)) {
+                shortNote(getString(R.string.voice_wait));
+            }
+        });
         composer.sendMessage.setOnClickListener(view -> submit());
+        String area = state.profile.area;
+        String region = area == null || area.trim().isEmpty() ? getString(R.string.sb_smart_choose_area)
+                : getString(R.string.sb_smart_area,area);
+        String[] prompts = {getString(R.string.sb_smart_available),getString(R.string.sb_smart_budget),region};
+        chips(frame.footer,prompts,-1,index -> {
+            if (state.assistantBusy) return;
+            if (index == 0) {
+                vm.availableNow();
+                return;
+            }
+            String prompt = index == 2 && (area == null || area.trim().isEmpty())
+                    ? getString(R.string.sb_smart_area_draft) : prompts[index];
+            if (input.length() > 0) input.append(" ");
+            input.append(prompt);
+            input.requestFocus();
+            input.setSelection(input.length());
+        });
         add(frame.footer, composer.getRoot(), 2);
 
         if(!observed){
@@ -94,10 +117,11 @@ public final class AiChatFragment extends ConversationPage {
             rows.add(Message.text(getString(R.string.sb_ai_example), false, ""));
             rows.add("QUICK_PROMPTS");
         }
-        if(state.assistantBusy) rows.add(Message.text(getString(R.string.sb_ai_loading), false, ""));
+        if(state.assistantBusy) rows.add(Row.LOADING);
         if(vm.assistantError() != 0) rows.add(vm.assistantError());
 
         pageList(rows, 1, row -> {
+            if(row==Row.LOADING) return loadingRow();
             if(row instanceof Message) return bubble((Message) row);
             if("QUICK_PROMPTS".equals(row)) return quickPromptsCard();
             if(row instanceof Recommendation) return recommendationCard((Recommendation) row);
@@ -113,11 +137,13 @@ public final class AiChatFragment extends ConversationPage {
     private View quickPromptsCard(){
         LinearLayout card = panel();
         card.setPadding(dp(12), dp(10), dp(12), dp(10));
-        add(card, text("Gợi ý câu hỏi nhanh", 14, R.color.sb_ink, true), 0);
-        add(card, meta("Chạm vào một gợi ý bên dưới để hỏi trợ lý ngay:"), 4);
+        add(card, text(getString(R.string.sb_smart_suggest), 14, R.color.sb_ink, true), 0);
+        add(card, meta(getString(R.string.sb_smart_ask)), 4);
 
-        for(String prompt : QUICK_PROMPTS){
-            TextView chip = text("✦  " + prompt, 13, R.color.sb_accent, true);
+        for(String prompt : new String[]{getString(R.string.sb_smart_camera),
+                getString(R.string.sb_smart_camp),getString(R.string.sb_smart_tools)}){
+            TextView chip = text(prompt, 13, R.color.sb_accent, true);
+            chip.setMinHeight(dp(48));
             chip.setBackground(shape(color(R.color.sb_tint), 14));
             chip.setPadding(dp(12), dp(10), dp(12), dp(10));
             click(chip, 0, dp(16), () -> sendQuickPrompt(prompt));
@@ -136,8 +162,19 @@ public final class AiChatFragment extends ConversationPage {
         badge.setPadding(dp(8), dp(3), dp(8), dp(3));
         card.addView(badge, new LinearLayout.LayoutParams(-2, -2));
 
-        String subtitle = product.location.isEmpty() ? product.price() : product.price() + " · " + product.location;
+        String subtitle = product.location.isEmpty() ? product.price() : getString(R.string.sb_smart_subtitle,product.price(),product.location);
         add(card, productSummary(product, subtitle), 8);
+        boolean today = item.checkedDay.equals(java.time.LocalDate.now(java.time.ZoneId.of("Asia/Ho_Chi_Minh")));
+        boolean free = today && item.availability == Recommendation.Availability.FREE;
+        int label = free ? R.string.sb_smart_free
+                : today && item.availability == Recommendation.Availability.BUSY
+                ? R.string.sb_smart_busy : R.string.sb_smart_unknown;
+        String schedule = getString(label);
+        if (free && item.from != null) {
+            java.time.format.DateTimeFormatter fmt = java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy", java.util.Locale.ROOT);
+            schedule = getString(R.string.voice_dates, item.from.format(fmt), item.through.format(fmt));
+        }
+        add(card,text(schedule,13,free ? R.color.sb_success : R.color.sb_muted,true),6);
 
         if(item.reason != null && !item.reason.isEmpty()){
             TextView reason = meta(item.reason);
@@ -147,7 +184,7 @@ public final class AiChatFragment extends ConversationPage {
         }
 
         TextView openBtn = button(getString(R.string.sb_ai_card_open), true, () -> openRecommendationItem(item));
-        openBtn.setMinHeight(dp(38));
+        openBtn.setMinHeight(dp(48));
         add(card, openBtn, 8);
 
         click(card, R.drawable.sb_card, () -> openRecommendationItem(item));

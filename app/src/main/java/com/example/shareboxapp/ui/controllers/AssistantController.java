@@ -30,6 +30,7 @@ public final class AssistantController {
     private SupabaseDataRepository data;
     private String sessionUid;
 
+    private List<Recommendation> latestMatches = Collections.emptyList();
     private JSONObject criteria = new JSONObject();
     private String retryPrompt;
     private int errorRes;
@@ -48,6 +49,7 @@ public final class AssistantController {
 
     public void reset() {
         recommendations.clear();
+        latestMatches = Collections.emptyList();
         criteria = new JSONObject();
         retryPrompt = null;
         errorRes = 0;
@@ -65,6 +67,15 @@ public final class AssistantController {
     private void notifyChanged() {
         Integer current = updates.getValue();
         updates.setValue((current == null ? 0 : current) + 1);
+    }
+
+    public boolean askCatalog(String input) {
+        if (stateSupplier.get().assistantBusy) return false;
+        JSONObject previous = criteria;
+        criteria = new JSONObject();
+        if (ask(input)) return true;
+        criteria = previous;
+        return false;
     }
 
     public boolean ask(String input) {
@@ -104,10 +115,48 @@ public final class AssistantController {
                 Message reply = Message.text(
                     auth.getApplication().getString(assistantResult(result.status)), false, ShareBoxViewModel.clock());
                 state.assistant.add(reply);
+                latestMatches = result.matches;
                 recommendations.put(reply, result.matches);
             } else {
                 retryPrompt = question;
                 errorRes = assistantFailure(error);
+            }
+            notifyChanged();
+        });
+    }
+
+    public void availableNow() {
+        State state = stateSupplier.get();
+        Catalog catalog = catalogSupplier.get();
+        if (data == null || auth == null || state.assistantBusy) return;
+        java.util.Set<String> candidates = new java.util.LinkedHashSet<>();
+        if (!latestMatches.isEmpty()) {
+            for (Recommendation item : latestMatches) candidates.add(item.remoteId);
+        } else if (catalog != null && criteria.length() == 0) {
+            // Bound gallery and calendar reads for an unfiltered first prompt.
+            for (var product : state.products) {
+                String remote = catalog.productIds.get(product.id);
+                if (remote != null && !product.own && product.status == com.example.shareboxapp.data.Models.Status.ACTIVE)
+                    candidates.add(remote);
+                if (candidates.size() == 6) break;
+            }
+        }
+        SupabaseDataRepository source = data;
+        String uid = sessionUid;
+        state.assistant.add(Message.text(auth.getApplication().getString(R.string.sb_smart_when),true,ShareBoxViewModel.clock()));
+        state.assistantBusy = true;
+        errorRes = 0;
+        retryPrompt = null;
+        notifyChanged();
+        auth.loadData(uid, token -> source.availableNow(token,uid,candidates), (items,error) -> {
+            if (source != data) return;
+            state.assistantBusy = false;
+            if (error != null) errorRes = assistantFailure(error);
+            else {
+                int label = items.isEmpty() ? R.string.sb_smart_none : R.string.sb_ai_matches;
+                Message reply = Message.text(auth.getApplication().getString(label),false,ShareBoxViewModel.clock());
+                state.assistant.add(reply);
+                recommendations.put(reply,items);
             }
             notifyChanged();
         });

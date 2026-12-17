@@ -28,7 +28,7 @@ public final class TransactionsFragment extends TransactionPage {
         statusFilters(frame.above, roleLabels, role, i -> {
             memory.putInt("role_filter", i);
             refresh();
-        });
+        }, true);
 
         // Hàng 2: Lọc theo trạng thái kèm số lượng theo vai trò đang chọn
         List<Rental> byRole = vm.liveRentals.values().stream()
@@ -44,13 +44,15 @@ public final class TransactionsFragment extends TransactionPage {
         statusFilters(frame.above, statusLabels, filter, i -> {
             memory.putInt("filter", i);
             refresh();
-        });
+        }, true);
 
         List<Rental> visible = byRole.stream()
                 .filter(row -> liveMatches(row, filter))
                 .collect(Collectors.toList());
 
-        if(visible.isEmpty()){
+        if(vm.loadingRentals()){
+            pageLoading(true);
+        }else if(visible.isEmpty()){
             empty(frame.content, "◇", "Chưa có giao dịch",
                     "Các giao dịch thuê và cho thuê phù hợp sẽ xuất hiện tại đây.", "", null);
         }else{

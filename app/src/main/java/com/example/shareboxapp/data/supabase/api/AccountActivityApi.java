@@ -14,6 +14,25 @@ import static com.example.shareboxapp.data.supabase.api.PostgrestApi.rows;
 public final class AccountActivityApi {
     private AccountActivityApi() {}
 
+    private interface Dashboard {
+        @retrofit2.http.POST("rest/v1/rpc/get_product_booked_ranges")
+        retrofit2.Call<okhttp3.ResponseBody> ranges(@retrofit2.http.Header("Authorization") String auth,
+                                                   @retrofit2.http.Body okhttp3.RequestBody body);
+        @retrofit2.http.POST("rest/v1/rpc/get_my_finance_summary")
+        retrofit2.Call<okhttp3.ResponseBody> summary(@retrofit2.http.Header("Authorization") String auth,
+                                                    @retrofit2.http.Body okhttp3.RequestBody body);
+    }
+
+    private static final Dashboard DASHBOARD = SupabaseClient.REST.create(Dashboard.class);
+
+    public static org.json.JSONArray bookedRanges(String auth, String product) throws IOException, JSONException {
+        return new org.json.JSONArray(ApiResponse.execute(DASHBOARD.ranges(auth, ApiResponse.body("p_product_id", product))));
+    }
+
+    public static JSONObject financeSummary(String auth) throws IOException, JSONException {
+        return ApiResponse.object(DASHBOARD.summary(auth, ApiResponse.body()));
+    }
+
     public static List<JSONObject> transactions(String auth) throws IOException, JSONException {
         return rows(auth, "transactions", "id,product_id,requester_id,owner_id,start_date,end_date,rental_fee,deposit_amount,status",
                 "created_at.desc,id.asc", Collections.emptyMap());

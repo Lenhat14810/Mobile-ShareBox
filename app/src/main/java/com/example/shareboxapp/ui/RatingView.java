@@ -35,6 +35,12 @@ public final class RatingView {
         return render(page, rating.orElse(0), label, label, false);
     }
 
+    public static View product(Page page, double average, long count) {
+        String score = String.format(Locale.ROOT, "%.2f", average);
+        String label = page.getString(R.string.sb_review_product, score, count);
+        return render(page, average, label, label, false);
+    }
+
     public static View profile(Page page, UserRating rating){
         if(rating == null){
             String label = page.getString(R.string.sb_product_rating_unavailable);

@@ -111,16 +111,63 @@ public abstract class Page extends Fragment {
 
     protected abstract void render();
 
+    protected View spinner(ViewGroup parent) {
+        return getLayoutInflater().inflate(R.layout.component_loading, parent, false);
+    }
+
+    protected View inlineLoading(LinearLayout parent, int top) {
+        View progress = spinner(parent);
+        LinearLayout.LayoutParams params = (LinearLayout.LayoutParams) progress.getLayoutParams();
+        params.topMargin = dp(top);
+        parent.addView(progress, params);
+        return progress;
+    }
+
+    protected View loadingRow() {
+        FrameLayout slot = new FrameLayout(requireContext());
+        int gap = getResources().getDimensionPixelSize(R.dimen.sb_spinner_gap);
+        slot.setPadding(0, gap, 0, gap);
+        slot.addView(spinner(slot));
+        return slot;
+    }
+
+    protected void pageLoading(boolean active) {
+        frame.pageProgress.setVisibility(active ? View.VISIBLE : View.GONE);
+    }
+
+    // Reserve the measured button space so showing progress never shifts the form.
+    protected void addAction(LinearLayout parent, TextView button, int top) {
+        FrameLayout slot = new FrameLayout(requireContext());
+        slot.addView(button, new FrameLayout.LayoutParams(-1, -2));
+        View progress = spinner(slot);
+        progress.setVisibility(View.GONE);
+        slot.addView(progress);
+        add(parent, slot, top);
+    }
+
+    protected void actionLoading(TextView button, boolean active) {
+        FrameLayout slot = (FrameLayout) button.getParent();
+        button.setEnabled(!active);
+        button.setVisibility(active ? View.INVISIBLE : View.VISIBLE);
+        slot.getChildAt(1).setVisibility(active ? View.VISIBLE : View.GONE);
+    }
+
     protected void refresh() {
         if (frame == null) return;
         state = vm.state;
         int top = frame.scroll.getScrollY();
+        pageLoading(false);
         frame.header.removeAllViews(); frame.header.setVisibility(View.GONE);
         frame.above.removeAllViews(); frame.content.removeAllViews(); frame.footer.removeAllViews();
         frame.scroll.setVisibility(View.VISIBLE); frame.items.setVisibility(View.GONE); frame.items.setAdapter(null);
         render();
         if (cloudScreen()) {
-            if (vm.loading()) add(frame.above, meta(getString(R.string.sb_live_loading)), 8);
+            boolean catalogTab = layout == R.layout.screen_home || layout == R.layout.screen_explore;
+            if (catalogTab && vm.initialCatalogLoading()) {
+                frame.scroll.setVisibility(View.INVISIBLE);
+                frame.items.setVisibility(View.GONE);
+                pageLoading(true);
+            }
             else if (vm.loadFailed()) add(frame.above, button(getString(R.string.sb_live_retry), false, vm::reload), 8);
         }
         frame.scroll.post(() -> { if (frame != null) frame.scroll.scrollTo(0, top); });
@@ -148,6 +195,20 @@ public abstract class Page extends Fragment {
         TextView title = requireView().findViewById(R.id.title_config);
         return title == null ? "" : title.getText().toString();
     }
+    // MainActivity consumes the status bar inset once for every tab.
+    protected LinearLayout tabHeader() {
+        LinearLayout bar = frame.header;
+        int vertical = getResources().getDimensionPixelSize(R.dimen.sb_tab_header_vertical);
+        bar.setLayoutParams(new LinearLayout.LayoutParams(-1,
+                getResources().getDimensionPixelSize(R.dimen.sb_tab_header_height)));
+        bar.setMinimumHeight(0);
+        bar.setPaddingRelative(dp(12), vertical, dp(12), vertical);
+        bar.setBackgroundResource(R.drawable.sb_home_header);
+        bar.setElevation(0);
+        bar.setVisibility(View.VISIBLE);
+        return bar;
+    }
+
     protected void header() { header(screenTitle()); }
     protected TextView header(String title) {
         LinearLayout row = frame.header;
@@ -217,13 +278,35 @@ public abstract class Page extends Fragment {
         if (current > 2) scroll.post(() -> { if (current < row.getChildCount()) scroll.smoothScrollTo(row.getChildAt(current).getLeft(), 0); });
     }
     protected void statusFilters(LinearLayout parent, String[] options, int current, Consumer<Integer> choose) {
+        statusFilters(parent, options, current, choose, false);
+    }
+    protected void statusFilters(LinearLayout parent, String[] options, int current, Consumer<Integer> choose,
+                                 boolean compact) {
         HorizontalScrollView scroll = widgets.chipScroll(options, current, choose);
         LinearLayout row = (LinearLayout) scroll.getChildAt(0);
-        add(parent, scroll, 8);
+        if (compact) {
+            int edge = getResources().getDimensionPixelSize(R.dimen.sb_filter_edge);
+            int pad = getResources().getDimensionPixelSize(R.dimen.sb_filter_horizontal);
+            int inset = getResources().getDimensionPixelSize(R.dimen.sb_filter_vertical_inset);
+            scroll.setPaddingRelative(edge, 0, edge, 0);
+            scroll.setClipToPadding(false);
+            for (int i = 0; i < row.getChildCount(); i++) {
+                TextView pill = (TextView) row.getChildAt(i);
+                pill.setBackground(new android.graphics.drawable.InsetDrawable(pill.getBackground(), 0, inset, 0, inset));
+                pill.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, getResources().getDimension(R.dimen.sb_filter_text));
+                pill.setPaddingRelative(pad, inset, pad, inset);
+                if (i == row.getChildCount() - 1)
+                    ((LinearLayout.LayoutParams) pill.getLayoutParams()).setMarginEnd(0);
+            }
+        }
+        add(parent, scroll, compact ? 0 : 8);
         View selected = row.getChildAt(current);
         if (selected != null) {
             selected.setSelected(true);
-            scroll.post(() -> { if (selected.getRight() > scroll.getWidth()) scroll.scrollTo(selected.getRight() - scroll.getWidth(), 0); });
+            scroll.post(() -> {
+                int viewport = scroll.getWidth() - scroll.getPaddingStart() - scroll.getPaddingEnd();
+                if (selected.getRight() > viewport) scroll.scrollTo(selected.getRight() - viewport, 0);
+            });
         }
     }
     protected void equalWidthOptions(LinearLayout parent, int available, int gapDp, TextView... options) {
@@ -269,6 +352,28 @@ public abstract class Page extends Fragment {
     protected void confirm(String title, String detail, String action, Runnable run) { widgets.confirm(title, detail, action, run); }
     protected void choose(String title, String[] options, Consumer<Integer> action) { widgets.choose(title, options, action); }
     protected void shortNote(String text) { Toast.makeText(requireContext(), text, Toast.LENGTH_SHORT).show(); }
+    protected View portrait(String initials, String source, int size) {
+        return portrait(initials, source, size, false);
+    }
+
+    protected View portrait(String initials, String source, int size, boolean localSelection) {
+        FrameLayout circle = new FrameLayout(requireContext());
+        circle.setLayoutParams(new LinearLayout.LayoutParams(dp(size), dp(size)));
+        circle.setBackground(shape(color(R.color.sb_tint), 100));
+        circle.setClipToOutline(true);
+        TextView letters = avatar(initials);
+        letters.setTextSize(size / 3f);
+        circle.addView(letters, new FrameLayout.LayoutParams(-1, -1));
+        if (source != null && (source.startsWith("https://")
+                || (localSelection && source.startsWith("content://")))) {
+            ImageView image = new ImageView(requireContext());
+            image.setScaleType(ImageView.ScaleType.CENTER_CROP);
+            circle.addView(image, new FrameLayout.LayoutParams(-1, -1));
+            PageImageLoader.loadAvatar(image, source);
+        }
+        return circle;
+    }
+
     protected TextView avatar(String initials) {
         TextView v = text(initials, 18, R.color.sb_accent, true);
         v.setGravity(Gravity.CENTER);
@@ -292,12 +397,20 @@ public abstract class Page extends Fragment {
     protected int pictureCount(Product product) { return PageImageLoader.pictureCount(product); }
     protected View productCard(Product p, boolean grid, boolean wish, Runnable repaint) { return productCard(p, grid, wish, repaint, null); }
     protected View productCard(Product p, boolean grid, boolean wish, Runnable repaint, Bundle pictures) {
-        return cardRenderer.render(p, grid, wish, repaint, pictures, this::openChat, id -> open(R.id.product, id));
+        return cardRenderer.render(p, grid, wish, repaint, pictures, this::openChat, id -> {
+            Bundle args = new Bundle();
+            args.putInt("id", id);
+            if (pictures != null) args.putInt("picture", pictures.getInt(Integer.toString(id)));
+            host.open(R.id.product, args);
+        });
     }
     protected void bindFavorite(ImageButton view, Product product, Runnable repaint) { cardRenderer.bindFavorite(view, product, repaint); }
     protected View productSummary(Product p, String second) {
         LinearLayout row = row();
-        ImageView pic = image(p.art, cover(p), false);
+        ImageView pic = new ImageView(requireContext());
+        PageImageLoader.loadProduct(pic, cover(p), p.art);
+        pic.setBackground(shape(color(R.color.sb_tint), 12));
+        pic.setClipToOutline(true);
         row.addView(pic, new LinearLayout.LayoutParams(dp(60), dp(60)));
         LinearLayout words = col();
         words.setPadding(dp(12), 0, 0, 0);

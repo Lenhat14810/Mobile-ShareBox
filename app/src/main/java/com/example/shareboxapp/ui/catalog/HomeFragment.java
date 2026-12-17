@@ -12,12 +12,12 @@ import android.view.View;
 import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.ImageButton;
-import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import androidx.appcompat.content.res.AppCompatResources;
 import androidx.core.view.ViewCompat;
 import com.example.shareboxapp.R;
+import com.example.shareboxapp.ui.VoiceInputController;
 import com.example.shareboxapp.databinding.ComponentHomeHeroBinding;
 import com.example.shareboxapp.ui.Page;
 import com.example.shareboxapp.ui.components.FloatingAiBotHelper;
@@ -32,6 +32,8 @@ import static com.example.shareboxapp.ui.catalog.CatalogSearch.available;
 public final class HomeFragment extends Page {
     private FloatingAiBotHelper aiBot;
 
+    private final VoiceInputController voice = new VoiceInputController(this);
+
     public HomeFragment(){super(R.layout.screen_home);}
 
     @Override public void onStart(){
@@ -42,14 +44,16 @@ public final class HomeFragment extends Page {
     @Override protected void reloadPage(Consumer<Boolean> done){vm.refreshHome(done);}
 
     @Override protected void render(){
-        if(aiBot != null) aiBot.detach();
         homeHeader();
 
         LinearLayout suggestions = col(), results = col();
         final EditText[] searchInput = {null};
+        final boolean[] submitting = {false};
         final Consumer<String> submit = query -> {
             if(searchInput[0] != null && !value(searchInput[0]).equals(query)){
+                submitting[0] = true;
                 searchInput[0].setText(query);
+                submitting[0] = false;
                 searchInput[0].setSelection(query.length());
             }
             memory.putString("query", query);
@@ -61,8 +65,9 @@ public final class HomeFragment extends Page {
         LinearLayout bar = searchBar(frame.content, getString(R.string.sb_product_search_hint), memory.getString("query", ""), query -> {
             memory.putString("query", query);
             if(query.isEmpty()){memory.remove("committed"); results.removeAllViews();}
-            suggest(suggestions, query, submit);
+            if (!submitting[0]) suggest(suggestions, query, submit);
         }, submit);
+        voice.attachSearch(bar, vm, submit);
         searchInput[0] = (EditText) bar.getChildAt(1);
         bar.getChildAt(1).setOnFocusChangeListener((v, focus) -> {if(focus) suggest(suggestions, memory.getString("query", ""), submit);});
         frame.content.setFocusableInTouchMode(true);
@@ -79,8 +84,8 @@ public final class HomeFragment extends Page {
                 .sorted(Comparator.comparing((Product p) -> p.posted).reversed()).collect(Collectors.toList()));
         featured("Khám phá thêm", products.stream().filter(p -> !p.hot() && !p.recent()).collect(Collectors.toList()));
 
-        if(host.showsHomeAiShortcut()){
-            if(aiBot == null) aiBot = new FloatingAiBotHelper(requireContext(), this, memory, () -> open(R.id.ai_chat));
+        if(aiBot == null && host.showsHomeAiShortcut()){
+            aiBot = new FloatingAiBotHelper(requireContext(), this, memory, () -> open(R.id.ai_chat));
             aiBot.attach(frame.getRoot());
         }
     }
@@ -94,22 +99,9 @@ public final class HomeFragment extends Page {
     }
 
     private void homeHeader(){
-        LinearLayout header = frame.header;
+        LinearLayout header = tabHeader();
         int touchTarget = getResources().getDimensionPixelSize(R.dimen.sb_touch_target);
-        header.setLayoutParams(new LinearLayout.LayoutParams(-1, -2));
-        header.setMinimumHeight(0);
-        header.setPaddingRelative(dp(8), dp(4), dp(8), dp(4));
-        header.setBackgroundResource(R.drawable.sb_home_header);
-        header.setElevation(0);
-        header.setVisibility(View.VISIBLE);
-
-        View avatar = avatar(initials(state.profile.name));
-        if(state.profile.photo != null){
-            ImageView photo = image(Art.CAMERA, state.profile.photo, false);
-            photo.setPadding(0, 0, 0, 0);
-            photo.setScaleType(ImageView.ScaleType.CENTER_CROP);
-            avatar = photo;
-        }
+        View avatar = portrait(initials(state.profile.name), state.profile.photo, 48);
         click(avatar, 0, () -> host.openTab(R.id.profile));
         avatar.setContentDescription(getString(R.string.sb_open_profile, state.profile.name));
         GradientDrawable circle = new GradientDrawable();

@@ -95,12 +95,12 @@ public final class AuthenticationFragment extends Page {
             if(recover)auth.requestPasswordReset(value(email));
             else auth.authenticate(value(email),name==null?"":value(name),password,registration);
         });
-        add(frame.content,submit,14);
+        addAction(frame.content,submit,14);
         if(!registration)add(frame.content,feedback,10);
         if(mode==0){
             TextView or=meta("────────       hoặc       ────────");or.setGravity(Gravity.CENTER);add(frame.content,or,10);
             googleButton=button(getString(R.string.sb_auth_google_continue),false,()->startGoogle(email));
-            add(frame.content,googleButton,12);
+            addAction(frame.content,googleButton,12);
             googleFeedback=meta("");
             googleFeedback.setVisibility(View.GONE);
             googleFeedback.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
@@ -120,11 +120,10 @@ public final class AuthenticationFragment extends Page {
         keyboardHide(email);
         CancellationSignal request=new CancellationSignal();
         googleRequest=request;
-        googleButton.setEnabled(false);
-        showGoogleFeedback(R.string.sb_auth_google_opening,false);
+        showAuthFeedback(session);
         GoogleIdTokenRequest.launch(requireActivity(),request,new GoogleIdTokenRequest.Callback(){
             @Override public void onReadingCredential(){
-                if(googleRequest==request)showGoogleFeedback(R.string.sb_auth_google_reading,false);
+                if(googleRequest==request)showAuthFeedback(host.authSession().current());
             }
 
             @Override public void onToken(GoogleIdTokenRequest.Result result){
@@ -147,7 +146,7 @@ public final class AuthenticationFragment extends Page {
     private void finishGoogle(CancellationSignal request,int message,boolean failure){
         if(googleRequest!=request)return;
         googleRequest=null;
-        googleButton.setEnabled(!host.authSession().current().busy);
+        showAuthFeedback(host.authSession().current());
         showGoogleFeedback(message,failure);
     }
 
@@ -225,7 +224,7 @@ public final class AuthenticationFragment extends Page {
         authFeedback.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         add(frame.content,authFeedback,0);
         authSubmit=button(getString(submitLabel),true,submit);
-        add(frame.content,authSubmit,12);
+        addAction(frame.content,authSubmit,12);
     }
 
     private void sessionActions(SupabaseSessionViewModel auth, int submitLabel, Runnable submit){
@@ -238,16 +237,23 @@ public final class AuthenticationFragment extends Page {
         showAuthFeedback(auth.current());
     }
     private void showAuthFeedback(SupabaseSessionViewModel.State session){
+        boolean googleBusy=googleRequest!=null||host.authSession().googleSigningIn();
+        boolean busy=session.busy||googleBusy;
         if(authSubmit!=null){
-            authSubmit.setEnabled(!session.busy&&(!registrationSubmit||!session.emailRequestCoolingDown));
+            actionLoading(authSubmit,session.busy&&!googleBusy);
+            authSubmit.setEnabled(!busy&&(!registrationSubmit||!session.emailRequestCoolingDown));
             if(registrationSubmit)authSubmit.setText(session.emailRequestCoolingDown
                     ?R.string.sb_auth_register_wait:R.string.sb_auth_register);
         }
         if(authResend!=null)authResend.setEnabled(!session.busy);
-        if(googleButton!=null)googleButton.setEnabled(!session.busy&&googleRequest==null);
+        if(googleButton!=null){
+            actionLoading(googleButton,googleBusy);
+            googleButton.setEnabled(!busy);
+            if(busy)googleFeedback.setVisibility(View.GONE);
+        }
         if(authFeedback!=null){
-            authFeedback.setVisibility(session.message==0?View.GONE:View.VISIBLE);
-            if(session.message!=0)authFeedback.setText(session.message);
+            authFeedback.setVisibility(busy||session.message==0?View.GONE:View.VISIBLE);
+            if(!busy&&session.message!=0)authFeedback.setText(session.message);
             authFeedback.setTextColor(color(session.failure?R.color.sb_error:R.color.sb_muted));
         }
     }
@@ -274,7 +280,7 @@ public final class AuthenticationFragment extends Page {
         return p;
     }
     private void mode(int mode){
-        if(host.authSession().current().busy)return;
+        if(googleRequest!=null||host.authSession().current().busy)return;
         memory.putInt("mode",mode);
         refresh();
     }

@@ -406,10 +406,8 @@ abstract class TransactionPage extends Page {
         weight(headerRow, heading);
 
         boolean loading = vm.rentalProgressLoading();
-        TextView refreshLink = textAction(loading ? "Đang tải..." : "Làm mới", vm::retryRentalProgress);
-        refreshLink.setMinHeight(dp(34));
-        refreshLink.setEnabled(!loading);
-        headerRow.addView(refreshLink);
+        if (loading) inlineLoading(headerRow, 0);
+        else headerRow.addView(textAction(getString(R.string.sb_refresh), vm::retryRentalProgress));
         add(card, headerRow, 0);
 
         int readError = vm.rentalProgressReadError();
@@ -566,7 +564,7 @@ abstract class TransactionPage extends Page {
                 add(card,button(getString(R.string.sb_rating_retry),false,()->vm.loadTransactionRatings(rental.id)),6);
             }else{
                 vm.loadTransactionRatings(rental.id);
-                add(card,meta(getString(R.string.sb_rating_loading)),4);
+                inlineLoading(card,4);
             }
             add(frame.content,card,8);
             return;
@@ -600,7 +598,7 @@ abstract class TransactionPage extends Page {
             watch(input, text -> memory.putString("rating_comment_" + rental.id, text));
 
             boolean submitting = vm.submittingRating(rental.id);
-            TextView send = button(getString(submitting ? R.string.sb_rating_sending : R.string.sb_rating_send), true, () -> {
+            TextView send = button(getString(R.string.sb_rating_send), true, () -> {
                 keyboardHide(input);
                 int finalScore = memory.getInt("rating_score_" + rental.id, 5);
                 String finalComment = value(input);
@@ -614,8 +612,8 @@ abstract class TransactionPage extends Page {
                     }
                 });
             });
-            send.setEnabled(!submitting);
-            add(card, send, 10);
+            addAction(card, send, 10);
+            actionLoading(send, submitting);
         }
         add(frame.content, card, 8);
     }

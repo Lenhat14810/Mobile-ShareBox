@@ -91,11 +91,64 @@ public final class StorageApi {
         }
     }
 
-    public static java.util.List<String> signedGallery(String auth,java.util.List<String> paths) throws IOException,JSONException {
-        java.util.List<String> urls=new java.util.ArrayList<>();
-        if(paths.isEmpty()) return urls;
+    private static final int SIGN_SECONDS = 3600;
+    private static final android.util.LruCache<String, SignedPhoto> GALLERY = new android.util.LruCache<>(256);
+
+    private static final class SignedPhoto {
+        final String url;
+        final okio.ByteString session;
+        final long expires;
+
+        SignedPhoto(String url, okio.ByteString session, long expires) {
+            this.url = url;
+            this.session = session;
+            this.expires = expires;
+        }
+
+        boolean valid() {
+            return android.os.SystemClock.elapsedRealtime() < expires;
+        }
+    }
+
+    // Only cache decoded photos for a current, locally issued gallery URL.
+    public static String cachedGalleryPath(String source) {
+        String prefix = "/storage/v1/object/sign/product-media/";
+        String full = android.net.Uri.parse(source).getEncodedPath();
+        if (full == null || !full.startsWith(prefix)) return null;
+        String path = full.substring(prefix.length());
+        SignedPhoto photo = GALLERY.get(path);
+        return photo != null && photo.valid() && photo.url.equals(source) ? path : null;
+    }
+
+    public static java.util.List<String> signedGallery(String auth, java.util.List<String> paths) throws IOException, JSONException {
+        java.util.List<String> urls = new java.util.ArrayList<>();
+        if (paths.isEmpty()) return urls;
+        okio.ByteString session = okio.ByteString.encodeUtf8(auth).sha256();
+        java.util.Map<String, String> tokens = new java.util.HashMap<>();
+        java.util.List<String> missing = new java.util.ArrayList<>();
+        for (String path : paths) {
+            SignedPhoto photo = GALLERY.get(path);
+            if (photo != null && photo.valid() && photo.session.equals(session)) tokens.put(path, photo.url);
+            else missing.add(path);
+        }
+        if (!missing.isEmpty()) {
+            long expires = android.os.SystemClock.elapsedRealtime() + (SIGN_SECONDS - 60L) * 1000;
+            java.util.Map<String, String> fresh = signPhotos(auth, missing);
+            for (String path : missing) {
+                String url = fresh.get(path);
+                if (url == null) throw new ApiFailure(400, "image_sign");
+                GALLERY.put(path, new SignedPhoto(url, session, expires));
+                tokens.put(path, url);
+            }
+        }
+        for (String path : paths) urls.add(tokens.get(path));
+        return urls;
+    }
+
+    private static java.util.Map<String, String> signPhotos(String auth, java.util.List<String> paths)
+            throws IOException, JSONException {
         Request request=new Request.Builder().url(media("sign/product-media")).header("Authorization",auth)
-                .post(ApiResponse.body("paths",new org.json.JSONArray(paths),"expiresIn",3600)).build();
+                .post(ApiResponse.body("paths",new org.json.JSONArray(paths),"expiresIn",SIGN_SECONDS)).build();
         try(Response response=HTTP.newCall(request).execute()){
             if(!response.isSuccessful() || response.body()==null)throw new ApiFailure(response.code(),"image_sign");
             org.json.JSONArray rows=new org.json.JSONArray(response.body().string());
@@ -107,12 +160,8 @@ public final class StorageApi {
                     tokens.put(path,URL.newBuilder().encodedPath("/storage/v1"+signed.substring(0,signed.indexOf('?')))
                             .encodedQuery(signed.substring(signed.indexOf('?')+1)).build().toString());
             }
-            for(String path:paths){
-                if(!tokens.containsKey(path)) throw new ApiFailure(400,"image_sign");
-                urls.add(tokens.get(path));
-            }
+            return tokens;
         }
-        return urls;
     }
 
     public static String publicObject(String bucket, String path) {

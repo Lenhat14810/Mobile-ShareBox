@@ -68,7 +68,12 @@ public final class Models {
         public Profile(String name,String email,String phone,String area,String bio,String photo) {
             this(name,email,phone,area,bio,photo,null);
         }
+        public final boolean isAdmin;
         public Profile(String name,String email,String phone,String area,String bio,String photo,UserRating rating) {
+            this(name,email,phone,area,bio,photo,rating,false);
+        }
+        public Profile(String name,String email,String phone,String area,String bio,String photo,UserRating rating,boolean isAdmin) {
+            this.isAdmin=isAdmin;
             this.name=name; this.email=email; this.phone=phone; this.area=area; this.bio=bio; this.photo=photo;
             this.rating=rating;
         }
@@ -83,14 +88,15 @@ public final class Models {
     }
     public static final class Conversation {
         public final int id, productId;
-        public final String name, initials;
+        public final String name, initials, avatarUrl;
         public final Message preview;
         public final List<Message> messages = new ArrayList<>();
         public final boolean hiddenInInbox, blockedByMe, blockedByOther;
         public final UserRating reputation;
         public boolean blocked(){return blockedByMe || blockedByOther;}
         public int unread;
-        public Conversation(int id,int productId,String name,String initials,int unread,Message preview,boolean hiddenInInbox,boolean blockedByMe,boolean blockedByOther,UserRating reputation){
+        public Conversation(int id,int productId,String name,String initials,int unread,Message preview,boolean hiddenInInbox,boolean blockedByMe,boolean blockedByOther,UserRating reputation,String avatarUrl){
+            this.avatarUrl=avatarUrl;
             this.id=id;this.productId=productId;this.name=name;this.initials=initials;this.unread=unread;
             this.preview=preview;
             this.hiddenInInbox=hiddenInInbox;this.blockedByMe=blockedByMe;
@@ -112,6 +118,29 @@ public final class Models {
             this.id=id;this.type=type;this.title=title;this.body=body;this.time=time;this.target=target;this.read=read;
         }
     }
+    public static final class BookedRange {
+        public final LocalDate start, end;
+        public BookedRange(LocalDate start, LocalDate end) {
+            this.start = start;
+            this.end = end;
+        }
+        public boolean overlaps(LocalDate from, LocalDate to) {
+            return !to.isBefore(start) && !from.isAfter(end);
+        }
+    }
+
+    public static final class FinanceSummary {
+        public final long revenue, held, incoming, refunds;
+        public final List<Entry> recent;
+        public FinanceSummary(long revenue, long held, long incoming, long refunds, List<Entry> recent) {
+            this.revenue = revenue;
+            this.held = held;
+            this.incoming = incoming;
+            this.refunds = refunds;
+            this.recent = recent;
+        }
+    }
+
     public static final class Entry {
         public final String title, sourceType;
         public final long amount;

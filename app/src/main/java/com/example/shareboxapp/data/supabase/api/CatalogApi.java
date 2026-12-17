@@ -29,6 +29,8 @@ public final class CatalogApi {
     private static final Routes ROUTES = SupabaseClient.REST.create(Routes.class);
 
     interface Routes {
+        @POST("rest/v1/rpc/get_product_public_reviews") Call<ResponseBody> publicReviews(
+                @Header("Authorization") String auth, @Body RequestBody body);
         @POST("rest/v1/rpc/sync_product_gallery") Call<ResponseBody> gallery(
                 @Header("Authorization") String auth, @Body RequestBody body);
         @POST("rest/v1/rpc/box_chat_rating_deadline") Call<ResponseBody> deadline(
@@ -52,6 +54,10 @@ public final class CatalogApi {
     public static List<JSONObject> activeCategories(String auth) throws IOException, JSONException {
         return rows(auth, "categories", "id,name", "name.asc,id.asc",
                 Collections.singletonMap("is_active", "eq.true"));
+    }
+
+    public static JSONArray publicReviews(String auth, String product) throws IOException, JSONException {
+        return new JSONArray(execute(ROUTES.publicReviews(auth, body("p_product_id", product))));
     }
 
     public static List<JSONObject> products(String auth) throws IOException, JSONException {

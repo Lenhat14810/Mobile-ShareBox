@@ -66,7 +66,7 @@ public final class SupabaseSessionViewModel extends AndroidViewModel {
     public SupabaseSessionViewModel(Application application) {
         super(application);
         this.appContext = application;
-        publish(Stage.CHECKING, true, R.string.sb_auth_checking, false, null, null);
+        publish(Stage.CHECKING, true, 0, false, null, null);
         restore();
     }
 
@@ -80,6 +80,11 @@ public final class SupabaseSessionViewModel extends AndroidViewModel {
     }
 
     public LiveData<State> observe() { return state; }
+    public boolean isAdmin() {
+        State s = current();
+        return s.stage == Stage.READY && s.account != null && s.account.profile.isAdmin;
+    }
+
     public State current() { return state.getValue(); }
 
     public <T> void loadData(String uid, SupabaseSessionRepository.AuthenticatedWork<T> work, Completion<T> done) {
@@ -112,7 +117,7 @@ public final class SupabaseSessionViewModel extends AndroidViewModel {
         }
 
         if (emailRequestCoolingDown()) return;
-        publish(Stage.SIGNED_OUT, true, R.string.sb_auth_working, false, email, null);
+        publish(Stage.SIGNED_OUT, true, 0, false, email, null);
         run(() -> {
             repo().register(email, name, password);
             return null;
@@ -157,7 +162,7 @@ public final class SupabaseSessionViewModel extends AndroidViewModel {
     public void resendEmailVerification() {
         State session = current();
         if (session.stage != Stage.VERIFY_EMAIL || session.busy || emailRequestCoolingDown()) return;
-        publish(Stage.VERIFY_EMAIL, true, R.string.sb_auth_working, false, session.email, null);
+        publish(Stage.VERIFY_EMAIL, true, 0, false, session.email, null);
         run(() -> {
             repo().resendEmailConfirmation();
             return null;
@@ -219,7 +224,7 @@ public final class SupabaseSessionViewModel extends AndroidViewModel {
 
         confirmingEmail = true;
         Stage checking = waiting ? Stage.VERIFY_EMAIL : Stage.CHECKING;
-        publish(checking, true, R.string.sb_auth_checking_confirmation, false, session.email, null);
+        publish(checking, true, 0, false, session.email, null);
         run(() -> {
             SupabaseSessionRepository r = repo();
             if (hasCode) return r.confirmEmail(code);
@@ -241,7 +246,7 @@ public final class SupabaseSessionViewModel extends AndroidViewModel {
     }
 
     private void signIn(String email, String password) {
-        publish(Stage.SIGNED_OUT, true, R.string.sb_auth_signing_in, false, email, null);
+        publish(Stage.SIGNED_OUT, true, 0, false, email, null);
         run(() -> {
             repo().signIn(email, password);
             return null;
@@ -249,7 +254,7 @@ public final class SupabaseSessionViewModel extends AndroidViewModel {
             if (error != null) {
                 publish(Stage.SIGNED_OUT, false, errorMessage(error), true, email, null);
             } else {
-                publish(Stage.CHECKING, true, R.string.sb_auth_checking, false, email, null);
+                publish(Stage.CHECKING, true, 0, false, email, null);
                 restore();
             }
         });
@@ -259,7 +264,8 @@ public final class SupabaseSessionViewModel extends AndroidViewModel {
         State session = current();
         if (session.busy || session.stage != Stage.SIGNED_OUT) return;
 
-        publish(Stage.SIGNED_OUT, true, R.string.sb_auth_google_signing_in, false, session.email, null);
+        googleSigningIn = true;
+        publish(Stage.SIGNED_OUT, true, 0, false, session.email, null);
         run(() -> {
             repo().signInWithGoogleIdToken(idToken, rawNonce);
             return null;
@@ -267,7 +273,7 @@ public final class SupabaseSessionViewModel extends AndroidViewModel {
             if (error != null) {
                 publish(Stage.SIGNED_OUT, false, googleSignInError(error), true, session.email, null);
             } else {
-                publish(Stage.CHECKING, true, R.string.sb_auth_checking, false, session.email, null);
+                publish(Stage.CHECKING, true, 0, false, session.email, null);
                 restore();
             }
         });
@@ -299,7 +305,7 @@ public final class SupabaseSessionViewModel extends AndroidViewModel {
         Stage origin = session.stage;
         if (session.busy || (origin != Stage.SIGNED_OUT && origin != Stage.RECOVERY_CODE)) return;
         String address = origin == Stage.RECOVERY_CODE ? session.email : email;
-        publish(origin, true, R.string.sb_auth_working, false, address, null);
+        publish(origin, true, 0, false, address, null);
         run(() -> {
             repo().requestPasswordReset(address);
             return null;
@@ -316,7 +322,7 @@ public final class SupabaseSessionViewModel extends AndroidViewModel {
     public void verifyPasswordResetCode(String code) {
         State session = current();
         if (session.busy || session.stage != Stage.RECOVERY_CODE) return;
-        publish(Stage.RECOVERY_CODE, true, R.string.sb_auth_working, false, session.email, null);
+        publish(Stage.RECOVERY_CODE, true, 0, false, session.email, null);
         run(() -> {
             repo().verifyPasswordResetCode(session.email, code);
             return null;
@@ -332,7 +338,7 @@ public final class SupabaseSessionViewModel extends AndroidViewModel {
     public void completePasswordReset(String newPassword) {
         State session = current();
         if (session.busy || session.stage != Stage.RECOVERY_PASSWORD) return;
-        publish(Stage.RECOVERY_PASSWORD, true, R.string.sb_auth_working, false, session.email, null);
+        publish(Stage.RECOVERY_PASSWORD, true, 0, false, session.email, null);
         run(() -> {
             repo().completePasswordReset(newPassword);
             return null;
@@ -357,7 +363,7 @@ public final class SupabaseSessionViewModel extends AndroidViewModel {
 
     public void retry() {
         if (current().busy || current().stage != Stage.RETRY) return;
-        publish(Stage.RETRY, true, R.string.sb_auth_checking, false, current().email, null);
+        publish(Stage.RETRY, true, 0, false, current().email, null);
         restore();
     }
 
@@ -464,7 +470,11 @@ public final class SupabaseSessionViewModel extends AndroidViewModel {
         if (millis > 0) main.postAtTime(emailCooldownFinished, emailRetryAt);
     }
 
+    private boolean googleSigningIn;
+    public boolean googleSigningIn() { return googleSigningIn; }
+
     private void publish(Stage stage, boolean busy, int message, boolean failure, String email, Account account) {
+        if (!busy || stage != Stage.SIGNED_OUT) googleSigningIn = false;
         state.setValue(new State(stage, busy, message, failure, email, account, emailRequestCoolingDown()));
     }
 

@@ -1,6 +1,6 @@
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:background="@drawable/sb_card" android:clipToOutline="true">
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:background="@drawable/sb_card">
     <FrameLayout android:id="@+id/art_frame" android:layout_width="match_parent" android:layout_height="132dp">
-        <ImageView android:id="@+id/image" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="fitCenter" android:padding="12dp" android:importantForAccessibility="no"/>
+        <ImageView android:id="@+id/image" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="centerCrop" android:importantForAccessibility="no" android:contentDescription="@null"/>
         <androidx.appcompat.widget.AppCompatImageButton android:id="@+id/image_previous"
             style="@style/SbCarouselArrow" android:layout_gravity="center_vertical|start"
             android:contentDescription="@string/sb_previous_image"/>

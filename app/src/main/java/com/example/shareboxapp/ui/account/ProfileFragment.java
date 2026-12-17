@@ -7,11 +7,20 @@ import android.widget.TextView;
 import androidx.core.widget.TextViewCompat;
 import com.example.shareboxapp.R;
 import com.example.shareboxapp.ui.RatingView;
+import java.util.function.Consumer;
 
 public final class ProfileFragment extends AccountPage {
     public ProfileFragment(){super(R.layout.screen_profile);}
 
+    @Override protected void reloadPage(Consumer<Boolean> done){
+        host.authSession().refreshProfile(success -> {
+            if(success && frame!=null) refresh();
+            done.accept(success);
+        });
+    }
+
     @Override protected void render(){
+        weight(tabHeader(), text(getString(R.string.sb_tab_profile_title), 20, R.color.sb_ink, true));
         // 1. Thẻ thông tin hồ sơ trên nền gradient
         LinearLayout summary = panel();
         summary.setBackgroundResource(R.drawable.sb_gradient);
@@ -67,6 +76,10 @@ public final class ProfileFragment extends AccountPage {
         add(frame.content, statsRow, 10);
 
         // 3. Nhóm menu Hoạt động chia sẻ
+        if (state.profile.isAdmin) {
+            add(frame.content,button(getString(R.string.sb_admin_center),true,
+                    () -> open(R.id.admin_disputes)),14);
+        }
         add(frame.content, meta("HOẠT ĐỘNG CHIA SẺ"), 14);
         LinearLayout activityMenu = panel();
         activityMenu.setPadding(dp(5), dp(2), dp(5), dp(2));
@@ -79,7 +92,7 @@ public final class ProfileFragment extends AccountPage {
         menu(activityMenu, R.drawable.sb_ic_exchange, getString(R.string.sb_rental_history), "", pendingCount, () -> open(R.id.transactions));
         menu(activityMenu, R.drawable.sb_ic_heart, "Yêu thích", "", 0, () -> open(R.id.wishlist));
         menu(activityMenu, R.drawable.sb_ic_chat, "Chat của tôi", "", unreadChats, () -> host.openTab(R.id.chats));
-        menu(activityMenu, R.drawable.sb_ic_finance, "Tài chính", "", 0, () -> open(R.id.finance));
+        menu(activityMenu, R.drawable.sb_ic_finance, getString(R.string.sb_cashflow), "", 0, false, () -> open(R.id.finance));
         add(frame.content, activityMenu, 6);
 
         // 4. Nhóm menu Hệ thống & Hỗ trợ
