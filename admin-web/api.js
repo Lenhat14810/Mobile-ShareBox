@@ -1,11 +1,90 @@
-// Supabase Auth tokens live only in this tab's memory.
-let config, session, refreshing;
-const configReady = fetch('./config.json').then(r => r.json()).catch(() => null);
-export const actor = () => session?.user.id;
-export function clearSession() { session = refreshing = null; }
+// One in-memory Auth client. Never let an arbitrary sign-in callback open the dashboard.
+let config, client, user, recovering = false;
+let signingOut = Promise.resolve();
+export const actor = () => user?.id;
+export const email = () => user?.email || '';
+export const callback = /(?:^#|&)(?:type=recovery|access_token=|error=)/.test(location.hash)
+    || new URLSearchParams(location.search).has('error');
+
+function cleanLink() {
+    history.replaceState(null,'',location.pathname);
+}
+
+export async function initialize() {
+    try {
+        const response = await fetch('./config.json',{cache:'no-store'});
+        if (!response.ok) throw Error('config');
+        config = await response.json();
+        if (!config.key?.startsWith('sb_publishable_') || !config.url?.startsWith('https://')) throw Error('config');
+        const recovery = new URLSearchParams(location.hash.slice(1)).get('type') === 'recovery';
+        client = window.supabase.createClient(config.url,config.key,{auth:{
+            persistSession:false, autoRefreshToken:false, flowType:'implicit', detectSessionInUrl:recovery
+        }});
+        // Await SDK validation before showing the recovery form. Never accept the URL flag alone.
+        if (callback) {
+            const {data,error} = await client.auth.getSession();
+            if (!recovery || error || !data.session?.user?.email) throw Error('invalid_link');
+            recovering = true;
+            user = data.session.user;
+        }
+    } finally {
+        if (callback) cleanLink();
+    }
+}
+
+export async function requestReset(email) {
+    await signingOut;
+    const {error} = await client.auth.resetPasswordForEmail(email, {
+        redirectTo:window.location.origin + window.location.pathname
+    });
+    if (error && error.code !== 'user_not_found') throw error;
+}
+
+async function authenticate(email, password) {
+    await signingOut;
+    const {data,error} = await client.auth.signInWithPassword({email,password});
+    if (error) throw error;
+    if (!data.session?.user?.id) throw Error('expired');
+    return data.session.user;
+}
+export async function login(email,password) {
+    if (recovering) throw Error('invalid_link');
+    user = await authenticate(email,password);
+}
+export async function updatePassword(password, current) {
+    const id = actor();
+    if (!id || !email()) throw Error('expired');
+    if (current !== undefined) {
+        if (recovering || !current || current === password) throw Error('invalid_change');
+        const verified = await authenticate(email(),current);
+        if (verified.id !== id || actor() !== id) throw Error('expired');
+        user = verified;
+    } else if (!recovering) throw Error('invalid_link');
+    const {data,error} = await client.auth.updateUser({password});
+    if (error) throw error;
+    if (data.user?.id !== id || actor() !== id) throw Error('expired');
+    user = data.user;
+    recovering = false;
+    cleanLink();
+}
+export function logout() {
+    user = null;
+    recovering = false;
+    if (client) signingOut = client.auth.signOut({scope:'local'}).catch(()=>{});
+}
+
+async function api(path, body, binary) {
+    const id = actor();
+    if (!id || recovering) throw Error('expired');
+    const {data,error} = await client.auth.getSession();
+    const active = data.session;
+    if (error || active?.user.id !== id || actor() !== id) throw Error('expired');
+    const result = await request(path, body, active.access_token, binary);
+    if (actor() !== id) throw Error('expired');
+    return result;
+}
 
 async function request(path, body, token, binary = false) {
-    config ??= await configReady;
     if (!config) throw Error('config');
     const headers = {apikey: config.key};
     if (token) headers.Authorization = 'Bearer ' + token;
@@ -25,32 +104,6 @@ async function request(path, body, token, binary = false) {
     const blob = await response.blob();
     if (blob.size > 12 * 1024 * 1024) throw Error('size');
     return blob;
-}
-
-export async function login(email, password) {
-    session = await request('/auth/v1/token?grant_type=password', {email, password});
-}
-export function logout() {
-    const token = session?.access_token;
-    clearSession();
-    if (token) request('/auth/v1/logout?scope=local', {}, token).catch(() => {});
-}
-
-async function api(path, body, binary) {
-    if (!session) throw Error('expired');
-    if (session.expires_at * 1000 < Date.now() + 60000) {
-        const prior = session;
-        refreshing ??= request('/auth/v1/token?grant_type=refresh_token',
-            {refresh_token: prior.refresh_token}).then(next => {
-            if (session === prior && next.user.id === prior.user.id) session = next;
-        }).catch(() => { throw Error('expired'); }).finally(() => { refreshing = null; });
-        await refreshing;
-        if (!session || session.user.id !== prior.user.id || session === prior) throw Error('expired');
-    }
-    const active = session;
-    const result = await request(path, body, active.access_token, binary);
-    if (active.user.id !== actor()) throw Error('expired');
-    return result;
 }
 
 export async function listCases() {
