@@ -42,10 +42,14 @@ function signOut(message='') {
     logRequest++;
     activities = null;
     api.logout();
+    $('profile').close();
+    $('change').elements.username.value = '';
+    showAuth('auth');
     for (const id of ['zoom','confirm','detail','moderate']) $(id).close();
     selected = null;
     cases = [];
     users = products = candidate = null;
+    profileIdentity();
     writable = false;
     release(ids.table);
     release(ids.detail);
@@ -74,6 +78,7 @@ async function reload(success='') {
             }))]);
         if (request !== epoch) return;
         users = people;
+        profileIdentity();
         products = listings;
         loading = false;
         cases = result.items;
@@ -98,8 +103,7 @@ async function reload(success='') {
 $('auth').onsubmit = async event => {
     event.preventDefault();
     const form = event.currentTarget;
-    const button = form.querySelector('button');
-    button.disabled = true;
+    busy(form,true);
     $('loginError').textContent = '';
     try {
         await api.login(form.elements.email.value.trim(),form.elements.password.value);
@@ -108,10 +112,10 @@ $('auth').onsubmit = async event => {
         page = 0;
         await reload();
     } catch (error) {
-        signOut(error.status === 400 ? 'Email hoặc mật khẩu không đúng.' : errorText(error));
+        signOut(error.status === 400 ? 'Email hoặc mật khẩu không đúng.' : authError(error));
     } finally {
         form.elements.password.value = '';
-        button.disabled = false;
+        busy(form,false);
     }
 };
 $('logout').onclick = () => signOut();
@@ -494,3 +498,181 @@ $('ruling').onsubmit = async e => {
         saving = $('save').disabled = $('cancel').disabled = false;
     }
 };
+
+let toastTimer, avatarUrl, identityVersion = 0;
+function toast(message) {
+    clearTimeout(toastTimer);
+    $('toast').textContent = message;
+    $('toast').hidden = false;
+    toastTimer = setTimeout(()=>{ $('toast').hidden = true; },5500);
+}
+
+function profileIdentity() {
+    const version = ++identityVersion;
+    if (avatarUrl) URL.revokeObjectURL(avatarUrl);
+    avatarUrl = null;
+    const person = users?.find(p=>p.id===api.actor());
+    const name = person?.display_name?.trim() || (api.actor() ? 'Quản trị viên' : '');
+    $('sideName').textContent = $('adminName').textContent = name;
+    $('adminEmail').textContent = api.email();
+    const targets = [$('sideAvatar'),$('profileAvatar')];
+    for (const node of targets) node.textContent = name.slice(0,1).toUpperCase();
+    if (!person?.avatar_url) return;
+    api.avatar(person).then(blob=>{
+        if (version !== identityVersion) return;
+        avatarUrl = URL.createObjectURL(blob);
+        for (const node of targets) {
+            const image = el('img');
+            image.alt = '';
+            image.src = avatarUrl;
+            node.replaceChildren(image);
+        }
+    }).catch(()=>{}); // Keep initials when the avatar is unavailable.
+}
+
+for (const input of document.querySelectorAll('input[type=password]')) {
+    const label = input.parentElement;
+    const wrap = el('div',null,'passwordWrap');
+    input.id = input.form.id + '-' + input.name;
+    label.htmlFor = input.id;
+    const toggle = $('eye').content.firstElementChild.cloneNode(true);
+    toggle.setAttribute('aria-label','Hiện mật khẩu · '+label.textContent);
+    toggle.setAttribute('aria-controls',input.id);
+    toggle.onclick = () => {
+        input.type = input.type === 'password' ? 'text' : 'password';
+        toggle.setAttribute('aria-pressed',String(input.type === 'text'));
+    };
+    label.classList.add('secretLabel');
+    label.after(wrap);
+    wrap.append(input,toggle);
+
+}
+
+function resetForm(form) {
+    form.reset();
+    for (const button of form.querySelectorAll('.eye')) {
+        $(button.getAttribute('aria-controls')).type = 'password';
+        button.setAttribute('aria-pressed','false');
+    }
+}
+function showAuth(id) {
+    for (const form of $('login').querySelectorAll('form')) {
+        form.hidden = form.id !== id;
+        resetForm(form);
+    }
+    for (const field of ['loginError','requestFeedback','resetError','resetAccount']) $(field).textContent = '';
+}
+function busy(form,on) {
+    form.setAttribute('aria-busy',String(on));
+    for (const control of form.querySelectorAll('button,input')) control.disabled = on;
+    const button = form.querySelector('[type=submit]');
+    button.dataset.title ||= button.textContent;
+    button.textContent = on ? 'Đang xử lý…' : button.dataset.title;
+}
+function authError(error) {
+    if (error.status === 429) return 'Quá nhiều yêu cầu. Vui lòng chờ ít phút rồi thử lại.';
+    if (error.code === 'weak_password') return 'Mật khẩu quá yếu. Hãy dùng mật khẩu dài hơn, gồm chữ, số và ký tự đặc biệt.';
+    if (error.code === 'same_password') return 'Mật khẩu mới phải khác mật khẩu hiện tại.';
+    if (error.code === 'invalid_credentials') return 'Mật khẩu hiện tại không đúng.';
+    if (error.code === 'reauthentication_needed') return 'Vui lòng đăng nhập lại trước khi đổi mật khẩu.';
+    if (error.status === 401 || error.status === 403 || error.message === 'expired') return 'Phiên đã hết hạn. Hãy đăng nhập lại hoặc yêu cầu liên kết mới.';
+    return 'Không thể hoàn tất yêu cầu. Hãy kiểm tra kết nối và thử lại.';
+}
+$('forgot').onclick = () => {
+    const email = $('auth').elements.email.value;
+    showAuth('requestReset');
+    $('requestReset').elements.email.value = email;
+    $('requestReset').elements.email.focus();
+};
+for (const back of document.querySelectorAll('.back')) back.onclick = () => {
+    if (!$('reset').hidden) api.logout();
+    showAuth('auth');
+    $('auth').elements.email.focus();
+};
+$('requestReset').onsubmit = async event => {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const feedback = $('requestFeedback');
+    busy(form,true);
+    feedback.textContent = '';
+    try {
+        await api.requestReset(form.elements.email.value.trim());
+        feedback.className = 'ok';
+        feedback.textContent = 'Nếu email có trong hệ thống, bạn sẽ nhận được liên kết đặt lại mật khẩu. Vui lòng kiểm tra hộp thư và thư rác.';
+    } catch (error) {
+        feedback.className = 'error';
+        feedback.textContent = authError(error);
+    } finally { busy(form,false); }
+};
+$('profileButton').onclick = () => {
+    $('change').elements.username.value = api.email();
+    $('profile').showModal();
+    $('change').elements.current.focus();
+};
+$('closeProfile').onclick = () => $('profile').close();
+$('profile').oncancel = event => { if ($('closeProfile').disabled) event.preventDefault(); };
+$('profile').onclose = () => {
+    resetForm($('change'));
+    $('change').elements.username.value = '';
+    $('changeError').textContent = '';
+};
+$('change').onsubmit = $('reset').onsubmit = async event => {
+    event.preventDefault();
+    const form = event.currentTarget;
+    if (form.getAttribute('aria-busy') === 'true') return;
+    const change = form.id === 'change';
+    const fields = form.elements;
+    const next = fields.next.value;
+    const current = fields.current?.value;
+    const errorBox = $(form.id+'Error');
+    errorBox.textContent = '';
+    if (change && !current) errorBox.textContent = 'Hãy nhập mật khẩu hiện tại.';
+    else if (next.length < 8) errorBox.textContent = 'Mật khẩu cần ít nhất 8 ký tự.';
+    else if (next !== fields.repeat.value) errorBox.textContent = 'Mật khẩu xác nhận không khớp.';
+    else if (next === current) errorBox.textContent = 'Mật khẩu mới phải khác mật khẩu hiện tại.';
+    if (errorBox.textContent) return;
+    busy(form,true);
+    $('closeProfile').disabled = true;
+    try {
+        await api.updatePassword(next,current);
+        toast('Đã cập nhật mật khẩu thành công.');
+        if (change) {
+            resetForm(form);
+            $('profile').close();
+        } else {
+            showAuth('auth');
+            view = 'overview';
+            await reload();
+        }
+    } catch (error) {
+        if (error.code === 'invalid_credentials') errorBox.textContent = authError(error);
+        else if (error.message === 'expired' || error.status === 401) signOut(authError(error));
+        else errorBox.textContent = authError(error);
+    } finally {
+        $('closeProfile').disabled = false;
+        busy(form,false);
+    }
+};
+
+async function startAuth() {
+    if (api.callback) {
+        showAuth('reset');
+        $('resetAccount').textContent = 'Đang kiểm tra liên kết…';
+    }
+    busy($('auth'),true);
+    try {
+        await api.initialize();
+        if (api.callback) {
+            $('resetAccount').textContent = api.email()+' · Dùng ít nhất 8 ký tự.';
+            $('reset').querySelector('fieldset').disabled = false;
+            $('reset').querySelector('[type=submit]').disabled = false;
+            $('reset').elements.next.focus();
+        }
+    } catch {
+        showAuth('auth');
+        $('loginError').textContent = api.callback
+            ? 'Liên kết không hợp lệ hoặc đã hết hạn. Hãy chọn Quên mật khẩu để nhận liên kết mới.'
+            : 'Không kết nối được dịch vụ đăng nhập. Hãy tải lại trang.';
+    } finally { busy($('auth'),false); }
+}
+startAuth();

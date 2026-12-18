@@ -6,18 +6,42 @@
   <title>ShareBox · Quản trị</title>
   <link rel="icon" type="image/png" href="./assets/sharebox_logo.png">
   <link rel="stylesheet" href="./styles.css">
+  <script src="./assets/supabase-2.120.1.js" defer></script>
   <script type="module" src="./app.js"></script>
 </head>
 <body>
+<div id="toast" role="status" hidden></div>
 <main id="login">
-  <form id="auth" class="card">
+  <form id="auth" method="post" class="card">
     <div class="brand"><img src="./assets/sharebox_logo.png" alt=""> ShareBox</div>
     <h1>Đăng nhập quản trị</h1>
     <p>Dùng tài khoản quản trị viên ShareBox.</p>
     <label>Email<input name="email" type="email" autocomplete="username" required></label>
     <label>Mật khẩu<input name="password" type="password" autocomplete="current-password" required></label>
+    <button type="button" class="link" id="forgot">Quên mật khẩu?</button>
     <p class="error" role="alert" id="loginError"></p>
     <button class="primary" type="submit">Đăng nhập</button>
+  </form>
+  <form id="requestReset" method="post" class="card" hidden>
+    <div class="brand"><img src="./assets/sharebox_logo.png" alt=""> ShareBox</div>
+    <h1>Quên mật khẩu?</h1>
+    <p>Nhập email tài khoản để nhận liên kết đặt lại mật khẩu.</p>
+    <label>Email<input name="email" type="email" required autocomplete="email"></label>
+    <p id="requestFeedback" role="status"></p>
+    <button class="primary" type="submit">Gửi liên kết đặt lại mật khẩu</button>
+    <button class="link back" type="button">Quay lại đăng nhập</button>
+  </form>
+  <form id="reset" method="post" novalidate class="card" hidden>
+    <div class="brand"><img src="./assets/sharebox_logo.png" alt=""> ShareBox</div>
+    <h1>Đặt lại mật khẩu mới</h1>
+    <p id="resetAccount"></p>
+    <fieldset disabled>
+      <label>Mật khẩu mới<input name="next" type="password" minlength="8" autocomplete="new-password" required></label>
+      <label>Xác nhận mật khẩu mới<input name="repeat" type="password" autocomplete="new-password" required></label>
+    </fieldset>
+    <p id="resetError" class="error" role="alert"></p>
+    <button class="primary" type="submit" disabled>Lưu mật khẩu mới</button>
+    <button class="link back" type="button">Quay lại đăng nhập</button>
   </form>
 </main>
 <div id="dashboard" hidden>
@@ -30,6 +54,10 @@
       <button id="productsTab"><svg viewBox="0 0 24 24"><path d="M12 2 2 7v10l10 5 10-5V7L12 2ZM2 7l10 5 10-5M12 12v10M7 4.5l10 5"/></svg>Sản phẩm</button>
       <button id="activityTab"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 5v5h5M3 10a9 9 0 1 1 1 7M12 7v5l4 2"/></svg>Nhật ký hoạt động</button>
     </nav>
+    <button id="profileButton" aria-haspopup="dialog">
+      <span class="identityAvatar" id="sideAvatar"></span>
+      <span class="profileText"><strong id="sideName"></strong>Hồ sơ / Đổi mật khẩu</span>
+    </button>
     <button id="logout">Đăng xuất</button>
   </aside>
   <main class="workspace">
@@ -71,6 +99,28 @@
     </section>
   </main>
 </div>
+<dialog id="profile" aria-labelledby="profileTitle">
+  <header><h2 id="profileTitle">Hồ sơ quản trị viên</h2><button id="closeProfile" aria-label="Đóng hồ sơ">×</button></header>
+  <div class="identity">
+    <span class="identityAvatar" id="profileAvatar"></span>
+    <div><strong id="adminName"></strong> <b class="pill admin">Admin</b><small id="adminEmail"></small></div>
+  </div>
+  <form id="change" method="post" novalidate>
+    <h3>Đổi mật khẩu</h3>
+    <p>Dùng ít nhất 8 ký tự và khác mật khẩu hiện tại.</p>
+    <input name="username" autocomplete="username" type="hidden">
+    <label>Mật khẩu hiện tại<input type="password" name="current" autocomplete="current-password" required></label>
+    <label>Mật khẩu mới<input type="password" name="next" minlength="8" autocomplete="new-password" required></label>
+    <label>Xác nhận mật khẩu mới<input type="password" name="repeat" autocomplete="new-password" required></label>
+    <p id="changeError" class="error" role="alert"></p>
+    <button type="submit" class="primary">Cập nhật mật khẩu</button>
+  </form>
+</dialog>
+<template id="eye">
+  <button type="button" class="eye" aria-pressed="false">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12Q12 -3 22 12Q12 27 2 12Z"/><circle cx="12" cy="12" r="3"/><path class="slash" d="M3 3L21 21"/></svg>
+  </button>
+</template>
 <dialog id="moderate" aria-labelledby="moderateTitle">
   <h2 id="moderateTitle"></h2>
   <p id="listingInfo"></p>
