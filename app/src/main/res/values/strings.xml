@@ -32,7 +32,15 @@
     <string name="sb_auth_unavailable">Không kết nối được dịch vụ đăng nhập. Vui lòng thử lại.</string>
     <string name="sb_auth_email_in_use">Email này đã được đăng ký.</string>
     <string name="sb_auth_invalid_email">Email không hợp lệ.</string>
-    <string name="sb_auth_weak_password">Mật khẩu cần ít nhất 6 ký tự.</string>
+    <string name="sb_auth_weak_password">Mật khẩu cần ít nhất 8 ký tự, gồm chữ hoa (A-Z), chữ thường (a-z), số (0–9) và ký tự đặc biệt (ví dụ: !, @, #).</string>
+    <string name="sb_password_short">Mật khẩu cần ít nhất 8 ký tự.</string>
+    <string name="sb_password_upper">Mật khẩu cần ít nhất một chữ hoa (A-Z).</string>
+    <string name="sb_password_lower">Mật khẩu cần ít nhất một chữ thường (a-z).</string>
+    <string name="sb_password_digit">Mật khẩu cần ít nhất một chữ số (0–9).</string>
+    <string name="sb_password_special">Mật khẩu cần ít nhất một ký tự đặc biệt, ví dụ: !, @, #.</string>
+    <string name="sb_password_required">Vui lòng nhập mật khẩu.</string>
+    <string name="sb_password_current">Mật khẩu hiện tại</string>
+    <string name="sb_password_repeat">Nhập lại mật khẩu</string>
     <string name="sb_auth_invalid_credentials">Email hoặc mật khẩu chưa đúng.</string>
     <string name="sb_auth_operation_failed">Không thể hoàn tất thao tác. Vui lòng thử lại.</string>
     <string name="sb_auth_profile_denied">Tài khoản này chưa được phép truy cập ShareBox.</string>

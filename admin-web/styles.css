@@ -135,3 +135,8 @@ td .toggle{font:600 14px "Segoe UI",sans-serif;border:1px solid var(--border);pa
 .eye{display:grid;place-items:center;position:absolute;right:2px;top:50%;transform:translateY(-50%);width:42px;height:42px;padding:0;color:var(--muted);border:none;background:none}
 .eye[aria-pressed=false] .slash{display:none}
 #toast{position:fixed;bottom:24px;left:50%;transform:translateX(-50%);z-index:5;border-radius:12px;padding:14px 20px;background:#105e40;color:white;width:max-content;max-width:92vw}
+#login #resend{margin:0 0 8px auto;min-height:40px}
+#login #resend:disabled{color:var(--muted);opacity:1;text-decoration:none}
+.policy,#resendFeedback:not(:empty){margin:10px 0;font-size:14px;line-height:1.5}
+#resendFeedback:not(:empty){color:#105e40}
+#reset .policy{margin-top:14px}

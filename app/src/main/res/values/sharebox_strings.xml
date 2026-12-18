@@ -6,7 +6,7 @@
     <string name="sb_field_label">Thông tin</string>
     <string name="sb_password_label">Mật khẩu</string>
     <string name="sb_password_confirmation_label">Xác nhận mật khẩu</string>
-    <string name="sb_password_hint">Tối thiểu 6 ký tự</string>
+    <string name="sb_password_hint">Nhập mật khẩu</string>
     <string name="sb_show_password">Hiện mật khẩu</string>
     <string name="sb_hide_password">Ẩn mật khẩu</string>
     <string name="sb_home">Trang chủ</string>

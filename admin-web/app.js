@@ -555,7 +555,63 @@ function resetForm(form) {
         button.setAttribute('aria-pressed','false');
     }
 }
+function passwordError(value) {
+    if (Array.from(value).length < 8) return 'Mật khẩu cần ít nhất 8 ký tự.';
+    if (!/[A-Z]/.test(value)) return 'Mật khẩu cần ít nhất một chữ hoa (A-Z).';
+    if (!/[a-z]/.test(value)) return 'Mật khẩu cần ít nhất một chữ thường (a-z).';
+    if (!/[0-9]/.test(value)) return 'Mật khẩu cần ít nhất một chữ số (0–9).';
+    if (!/[!-/:-@\[-`{-~]/.test(value)) return 'Mật khẩu cần ít nhất một ký tự đặc biệt, ví dụ: !, @, #.';
+    return '';
+}
+
+let resendTimer = null, resendUntil = 0, resetEmail = '';
+function stopCooldown() {
+    clearInterval(resendTimer);
+    resendTimer = null;
+    resendUntil = 0;
+    $('resend').textContent = 'Gửi lại mã';
+    $('resend').disabled = $('reset').getAttribute('aria-busy') === 'true';
+}
+function tickCooldown() {
+    const seconds = Math.ceil((resendUntil - Date.now()) / 1000);
+    if (seconds <= 0) return stopCooldown();
+    $('resend').disabled = true;
+    $('resend').textContent = 'Gửi lại mã ('+seconds+'s)';
+}
+function startCooldown() {
+    stopCooldown();
+    resendUntil = Date.now() + 60000;
+    tickCooldown();
+    resendTimer = setInterval(tickCooldown,1000);
+}
+document.addEventListener('visibilitychange',()=>{
+    if (!document.hidden && resendTimer !== null) tickCooldown();
+});
+$('resend').onclick = async () => {
+    const form = $('reset');
+    if (!resetEmail || $('resend').disabled || $('resend').hidden || Date.now() < resendUntil) return;
+    busy(form,true);
+    $('resend').textContent = 'Đang gửi…';
+    $('resetError').textContent = $('resendFeedback').textContent = '';
+    try {
+        await api.requestReset(resetEmail);
+        startCooldown();
+        form.elements.otp.value = '';
+        $('resendFeedback').textContent = 'Nếu tài khoản tồn tại, mã mới đã được gửi. Vui lòng kiểm tra hộp thư.';
+    } catch (error) {
+        $('resetError').textContent = authError(error);
+        stopCooldown();
+    } finally {
+        busy(form,false);
+        form.elements.otp.focus();
+    }
+};
+
 function showAuth(id) {
+    stopCooldown();
+    resetEmail = '';
+    $('resend').hidden = true;
+    $('resendFeedback').textContent = '';
     for (const form of $('login').querySelectorAll('form')) {
         form.hidden = form.id !== id;
         resetForm(form);
@@ -564,10 +620,15 @@ function showAuth(id) {
 }
 function showReset(email, needsCode) {
     showAuth('reset');
+    if (needsCode) {
+        resetEmail = email;
+        $('resend').hidden = false;
+        startCooldown();
+    }
     $('otpField').hidden = $('anotherCode').hidden = !needsCode;
     $('resetAccount').textContent = needsCode
-        ? 'Nếu tài khoản tồn tại, mã đã được gửi đến '+email+'. Kiểm tra cả thư rác. Dùng mật khẩu mới có ít nhất 8 ký tự.'
-        : email+' · Dùng ít nhất 8 ký tự.';
+        ? 'Nếu tài khoản tồn tại, mã đã được gửi đến '+email+'. Kiểm tra cả thư rác.'
+        : email;
     const form = $('reset');
     form.querySelector('fieldset').disabled = false;
     form.querySelector('[type=submit]').disabled = false;
@@ -581,6 +642,7 @@ $('anotherCode').onclick = () => {
 function busy(form,on) {
     form.setAttribute('aria-busy',String(on));
     for (const control of form.querySelectorAll('button,input')) control.disabled = on;
+    if (form.id==='reset' && !on && resendTimer !== null) tickCooldown();
     const button = form.querySelector('[type=submit]');
     button.dataset.title ||= button.textContent;
     button.textContent = on ? 'Đang xử lý…' : button.dataset.title;
@@ -645,10 +707,11 @@ $('change').onsubmit = $('reset').onsubmit = async event => {
     const current = fields.current?.value;
     const errorBox = $(form.id+'Error');
     errorBox.textContent = '';
+    const policyError = passwordError(next);
     const needsCode = !change && !$('otpField').hidden;
     if (needsCode && !/^[0-9]{6}$/.test(fields.otp.value)) errorBox.textContent = 'Mã xác minh phải gồm đúng 6 chữ số.';
     else if (change && !current) errorBox.textContent = 'Hãy nhập mật khẩu hiện tại.';
-    else if (next.length < 8) errorBox.textContent = 'Mật khẩu cần ít nhất 8 ký tự.';
+    else if (policyError) errorBox.textContent = policyError;
     else if (next !== fields.repeat.value) errorBox.textContent = 'Mật khẩu xác nhận không khớp.';
     else if (next === current) errorBox.textContent = 'Mật khẩu mới phải khác mật khẩu hiện tại.';
     if (errorBox.textContent) return;
@@ -659,8 +722,11 @@ $('change').onsubmit = $('reset').onsubmit = async event => {
             await api.verifyRecovery(fields.otp.value);
             // A verified code is single-use. Retry a rejected password with the same recovery session.
             fields.otp.value = '';
-            $('otpField').hidden = true;
-            $('resetAccount').textContent = 'Đã xác minh email '+api.email()+'. Dùng mật khẩu mới có ít nhất 8 ký tự.';
+            stopCooldown();
+            resetEmail = '';
+            $('resendFeedback').textContent = '';
+            $('resend').hidden = $('otpField').hidden = true;
+            $('resetAccount').textContent = 'Đã xác minh email '+api.email()+'.';
         }
         await api.updatePassword(next,current);
         toast('Đã cập nhật mật khẩu thành công.');

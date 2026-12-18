@@ -7,6 +7,7 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 import androidx.appcompat.app.AlertDialog;
 import com.example.shareboxapp.R;
+import com.example.shareboxapp.ui.auth.PasswordValidator;
 import com.example.shareboxapp.ui.SupabaseSessionViewModel;
 import static com.example.shareboxapp.data.Models.*;
 
@@ -96,9 +97,10 @@ public final class SettingsFragment extends AccountPage {
 
     private void changePassword(){
         LinearLayout v = dialogBody();
-        EditText old = maskedPasswordField(v, "Mật khẩu hiện tại", "Tối thiểu 6 ký tự");
-        EditText next = maskedPasswordField(v, "Mật khẩu mới", "Tối thiểu 6 ký tự");
-        EditText again = maskedPasswordField(v, "Xác nhận mật khẩu", "Nhập lại mật khẩu mới");
+        EditText old = maskedPasswordField(v, getString(R.string.sb_password_current), getString(R.string.sb_password_hint));
+        EditText next = maskedPasswordField(v, getString(R.string.sb_auth_recovery_new_password), getString(R.string.sb_password_hint));
+        add(v, meta(getString(R.string.sb_auth_weak_password)), 6);
+        EditText again = maskedPasswordField(v, getString(R.string.sb_password_confirmation_label), getString(R.string.sb_password_repeat));
 
         AlertDialog dialog = new AlertDialog.Builder(requireContext())
                 .setTitle("Đổi mật khẩu")
@@ -108,8 +110,10 @@ public final class SettingsFragment extends AccountPage {
                 .create();
         dialog.setOnShowListener(unused -> dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(save -> {
             String current = old.getText().toString(), password = next.getText().toString();
-            if(current.length() < 6){old.setError(getString(R.string.sb_auth_weak_password)); return;}
-            if(password.length() < 6){next.setError(getString(R.string.sb_auth_weak_password)); return;}
+            if(current.isEmpty()){old.setError(getString(R.string.sb_password_required)); return;}
+            int policyError = PasswordValidator.error(password);
+            if(policyError != 0){next.setError(getString(policyError)); return;}
+            if(password.equals(current)){next.setError(getString(R.string.sb_auth_recovery_same_password)); return;}
             if(!password.equals(again.getText().toString())){again.setError("Mật khẩu xác nhận không khớp"); return;}
             save.setEnabled(false);
             host.authSession().changePassword(current, password, (ignored, error) -> {

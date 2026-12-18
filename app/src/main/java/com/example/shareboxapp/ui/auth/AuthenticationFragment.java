@@ -86,7 +86,11 @@ public final class AuthenticationFragment extends Page {
             String confirmation=again==null?"":again.getText().toString();
             if(name!=null && value(name).isEmpty()){name.setError("Vui lòng nhập họ và tên");ok=false;}
             if(!Patterns.EMAIL_ADDRESS.matcher(value(email)).matches()){email.setError("Email không hợp lệ, ví dụ: ten@gmail.com");ok=false;}
-            if(pass!=null&&password.length()<6){pass.setError("Mật khẩu cần ít nhất 6 ký tự");ok=false;}
+            if(pass!=null){
+                int error=registration ? PasswordValidator.error(password)
+                        : (password.isEmpty() ? R.string.sb_password_required : 0);
+                if(error!=0){pass.setError(getString(error));ok=false;}
+            }
             if(again!=null&&(confirmation.isEmpty()||!confirmation.equals(password))){
                 again.setError(confirmation.isEmpty()?"Vui lòng nhập lại mật khẩu":"Mật khẩu xác nhận không khớp");ok=false;
             }
@@ -205,8 +209,9 @@ public final class AuthenticationFragment extends Page {
             sessionSubmit(R.string.sb_auth_recovery_save,()->{
                 if(auth.current().busy)return;
                 String newPassword=next.getText().toString();
-                if(newPassword.length()<6){
-                    next.setError(getString(R.string.sb_auth_weak_password));
+                int error=PasswordValidator.error(newPassword);
+                if(error!=0){
+                    next.setError(getString(error));
                     return;
                 }
                 if(!newPassword.equals(again.getText().toString())){
@@ -266,6 +271,10 @@ public final class AuthenticationFragment extends Page {
     private EditText password(int title){
         ComponentPasswordBinding form=ComponentPasswordBinding.inflate(getLayoutInflater(),frame.content,false);
         form.passwordLabel.setText(title);
+        if(title==R.string.sb_auth_recovery_new_password || (registrationSubmit && title==R.string.sb_password_label)){
+            form.passwordPolicy.setVisibility(View.VISIBLE);
+        }
+        if(title==R.string.sb_password_confirmation_label)form.passwordInput.setHint(R.string.sb_password_repeat);
         form.passwordInput.setTypeface(android.graphics.Typeface.DEFAULT);
         form.passwordInput.setSaveEnabled(false);
         EditText p=form.passwordInput;
