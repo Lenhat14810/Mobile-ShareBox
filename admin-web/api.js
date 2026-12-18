@@ -1,6 +1,7 @@
 // One in-memory Auth client. Never let an arbitrary sign-in callback open the dashboard.
 let config, client, user, recovering = false;
 let signingOut = Promise.resolve();
+export const ready = () => Boolean(client?.auth);
 export const actor = () => user?.id;
 export const email = () => user?.email || '';
 export const callback = /(?:^#|&)(?:type=recovery|access_token=|error=)/.test(location.hash)
@@ -13,13 +14,25 @@ function cleanLink() {
 export async function initialize() {
     try {
         const response = await fetch('./config.json',{cache:'no-store'});
-        if (!response.ok) throw Error('config');
-        config = await response.json();
-        if (!config.key?.startsWith('sb_publishable_') || !config.url?.startsWith('https://')) throw Error('config');
+        if (!response.ok) throw Error('config_fetch');
+        const raw = await response.json().catch(() => null);
+        // Static deployments use config.json; server.mjs supplies the shorter names.
+        const url = raw?.supabaseUrl ?? raw?.url;
+        const key = raw?.supabaseAnonKey ?? raw?.key;
+        if (typeof url !== 'string' || !/^https:\/\/[a-z0-9.-]+\/?$/i.test(url.trim()) ||
+            typeof key !== 'string' || !/^sb_publishable_[\w-]+$/.test(key.trim())) {
+            throw Error('config_invalid');
+        }
+        config = {url:url.trim().replace(/\/$/,''), key:key.trim()};
+        if (typeof window.supabase?.createClient !== 'function') throw Error('sdk_missing');
         const recovery = new URLSearchParams(location.hash.slice(1)).get('type') === 'recovery';
-        client = window.supabase.createClient(config.url,config.key,{auth:{
-            persistSession:false, autoRefreshToken:false, flowType:'implicit', detectSessionInUrl:recovery
-        }});
+        try {
+            client = window.supabase.createClient(config.url,config.key,{auth:{
+                persistSession:false, autoRefreshToken:false, flowType:'implicit', detectSessionInUrl:recovery
+            }});
+        } catch {
+            throw Error('sdk_init');
+        }
         // Await SDK validation before showing the recovery form. Never accept the URL flag alone.
         if (callback) {
             const {data,error} = await client.auth.getSession();

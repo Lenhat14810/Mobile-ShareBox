@@ -668,11 +668,22 @@ async function startAuth() {
             $('reset').querySelector('[type=submit]').disabled = false;
             $('reset').elements.next.focus();
         }
-    } catch {
+    } catch (error) {
         showAuth('auth');
-        $('loginError').textContent = api.callback
-            ? 'Liên kết không hợp lệ hoặc đã hết hạn. Hãy chọn Quên mật khẩu để nhận liên kết mới.'
-            : 'Không kết nối được dịch vụ đăng nhập. Hãy tải lại trang.';
-    } finally { busy($('auth'),false); }
+        const messages = {
+            config_fetch: 'Không tải được config.json. Hãy kiểm tra đường dẫn triển khai.',
+            config_invalid: 'Cấu hình Supabase không hợp lệ. Hãy kiểm tra URL và khóa công khai trong config.json.',
+            sdk_missing: 'Không tải được SDK Supabase. Hãy kiểm tra tệp JavaScript trong thư mục assets.',
+            sdk_init: 'Không khởi tạo được Supabase Auth. Hãy kiểm tra cấu hình và phiên bản SDK.',
+            invalid_link: 'Liên kết không hợp lệ hoặc đã hết hạn. Hãy chọn Quên mật khẩu để nhận liên kết mới.'
+        };
+        $('loginError').textContent = messages[error.message] || 'Không tải được cấu hình đăng nhập. Hãy kiểm tra kết nối và tải lại trang.';
+    } finally {
+        busy($('auth'),false);
+        if (!api.ready()) {
+            $('auth').querySelector('[type=submit]').disabled = true;
+            $('forgot').disabled = true;
+        }
+    }
 }
 startAuth();
