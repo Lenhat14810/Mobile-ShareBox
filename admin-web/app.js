@@ -562,6 +562,22 @@ function showAuth(id) {
     }
     for (const field of ['loginError','requestFeedback','resetError','resetAccount']) $(field).textContent = '';
 }
+function showReset(email, needsCode) {
+    showAuth('reset');
+    $('otpField').hidden = $('anotherCode').hidden = !needsCode;
+    $('resetAccount').textContent = needsCode
+        ? 'Nếu tài khoản tồn tại, mã đã được gửi đến '+email+'. Kiểm tra cả thư rác. Dùng mật khẩu mới có ít nhất 8 ký tự.'
+        : email+' · Dùng ít nhất 8 ký tự.';
+    const form = $('reset');
+    form.querySelector('fieldset').disabled = false;
+    form.querySelector('[type=submit]').disabled = false;
+    (needsCode ? form.elements.otp : form.elements.next).focus();
+}
+$('anotherCode').onclick = () => {
+    api.logout();
+    showAuth('requestReset');
+    $('requestReset').elements.email.focus();
+};
 function busy(form,on) {
     form.setAttribute('aria-busy',String(on));
     for (const control of form.querySelectorAll('button,input')) control.disabled = on;
@@ -570,12 +586,14 @@ function busy(form,on) {
     button.textContent = on ? 'Đang xử lý…' : button.dataset.title;
 }
 function authError(error) {
+    if (error.message === 'invalid_code') return 'Mã xác minh không đúng hoặc đã hết hạn. Hãy kiểm tra mã hoặc yêu cầu mã mới.';
+    if (error.message === 'admin_required') return 'Chỉ quản trị viên đang hoạt động mới có thể đặt lại mật khẩu tại đây.';
     if (error.status === 429) return 'Quá nhiều yêu cầu. Vui lòng chờ ít phút rồi thử lại.';
     if (error.code === 'weak_password') return 'Mật khẩu quá yếu. Hãy dùng mật khẩu dài hơn, gồm chữ, số và ký tự đặc biệt.';
     if (error.code === 'same_password') return 'Mật khẩu mới phải khác mật khẩu hiện tại.';
     if (error.code === 'invalid_credentials') return 'Mật khẩu hiện tại không đúng.';
     if (error.code === 'reauthentication_needed') return 'Vui lòng đăng nhập lại trước khi đổi mật khẩu.';
-    if (error.status === 401 || error.status === 403 || error.message === 'expired') return 'Phiên đã hết hạn. Hãy đăng nhập lại hoặc yêu cầu liên kết mới.';
+    if (error.status === 401 || error.status === 403 || error.message === 'expired') return 'Phiên đã hết hạn. Hãy đăng nhập lại hoặc yêu cầu mã mới.';
     return 'Không thể hoàn tất yêu cầu. Hãy kiểm tra kết nối và thử lại.';
 }
 $('forgot').onclick = () => {
@@ -592,13 +610,14 @@ for (const back of document.querySelectorAll('.back')) back.onclick = () => {
 $('requestReset').onsubmit = async event => {
     event.preventDefault();
     const form = event.currentTarget;
+    if (form.getAttribute('aria-busy') === 'true') return;
     const feedback = $('requestFeedback');
     busy(form,true);
     feedback.textContent = '';
     try {
-        await api.requestReset(form.elements.email.value.trim());
-        feedback.className = 'ok';
-        feedback.textContent = 'Nếu email có trong hệ thống, bạn sẽ nhận được liên kết đặt lại mật khẩu. Vui lòng kiểm tra hộp thư và thư rác.';
+        const email = form.elements.email.value.trim();
+        await api.requestReset(email);
+        showReset(email,true);
     } catch (error) {
         feedback.className = 'error';
         feedback.textContent = authError(error);
@@ -626,7 +645,9 @@ $('change').onsubmit = $('reset').onsubmit = async event => {
     const current = fields.current?.value;
     const errorBox = $(form.id+'Error');
     errorBox.textContent = '';
-    if (change && !current) errorBox.textContent = 'Hãy nhập mật khẩu hiện tại.';
+    const needsCode = !change && !$('otpField').hidden;
+    if (needsCode && !/^[0-9]{6}$/.test(fields.otp.value)) errorBox.textContent = 'Mã xác minh phải gồm đúng 6 chữ số.';
+    else if (change && !current) errorBox.textContent = 'Hãy nhập mật khẩu hiện tại.';
     else if (next.length < 8) errorBox.textContent = 'Mật khẩu cần ít nhất 8 ký tự.';
     else if (next !== fields.repeat.value) errorBox.textContent = 'Mật khẩu xác nhận không khớp.';
     else if (next === current) errorBox.textContent = 'Mật khẩu mới phải khác mật khẩu hiện tại.';
@@ -634,6 +655,13 @@ $('change').onsubmit = $('reset').onsubmit = async event => {
     busy(form,true);
     $('closeProfile').disabled = true;
     try {
+        if (needsCode) {
+            await api.verifyRecovery(fields.otp.value);
+            // A verified code is single-use. Retry a rejected password with the same recovery session.
+            fields.otp.value = '';
+            $('otpField').hidden = true;
+            $('resetAccount').textContent = 'Đã xác minh email '+api.email()+'. Dùng mật khẩu mới có ít nhất 8 ký tự.';
+        }
         await api.updatePassword(next,current);
         toast('Đã cập nhật mật khẩu thành công.');
         if (change) {
@@ -646,8 +674,11 @@ $('change').onsubmit = $('reset').onsubmit = async event => {
         }
     } catch (error) {
         if (error.code === 'invalid_credentials') errorBox.textContent = authError(error);
-        else if (error.message === 'expired' || error.status === 401) signOut(authError(error));
-        else errorBox.textContent = authError(error);
+        else if (error.message === 'admin_required' || error.message === 'expired' || error.status === 401) signOut(authError(error));
+        else {
+            errorBox.textContent = authError(error);
+            if (error.message === 'invalid_code') fields.otp.select();
+        }
     } finally {
         $('closeProfile').disabled = false;
         busy(form,false);
@@ -663,10 +694,7 @@ async function startAuth() {
     try {
         await api.initialize();
         if (api.callback) {
-            $('resetAccount').textContent = api.email()+' · Dùng ít nhất 8 ký tự.';
-            $('reset').querySelector('fieldset').disabled = false;
-            $('reset').querySelector('[type=submit]').disabled = false;
-            $('reset').elements.next.focus();
+            showReset(api.email(),false);
         }
     } catch (error) {
         showAuth('auth');
@@ -675,7 +703,7 @@ async function startAuth() {
             config_invalid: 'Cấu hình Supabase không hợp lệ. Hãy kiểm tra URL và khóa công khai trong config.json.',
             sdk_missing: 'Không tải được SDK Supabase. Hãy kiểm tra tệp JavaScript trong thư mục assets.',
             sdk_init: 'Không khởi tạo được Supabase Auth. Hãy kiểm tra cấu hình và phiên bản SDK.',
-            invalid_link: 'Liên kết không hợp lệ hoặc đã hết hạn. Hãy chọn Quên mật khẩu để nhận liên kết mới.'
+            invalid_link: 'Liên kết không hợp lệ hoặc đã hết hạn. Hãy chọn Quên mật khẩu để nhận mã mới.'
         };
         $('loginError').textContent = messages[error.message] || 'Không tải được cấu hình đăng nhập. Hãy kiểm tra kết nối và tải lại trang.';
     } finally {

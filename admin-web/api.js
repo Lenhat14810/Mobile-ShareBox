@@ -1,5 +1,6 @@
 // One in-memory Auth client. Never let an arbitrary sign-in callback open the dashboard.
 let config, client, user, recovering = false;
+let recoveryEmail = '';
 let signingOut = Promise.resolve();
 export const ready = () => Boolean(client?.auth);
 export const actor = () => user?.id;
@@ -51,6 +52,40 @@ export async function requestReset(email) {
         redirectTo:window.location.origin + window.location.pathname
     });
     if (error && error.code !== 'user_not_found') throw error;
+    recoveryEmail = email;
+}
+
+export async function verifyRecovery(token) {
+    if (!recoveryEmail || recovering || !/^[0-9]{6}$/.test(token)) throw Error('invalid_code');
+    const {data,error} = await client.auth.verifyOtp({email:recoveryEmail, token, type:'recovery'});
+    if (error) {
+        if (error.status === 429 || !error.status || error.status >= 500) throw error;
+        throw Error('invalid_code');
+    }
+    const verified = data.session?.user;
+    if (!verified?.id || verified.email?.toLowerCase() !== recoveryEmail.toLowerCase()) {
+        logout();
+        throw Error('expired');
+    }
+    user = verified;
+    recovering = true;
+    recoveryEmail = '';
+}
+
+async function requireRecoveryAdmin(id) {
+    if (!recovering) throw Error('invalid_link');
+    const {data,error} = await client.auth.getSession();
+    const session = data.session;
+    if (error || session?.user.id !== id) throw Error('expired');
+    // This existing read RPC checks profiles.is_admin and require_active(auth.uid()).
+    // Discard the result. The dashboard stays locked throughout recovery.
+    try {
+        const result = await request('/rest/v1/rpc/admin_web_list_products',{},session.access_token);
+        if (!Array.isArray(result) || actor() !== id || !recovering) throw Error('expired');
+    } catch (error) {
+        if (error.status === 403) throw Error('admin_required');
+        throw error;
+    }
 }
 
 async function authenticate(email, password) {
@@ -72,7 +107,9 @@ export async function updatePassword(password, current) {
         const verified = await authenticate(email(),current);
         if (verified.id !== id || actor() !== id) throw Error('expired');
         user = verified;
-    } else if (!recovering) throw Error('invalid_link');
+    } else {
+        await requireRecoveryAdmin(id);
+    }
     const {data,error} = await client.auth.updateUser({password});
     if (error) throw error;
     if (data.user?.id !== id || actor() !== id) throw Error('expired');
@@ -81,6 +118,7 @@ export async function updatePassword(password, current) {
     cleanLink();
 }
 export function logout() {
+    recoveryEmail = '';
     user = null;
     recovering = false;
     if (client) signingOut = client.auth.signOut({scope:'local'}).catch(()=>{});

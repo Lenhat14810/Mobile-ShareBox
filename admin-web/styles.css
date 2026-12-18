@@ -119,7 +119,9 @@ td .toggle{font:600 14px "Segoe UI",sans-serif;border:1px solid var(--border);pa
 #login .link:hover{text-decoration:underline}
 #login .back{margin:16px auto 0}
 #requestFeedback:not(:empty),#resetAccount{margin-top:12px}
-#requestFeedback.ok{background:#e8f8ee;color:#105e40;padding:12px;border-radius:10px}
+#otpField input{font-size:21px;letter-spacing:.4em;text-align:center;font-variant-numeric:tabular-nums;padding-inline:8px}
+#login #anotherCode{margin:14px auto 0;text-align:center}
+#resetAccount{font-size:14px}
 #profile{width:min(94vw,460px)}
 .identity{display:flex;align-items:center;gap:14px;overflow-wrap:anywhere}
 .identityAvatar,.identityAvatar img{display:grid;place-items:center;width:44px;height:44px;border-radius:50%;object-fit:cover;background:#e1ebff;color:#204eaa;font-weight:700;flex:none}
