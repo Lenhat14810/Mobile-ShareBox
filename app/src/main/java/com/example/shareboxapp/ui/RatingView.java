@@ -57,12 +57,12 @@ public final class RatingView {
     public static View stars(Page page, int score){
         int clamped = Math.max(1, Math.min(5, score));
         LinearLayout row = page.row();
-        int starSize = page.dp(20);
+        int starSize = page.dp(22);
         for(int i = 0; i < 5; i++){
             ImageView star = new ImageView(page.requireContext());
             boolean filled = i < clamped;
             star.setImageResource(filled ? R.drawable.sb_ic_star_fill : R.drawable.sb_ic_star_outline);
-            star.setImageTintList(ColorStateList.valueOf(page.color(filled ? R.color.sb_warning : R.color.sb_muted)));
+            star.setImageTintList(ColorStateList.valueOf(page.color(filled ? R.color.sb_rating_gold : R.color.sb_muted)));
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(starSize, starSize);
             if(i > 0) lp.setMarginStart(page.dp(3));
             row.addView(star, lp);
@@ -83,13 +83,13 @@ public final class RatingView {
 
         LinearLayout starsRow = page.row();
         starsRow.setGravity(Gravity.CENTER);
-        int size = page.dp(36);
+        int size = page.dp(38);
         for(int i = 1; i <= 5; i++){
             final int score = i;
             boolean active = i <= current;
             ImageView star = new ImageView(page.requireContext());
             star.setImageResource(active ? R.drawable.sb_ic_star_fill : R.drawable.sb_ic_star_outline);
-            star.setImageTintList(ColorStateList.valueOf(page.color(active ? R.color.sb_warning : R.color.sb_muted)));
+            star.setImageTintList(ColorStateList.valueOf(page.color(active ? R.color.sb_rating_gold : R.color.sb_muted)));
             star.setPadding(page.dp(4), page.dp(4), page.dp(4), page.dp(4));
             star.setContentDescription(score + " sao");
             page.click(star, 0, page.dp(18), () -> onSelect.accept(score));
@@ -108,7 +108,7 @@ public final class RatingView {
 
     private static View render(Page page, double rating, String label, String description, boolean onGradient){
         LinearLayout score = page.row();
-        int starSize = page.dp(20);
+        int starSize = page.dp(22);
         for(int i = 0; i < 5; i++){
             Drawable filled = AppCompatResources.getDrawable(page.requireContext(), R.drawable.sb_ic_star_fill);
             Drawable outline = AppCompatResources.getDrawable(page.requireContext(), R.drawable.sb_ic_star_outline);
@@ -117,11 +117,12 @@ public final class RatingView {
                 filled = filled.mutate();
                 outline = outline.mutate();
                 filled.setTint(tint);
-                outline.setTint(tint);
+                outline.setTint(page.color(R.color.sb_splash_subtitle));
             }
+            if (!onGradient && rating <= i) outline.mutate().setTint(page.color(R.color.sb_muted));
             ClipDrawable fill = new ClipDrawable(filled, Gravity.START, ClipDrawable.HORIZONTAL);
             ImageView star = new ImageView(page.requireContext());
-            star.setImageDrawable(new LayerDrawable(new Drawable[]{fill, outline}));
+            star.setImageDrawable(new LayerDrawable(new Drawable[]{outline, fill}));
             star.setImageLevel((int) Math.round(Math.max(0, Math.min(1, rating - i)) * 10000));
             star.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
             score.addView(star, new LinearLayout.LayoutParams(starSize, starSize));

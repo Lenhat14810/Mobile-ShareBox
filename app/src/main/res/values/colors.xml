@@ -5,7 +5,7 @@
     <color name="sb_nav_create_bright">#3D72E9</color>
     <color name="sb_nav_create_border">#AEC9FF</color>
     <color name="sb_nav_create_ripple">#459BB8FF</color>
-    <color name="sb_rating_on_gradient">#FFCD62</color>
+    <color name="sb_rating_on_gradient">#FBBF24</color>
     <color name="sb_inbox_avatar_surface">#DDEFEF</color>
     <color name="sb_inbox_avatar_ink">#155F65</color>
     <color name="sb_splash_subtitle">#E5EDFF</color>
@@ -14,4 +14,6 @@
     <color name="sb_gallery_overlay">#D9FFFFFF</color>
     <color name="sb_gallery_border">#1A0F172A</color>
     <color name="sb_favorite_selected">#EA5578</color>
+    <color name="sb_glow_center">#803B82F6</color>
+    <color name="sb_glow_mid">#505EEAD4</color>
 </resources>

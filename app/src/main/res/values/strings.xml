@@ -54,7 +54,6 @@
     <string name="sb_auth_google_provider_disabled">Đăng nhập bằng Google chưa được bật trên ShareBox.</string>
     <string name="sb_auth_google_signup_disabled">ShareBox hiện chưa nhận tài khoản Google mới.</string>
     <string name="sb_auth_google_session_missing">Chưa nhận được phiên đăng nhập ShareBox. Vui lòng thử lại.</string>
-    <string name="sb_auth_google_not_completed">Việc chọn tài khoản Google chưa hoàn tất. Bạn có thể thử lại hoặc đăng nhập bằng email.</string>
     <string name="sb_auth_google_no_account">Google chưa cung cấp tài khoản có thể dùng. Hãy kiểm tra mạng, thêm tài khoản Google hoặc đăng nhập lại tài khoản trên thiết bị rồi thử lại.</string>
     <string name="sb_auth_google_interrupted">Việc chọn tài khoản Google bị gián đoạn. Vui lòng thử lại.</string>
     <string name="sb_auth_google_unsupported">Thiết bị chưa hỗ trợ đăng nhập bằng Google. Bạn có thể đăng nhập bằng email.</string>
@@ -442,4 +441,19 @@
     <string name="sb_review_error">Không tải được đánh giá. Chạm để thử lại.</string>
     <string name="sb_review_member">Người dùng ShareBox</string>
     <string name="loading_content_description">Đang tải</string>
+    <string name="sb_hide_ai_shortcut">Ẩn trợ lý AI</string>
+    <string name="sb_image_camera">Chụp ảnh</string>
+    <string name="sb_image_gallery">Chọn từ thư viện</string>
+    <string name="sb_camera_permission">Bạn có thể cấp quyền máy ảnh trong Cài đặt hoặc chọn ảnh từ thư viện.</string>
+    <string name="sb_camera_failed">Không thể chụp ảnh. Hãy thử lại hoặc chọn ảnh từ thư viện.</string>
+    <string name="sb_gallery_unavailable">Không mở được thư viện ảnh. Hãy thử lại.</string>
+    <string name="sb_phone_label">Số điện thoại</string>
+    <string name="sb_phone_hint">Nhập 9–11 chữ số</string>
+    <string name="sb_phone_invalid">Số điện thoại phải gồm 9–11 chữ số.</string>
+    <string name="sb_phone_prompt">Bổ sung số điện thoại</string>
+    <string name="sb_phone_note">Bạn có thể lưu số điện thoại ngay hoặc bổ sung sau trong Hồ sơ. Chỉ bạn xem được số này.</string>
+    <string name="sb_phone_save">Lưu</string>
+    <string name="sb_phone_later">Để sau</string>
+    <string name="sb_phone_error">Chưa lưu được số điện thoại. Hãy thử lại sau.</string>
+    <string name="sb_phone_unavailable">Chưa tải được số điện thoại. Bạn vẫn có thể sửa các thông tin khác.</string>
 </resources>

@@ -1,5 +1,0 @@
-<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
-    <item android:drawable="@drawable/sb_white" android:width="35dp" android:height="35dp"/>
-    <item android:drawable="@drawable/ic_sharebox_mark" android:gravity="center"
-        android:width="21dp" android:height="21dp"/>
-</layer-list>

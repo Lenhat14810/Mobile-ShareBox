@@ -17,6 +17,7 @@ import com.example.shareboxapp.data.supabase.SupabaseSessionRepository;
 import com.example.shareboxapp.data.supabase.SupabaseSessionRepository.Account;
 import com.example.shareboxapp.data.supabase.api.AuthApi.EmailRequestUncertain;
 import com.example.shareboxapp.data.supabase.api.ApiFailure;
+import com.example.shareboxapp.data.supabase.api.ProfileApi;
 
 import java.io.IOException;
 import java.util.concurrent.ExecutorService;
@@ -390,6 +391,21 @@ public final class SupabaseSessionViewModel extends AndroidViewModel {
                 publish(Stage.READY, false, 0, false, account.profile.email, account);
             }
         });
+    }
+
+    public boolean needsPhoneReminder(String uid) {
+        return uid != null && current().stage == Stage.READY && current().account.id.equals(uid)
+                && repo().needsPhoneReminder(uid);
+    }
+
+    public void dismissPhoneReminder(String uid) { repo().dismissPhoneReminder(uid); }
+
+    public void loadPhone(String uid, Completion<String> done) {
+        loadData(uid, token -> ProfileApi.phone(token, uid), done);
+    }
+
+    public void savePhone(String uid, String number, Completion<String> done) {
+        loadData(uid, token -> ProfileApi.savePhone(token, uid, number), done);
     }
 
     public void saveProfile(String name, String region, String bio, String avatar, Completion<Profile> done) {
