@@ -21,7 +21,8 @@ label input,textarea{display:block;width:100%;margin-top:6px;font-weight:400}
 textarea{resize:vertical}
 .brand,nav button,.top,.actions,.tools,header,footer,.product,.line{display:flex;align-items:center;gap:10px}
 .brand{font-size:23px;letter-spacing:-.5px;font-weight:700}
-.brand img{border-radius:13px;width:40px}
+.brand img{display:block;width:42px;height:42px;flex:none;object-fit:contain;background:white;border-radius:11px}
+#auth .brand img{width:48px;height:48px;border-radius:13px}
 .card,dialog{background:white;border:1px solid var(--border);border-radius:18px;box-shadow:0 5px 18px #17274006}
 #login{min-height:100dvh;display:grid;place-items:center;padding:20px;background:radial-gradient(at 20% 10%,#e2ecff,transparent 60%),#f5f8ff}
 #auth{width:min(100%,420px);padding:32px;box-shadow:0 18px 70px #22408314}
@@ -80,7 +81,7 @@ dialog p{white-space:pre-wrap}
 #exitZoom{float:right;margin-bottom:6px}
 @media(max-width:1050px){
  #dashboard{display:block}aside{flex-direction:row;align-items:center;gap:12px;flex-wrap:wrap;padding:12px}
- aside .brand{font-size:18px;margin:0}aside .brand img{width:32px}nav{display:flex;gap:5px}nav button{width:auto;margin:0;padding:9px}
+ aside .brand{font-size:18px;margin:0}aside .brand img{width:32px;height:32px}nav{display:flex;flex-wrap:wrap;gap:5px}nav button{width:auto;margin:0;padding:9px}
  #logout{width:auto;margin:0 0 0 auto}
 }
 @media(max-width:720px){
@@ -102,3 +103,12 @@ td .toggle{font:600 14px "Segoe UI",sans-serif;border:1px solid var(--border);pa
  nav{display:grid;grid-template-columns:1fr 1fr}
  nav button{white-space:normal;padding:6px}
 }
+#activityHint{font-size:13px;padding:0 20px 16px}
+.event td:first-child{white-space:nowrap;font-variant-numeric:tabular-nums}
+.event .actor{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.event .actor .pill{font-size:12px;padding:2px 8px}
+.event .kind{background:#eaf0ff;color:#244fa7}
+.event .ADMIN,.event .VISIBILITY{background:#fff1ce;color:#855000}
+.event .DISPUTE,.event .EVIDENCE{background:#ffe9ed;color:#a62941}
+.event .RENTAL,.event .RENTAL_UPDATE{background:#dff8ed;color:#086445}
+@media(max-width:720px){#activityTab{grid-column:1/-1}}
