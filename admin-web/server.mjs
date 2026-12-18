@@ -15,7 +15,7 @@ const files = new Map([
     ['/styles.css',['text/css','styles.css']],
     ['/api.js',['text/javascript','api.js']],
     ['/app.js',['text/javascript','app.js']],
-    ['/logo.png',['image/png','../assets/logo/sharebox_logo.png']],
+    ['/assets/sharebox_logo.png',['image/png','assets/sharebox_logo.png']],
     ['/config.json',['application/json',null]]
 ]);
 const port = Number(process.env.PORT || 4173);
@@ -32,4 +32,3 @@ createServer((req,res) => {
     });
     res.end(entry[1] ? read(entry[1]) : JSON.stringify({url,key}));
 }).listen(port,'127.0.0.1',()=>console.log('ShareBox Admin http://127.0.0.1:'+port));
-

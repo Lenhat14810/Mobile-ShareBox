@@ -1,6 +1,6 @@
 // Supabase Auth tokens live only in this tab's memory.
 let config, session, refreshing;
-const configReady = fetch('/config.json').then(r => r.json()).catch(() => null);
+const configReady = fetch('./config.json').then(r => r.json()).catch(() => null);
 export const actor = () => session?.user.id;
 export function clearSession() { session = refreshing = null; }
 
@@ -90,6 +90,7 @@ export async function attachment(item, evidence) {
     return file;
 }
 
+export const activityLog = () => api('/rest/v1/rpc/admin_web_activity_log', {});
 export const listUsers = () => api('/rest/v1/rpc/admin_web_list_users', {});
 export const listProducts = () => api('/rest/v1/rpc/admin_web_list_products', {});
 
