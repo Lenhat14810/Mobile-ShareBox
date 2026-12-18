@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>ShareBox · Quản trị</title>
+  <link rel="icon" href="/logo.png">
+  <link rel="stylesheet" href="/styles.css">
+  <script type="module" src="/app.js"></script>
+</head>
+<body>
+<main id="login">
+  <form id="auth" class="card">
+    <div class="brand"><img src="/logo.png" alt=""> ShareBox</div>
+    <h1>Đăng nhập quản trị</h1>
+    <p>Dùng tài khoản quản trị viên ShareBox.</p>
+    <label>Email<input name="email" type="email" autocomplete="username" required></label>
+    <label>Mật khẩu<input name="password" type="password" autocomplete="current-password" required></label>
+    <p class="error" role="alert" id="loginError"></p>
+    <button class="primary" type="submit">Đăng nhập</button>
+  </form>
+</main>
+<div id="dashboard" hidden>
+  <aside>
+    <div class="brand"><img src="/logo.png" alt=""> ShareBox</div>
+    <nav aria-label="Quản trị">
+      <button id="overviewTab"><svg viewBox="0 0 24 24"><path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z"/></svg>Tổng quan</button>
+      <button id="casesTab"><svg viewBox="0 0 24 24"><path d="M12 2v19m-6 0h12M3 6l9-2 9 2M5 6l-4 9h8zm14 0-4 9h8z"/></svg>Xử lý tranh chấp <b id="badge"></b></button>
+      <button id="usersTab"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="4"/><path d="M2 21v-2a7 6 0 0 1 14 0v2M16 5a4 4 0 0 1 0 7m2 3q4 1 4 6"/></svg>Người dùng</button>
+      <button id="productsTab"><svg viewBox="0 0 24 24"><path d="M12 2 2 7v10l10 5 10-5V7L12 2ZM2 7l10 5 10-5M12 12v10M7 4.5l10 5"/></svg>Sản phẩm</button>
+    </nav>
+    <button id="logout">Đăng xuất</button>
+  </aside>
+  <main class="workspace">
+    <div class="top"><span>Quản trị viên</span><button id="refresh">Làm mới</button></div>
+    <h1 id="title" tabindex="-1"></h1>
+    <p id="message" role="status"></p>
+    <div id="stats"></div>
+    <section class="card">
+      <div class="tools" id="tools">
+        <input type="search" id="search" aria-label="Tìm tranh chấp" placeholder="Tìm mã, tên, sản phẩm, lý do…">
+        <select id="status" aria-label="Trạng thái">
+          <option value="">Tất cả trạng thái</option>
+          <option value="OPEN">Chờ xử lý</option><option value="UNDER_REVIEW">Đang xem xét</option>
+          <option value="RESOLVED">Đã giải quyết</option><option value="REJECTED">Đã từ chối</option>
+        </select>
+        <select id="listingStatus" aria-label="Trạng thái tin" hidden>
+          <option value="">Tất cả trạng thái</option>
+          <option value="PUBLISHED">Đang hiển thị</option><option value="HIDDEN">Đã ẩn</option>
+          <option value="DRAFT">Bản nháp</option><option value="DELETED">Đã gỡ</option>
+        </select>
+      </div>
+      <div id="recent" class="tools"><h2>Cần xử lý trước</h2><button id="all">Xem tất cả →</button></div>
+      <div class="scroll">
+        <table id="records" aria-label="Tranh chấp cho thuê">
+          <thead><tr id="caseHead"><th>Tranh chấp / Giao dịch</th><th>Người báo / Đối tác</th><th>Sản phẩm</th><th>Lý do</th><th>Trạng thái</th><th>Ngày tạo</th></tr>
+            <tr id="userHead" hidden><th>Người dùng</th><th>Email</th><th>Điện thoại</th><th>Vai trò</th><th>Ngày tạo</th></tr>
+            <tr id="productHead" hidden><th>Sản phẩm</th><th>Giá thuê / ngày</th><th>Chủ đồ</th><th>Trạng thái</th><th>Ngày tạo</th><th>Thao tác</th></tr>
+          </thead>
+          <tbody id="rows"></tbody>
+        </table>
+      </div>
+      <p id="empty"></p>
+      <footer><span id="result" role="status"></span><button id="prev">Trước</button><button id="next">Sau</button></footer>
+    </section>
+  </main>
+</div>
+<dialog id="moderate" aria-labelledby="moderateTitle">
+  <h2 id="moderateTitle"></h2>
+  <p id="listingInfo"></p>
+  <div class="actions"><button id="cancelListing">Hủy</button><button id="applyListing" class="primary">Xác nhận</button></div>
+</dialog>
+<dialog id="detail" aria-labelledby="heading">
+  <header><h2 id="heading">Hồ sơ tranh chấp</h2><button id="close" aria-label="Đóng hồ sơ">×</button></header>
+  <div id="summary"></div>
+  <form id="decision">
+    <h3>Quyết định xử lý</h3>
+    <label>Ghi chú xử lý<textarea id="note" rows="3" maxlength="2000" required></textarea></label>
+    <div class="actions">
+      <button id="review" type="button">Đánh dấu đang xem xét</button>
+      <button id="reject" type="button" class="danger">Từ chối khiếu nại</button>
+      <button id="resolve" class="primary" type="submit">Chấp nhận / Giải quyết</button>
+    </div>
+  </form>
+  <p id="issue" class="error" role="alert"></p>
+</dialog>
+<dialog id="confirm" aria-labelledby="confirmTitle">
+  <form id="ruling">
+    <h2 id="confirmTitle"></h2>
+    <p id="notice"></p><p id="decisionNote"></p>
+    <fieldset id="split">
+      <legend id="deposit"></legend>
+      <label>Hoàn cho người thuê (đ)<input id="refund" inputmode="numeric" required pattern="[0-9]+"></label>
+      <label>Bồi thường cho chủ đồ (đ)<input id="deduction" inputmode="numeric" required pattern="[0-9]+"></label>
+    </fieldset>
+    <p class="error" role="alert" id="invalid"></p>
+    <div class="actions"><button id="cancel" type="button">Quay lại</button><button id="save" class="primary">Xác nhận</button></div>
+  </form>
+</dialog>
+<dialog id="zoom" aria-label="Ảnh bằng chứng"><button id="exitZoom" aria-label="Đóng ảnh">×</button><img id="photo" alt="Ảnh bằng chứng"></dialog>
+</body>
+</html>

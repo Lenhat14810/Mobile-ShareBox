@@ -118,7 +118,7 @@ public final class FloatingAiBotHelper {
         host.setClipToPadding(false);
 
         int boxSize = dp(72);
-        int iconSize = dp(52);
+        int iconSize = dp(58);
 
         FrameLayout botContainer = new FrameLayout(ctx);
         botContainer.setClipChildren(false);
@@ -126,14 +126,7 @@ public final class FloatingAiBotHelper {
         botContainer.setElevation(dp(12));
         botContainer.setVisibility(View.INVISIBLE);
 
-        // Vòng hào quang đồng tâm phía sau robot
-        View haloView = new View(ctx);
-        GradientDrawable haloBg = new GradientDrawable();
-        haloBg.setShape(GradientDrawable.OVAL);
-        haloBg.setColor(0x403B82F6);
-        haloBg.setStroke(dp(2), 0x995EEAD4);
-        haloView.setBackground(haloBg);
-        botContainer.addView(haloView, new FrameLayout.LayoutParams(iconSize, iconSize, Gravity.CENTER));
+        botContainer.setBackgroundResource(R.drawable.sb_ai_glow);
 
         // Icon chú robot AI
         ImageView botIcon = new ImageView(ctx);
@@ -147,13 +140,15 @@ public final class FloatingAiBotHelper {
         TextView closeBtn = label("✕", 10, true);
         closeBtn.setGravity(Gravity.CENTER);
         GradientDrawable closeBg = new GradientDrawable();
-        closeBg.setColor(0xffffffff);
+        closeBg.setColor(ContextCompat.getColor(ctx, R.color.sb_paper));
         closeBg.setCornerRadius(dp(100));
-        closeBg.setStroke(dp(1), 0x260f172a);
+        closeBg.setStroke(dp(1), ContextCompat.getColor(ctx, R.color.sb_stroke));
         closeBtn.setBackground(closeBg);
         closeBtn.setElevation(dp(14));
         FrameLayout.LayoutParams closeLp = new FrameLayout.LayoutParams(dp(20), dp(20), Gravity.TOP | Gravity.END);
-        closeLp.setMargins(0, dp(3), dp(3), 0);
+        closeLp.setMarginEnd(dp(1));
+        closeLp.topMargin = dp(1);
+        closeBtn.setContentDescription(ctx.getString(R.string.sb_hide_ai_shortcut));
         botContainer.addView(closeBtn, closeLp);
 
         // Bong bóng câu gợi ý

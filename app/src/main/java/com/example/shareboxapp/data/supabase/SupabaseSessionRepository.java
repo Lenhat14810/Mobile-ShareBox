@@ -28,6 +28,7 @@ import static com.example.shareboxapp.data.Models.UserRating;
 public final class SupabaseSessionRepository {
     public static final String EMAIL_CONFIRM_CALLBACK = BuildConfig.APPLICATION_ID + "://auth/confirm";
     private static final int EMAIL_RESEND_SECONDS = 60;
+    private final android.content.SharedPreferences reminders;
     private final SupabaseSessionStore store;
     private final SupabaseSessionStore pendingConfirmation;
     private JSONObject tokens;
@@ -56,6 +57,7 @@ public final class SupabaseSessionRepository {
     private final android.content.ContentResolver resolver;
     public SupabaseSessionRepository(Context context) {
         resolver=context.getApplicationContext().getContentResolver();
+        reminders = context.getSharedPreferences("signup-reminders", Context.MODE_PRIVATE);
         store = new SupabaseSessionStore(context);
         pendingConfirmation = new SupabaseSessionStore(context, "supabase-email-confirmation-v1");
     }
@@ -96,11 +98,20 @@ public final class SupabaseSessionRepository {
         if (!id.isEmpty()) {
             try {
                 pending.put("user_id", id);
+                reminders.edit().putBoolean(id, true).apply();
                 saveResendDeadline(pending, EMAIL_RESEND_SECONDS);
             } catch (Exception error) {
                 throw new EmailRequestUncertain(error);
             }
         }
+    }
+
+    public boolean needsPhoneReminder(String uid) {
+        return reminders.getBoolean(uid, false);
+    }
+
+    public void dismissPhoneReminder(String uid) {
+        reminders.edit().remove(uid).apply();
     }
 
     public PendingEmail pendingEmailWaiting() throws Exception {

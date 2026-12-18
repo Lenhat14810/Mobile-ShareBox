@@ -29,6 +29,14 @@ public final class ProfileApi {
     private static final Routes ROUTES = SupabaseClient.REST.create(Routes.class);
 
     interface Routes {
+        @GET("rest/v1/user_settings")
+        Call<ResponseBody> phone(@Header("Authorization") String authorization,
+                @Query("user_id") String uid, @Query("select") String columns);
+        @Headers("Prefer: return=representation")
+        @PATCH("rest/v1/user_settings")
+        Call<ResponseBody> savePhone(@Header("Authorization") String authorization,
+                @Query("user_id") String uid, @Query("select") String columns, @Body RequestBody changes);
+
         @GET("rest/v1/profiles") Call<ResponseBody> profile(@Header("Authorization") String authorization,
                 @Query("id") String id, @Query("select") String select);
         @Headers("Prefer: return=representation")
@@ -37,6 +45,27 @@ public final class ProfileApi {
     }
 
     private ProfileApi() {}
+
+    // Profiles are visible to other users. Only the owner can read user_settings.
+    private static String phoneResult(String response, String uid) throws IOException, JSONException {
+        JSONArray rows = new JSONArray(response);
+        if (rows.length() != 1) throw new IOException("Settings unavailable");
+        JSONObject row = rows.getJSONObject(0);
+        if (!uid.equals(row.getString("user_id")) || !row.has("phone")) throw new IOException("Settings mismatch");
+        return row.isNull("phone") ? "" : row.getString("phone");
+    }
+
+    public static String phone(String auth, String uid) throws IOException, JSONException {
+        return phoneResult(execute(ROUTES.phone(auth, "eq." + uid, "user_id,phone")), uid);
+    }
+
+    public static String savePhone(String auth, String uid, String number) throws IOException, JSONException {
+        if (!number.isEmpty() && !number.matches("[0-9]{9,11}")) throw new IOException("Invalid phone");
+        JSONObject changes = new JSONObject().put("phone", number.isEmpty() ? JSONObject.NULL : number);
+        String saved = phoneResult(execute(ROUTES.savePhone(auth, "eq." + uid, "user_id,phone", body(changes))), uid);
+        if (!number.equals(saved)) throw new IOException("Phone update failed");
+        return saved;
+    }
 
     public static JSONArray profile(String auth, String uid) throws IOException, JSONException {
         return new JSONArray(execute(ROUTES.profile(auth, "eq." + uid, PROFILE_COLUMNS)));

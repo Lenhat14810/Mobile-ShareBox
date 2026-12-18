@@ -85,11 +85,10 @@ final class GoogleIdTokenRequest {
 
                         @Override public void onError(@NonNull GetCredentialException error) {
                             if (cancellation.isCanceled()) return;
-                            if (!hasNetwork(activity)) {
+                            if (error instanceof GetCredentialCancellationException) {
+                                callback.onFailure(0, true);
+                            } else if (!hasNetwork(activity)) {
                                 callback.onFailure(R.string.sb_auth_google_offline, false);
-                            } else if (error instanceof GetCredentialCancellationException) {
-                                // Google may report cancellation without identifying a user action.
-                                callback.onFailure(R.string.sb_auth_google_not_completed, true);
                             } else if (error instanceof GetCredentialInterruptedException) {
                                 callback.onFailure(R.string.sb_auth_google_interrupted, false);
                             } else if (error instanceof NoCredentialException) {

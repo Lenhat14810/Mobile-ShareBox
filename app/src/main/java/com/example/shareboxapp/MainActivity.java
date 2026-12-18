@@ -33,6 +33,7 @@ import com.example.shareboxapp.ui.ScreenFragmentFactory;
 import com.example.shareboxapp.ui.ShareBoxViewModel;
 import com.example.shareboxapp.ui.SupabaseSessionViewModel;
 import com.example.shareboxapp.ui.auth.SplashFragment;
+import com.example.shareboxapp.ui.account.PhoneReminder;
 import com.example.shareboxapp.ui.listing.ListingEditorFragment;
 
 public final class MainActivity extends AppCompatActivity {
@@ -78,6 +79,14 @@ public final class MainActivity extends AppCompatActivity {
 
     private void processNotifications() {
         if (isDestroyed() || isFinishing()) return;
+        var manager = getSupportFragmentManager();
+        if (manager.findFragmentByTag("phoneReminder") != null) return;
+        if (current == R.id.home && !manager.isStateSaved()
+                && getLifecycle().getCurrentState().isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)
+                && authSession.needsPhoneReminder(model.sessionUid())) {
+            PhoneReminder.create(model.sessionUid()).showNow(manager, "phoneReminder");
+            return;
+        }
         routeNotice();
         promptForNotifications();
     }
@@ -137,6 +146,8 @@ public final class MainActivity extends AppCompatActivity {
             chrome();
             if (pendingNotice != null) binding.root.post(this::routeNotice);
         });
+        getSupportFragmentManager().setFragmentResultListener("phoneReminderClosed", this,
+                (key, result) -> binding.root.post(this::processNotifications));
         handleEmailConfirmation(getIntent());
     }
 

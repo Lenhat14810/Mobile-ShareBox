@@ -1,0 +1,423 @@
+import * as api from './api.js';
+
+const $ = id => document.getElementById(id);
+const labels = {OPEN:'Chờ xử lý', UNDER_REVIEW:'Đang xem xét', RESOLVED:'Đã giải quyết', REJECTED:'Đã từ chối'};
+const commands = {UNDER_REVIEW:'Đánh dấu đang xem xét', RESOLVED:'Giải quyết tranh chấp', REJECTED:'Từ chối khiếu nại'};
+const tx = {HOLD:'Tạm giữ', DISPUTED:'Tranh chấp', IN_PROGRESS:'Đang thuê', OVERDUE:'Quá hạn', COMPLETED:'Hoàn thành'};
+const date = s => s ? new Date(s).toLocaleString('vi-VN',{dateStyle:'short',timeStyle:'short',timeZone:'Asia/Ho_Chi_Minh'}) : '—';
+const day = s => s?.split('-').reverse().join('/') || '—';
+const money = n => Number(n).toLocaleString('vi-VN') + ' ₫';
+const fold = s => s.toLowerCase().normalize('NFD').replace(/\p{M}/gu,'').replaceAll('đ','d');
+const pending = d => ['OPEN','UNDER_REVIEW'].includes(d.status);
+const parties = d => d.opened_by === d.owner_id ? ['owner','requester'] : ['requester','owner'];
+const name = (d,role) => d[role+'_name']?.trim() || 'Người dùng ShareBox';
+const roleLabel = role => role === 'owner' ? 'Chủ đồ' : 'Người thuê';
+const ids = {table:new Set(),detail:new Set()};
+const size = 12;
+let cases = [], writable = false, page = 0, selected, action, saving = false;
+let epoch = 0, loading = false;
+function el(tag, text, style) {
+    const node = document.createElement(tag);
+    if (text != null) node.textContent = text;
+    if (style) node.className = style;
+    return node;
+}
+function release(set) {
+    for (const url of set) URL.revokeObjectURL(url);
+    set.clear();
+}
+function badge(d) { return el('b',labels[d.status] || d.status,'pill '+d.status); }
+function errorText(error) {
+    if (error.status === 401 || error.message === 'expired') return 'Phiên đã hết hạn. Vui lòng đăng nhập lại.';
+    if (error.status === 403) return 'Không đủ quyền xử lý. Hãy kiểm tra tài khoản quản trị.';
+    if (error.message === 'unsafe_rejection') return 'Chưa thể từ chối an toàn. Kiểm tra bàn giao, lịch thuê và các khoản bị đóng băng.';
+    if (error.message === 'deposit_not_received') return 'Chưa xác nhận nhận đủ tiền cọc. Không thể chia cọc.';
+    if (error.message === 'settlement_exists') return 'Đã có khoản tất toán. Hãy kiểm tra lại giao dịch.';
+    if (error.status === 409) return 'Hồ sơ đã thay đổi hoặc bị khóa. Đóng hồ sơ và làm mới trước khi tiếp tục.';
+    if (error.status === 400) return 'Hãy kiểm tra ghi chú và hai khoản tiền cọc.';
+    return 'Không xác nhận được kết quả. Hãy làm mới dữ liệu trước khi thử lại.';
+}
+function signOut(message='') {
+    epoch++;
+    api.logout();
+    for (const id of ['zoom','confirm','detail','moderate']) $(id).close();
+    selected = null;
+    cases = [];
+    users = products = candidate = null;
+    writable = false;
+    release(ids.table);
+    release(ids.detail);
+    for (const id of ['rows','stats','summary','decisionNote','notice','deposit','badge','message','result']) $(id).replaceChildren();
+    $('ruling').reset();
+    $('decision').reset();
+    $('search').value = $('status').value = '';
+    $('dashboard').hidden = true;
+    $('login').hidden = false;
+    $('loginError').textContent = message;
+    $('auth').reset();
+}
+function displayError(error, place) {
+    if (error.status === 401 || error.message === 'expired' || error.message === 'admin_required') signOut(errorText(error));
+    else $(place).textContent = errorText(error);
+}
+async function reload(success='') {
+    const request = ++epoch;
+    loading = $('refresh').disabled = $('applyListing').disabled = true;
+    $('message').textContent = 'Đang tải hồ sơ…';
+    try {
+        const [result, people, listings] = await Promise.all([api.listCases(),
+            ...[api.listUsers,api.listProducts].map(fetchList => fetchList().catch(error => {
+                if ([401,403].includes(error.status) || error.message === 'expired') throw error;
+                return null;
+            }))]);
+        if (request !== epoch) return;
+        users = people;
+        products = listings;
+        loading = false;
+        cases = result.items;
+        writable = result.writable;
+        $('message').textContent = writable ? success || 'Cập nhật lúc ' + date(Date.now()) :
+            'Chế độ chỉ đọc. Cần cài đặt admin_setup.sql để xử lý và xem đầy đủ hồ sơ.';
+        if (!users || !products) $('message').textContent += ' · Thiếu dữ liệu quản trị. Kiểm tra kết nối và admin_users_products.sql.';
+        $('login').hidden = true;
+        $('dashboard').hidden = false;
+        render();
+    } catch (error) {
+        if (request !== epoch) return;
+        writable = false;
+        if ($('dashboard').hidden || error.status === 403) signOut(errorText(error));
+        else {
+            products = users = null;
+            displayError(error,'message');
+            render();
+        }
+    } finally { loading = $('refresh').disabled = $('applyListing').disabled = false; }
+}
+$('auth').onsubmit = async event => {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const button = form.querySelector('button');
+    button.disabled = true;
+    $('loginError').textContent = '';
+    try {
+        await api.login(form.elements.email.value.trim(),form.elements.password.value);
+        view = 'overview';
+        $('listingStatus').value = '';
+        page = 0;
+        await reload();
+    } catch (error) {
+        signOut(error.status === 400 ? 'Email hoặc mật khẩu không đúng.' : errorText(error));
+    } finally {
+        form.elements.password.value = '';
+        button.disabled = false;
+    }
+};
+$('logout').onclick = () => signOut();
+$('refresh').onclick = () => reload();
+const titles = {overview:'Tổng quan',cases:'Xử lý tranh chấp',users:'Người dùng',products:'Sản phẩm'};
+const listingLabels = {PUBLISHED:'Đang hiển thị',HIDDEN:'Đã ẩn',DRAFT:'Bản nháp',DELETED:'Đã gỡ'};
+let view = 'overview', users = null, products = null, candidate = null;
+function tab(next, status='') {
+    view = next;
+    page = 0;
+    $('search').value = $('listingStatus').value = '';
+    $('status').value = status;
+    render();
+    $('title').focus();
+}
+for (const key of Object.keys(titles)) $(key+'Tab').onclick = () => tab(key);
+$('all').onclick = () => tab('cases');
+$('search').oninput = $('listingStatus').onchange = $('status').onchange = () => { page=0; render(); };
+
+function listingAction(item) {
+    if (item.status !== 'PUBLISHED' && !(item.status === 'HIDDEN' && item.can_restore))
+        return el('small',item.status === 'HIDDEN' ? 'Không thể hiện lại' : '—');
+    const hide = item.status === 'PUBLISHED';
+    const button = el('button',hide ? 'Ẩn tin' : 'Hiện lại','toggle'+(hide?' danger':''));
+    button.disabled = loading;
+    button.onclick = () => {
+        if (saving || loading) return;
+        candidate = item;
+        $('moderateTitle').textContent = hide ? 'Ẩn tin đăng?' : 'Hiện lại tin đăng?';
+        $('listingInfo').textContent = '“'+item.title+'” · '+(item.owner_name || 'Chủ đồ')+
+            (hide ? ' sẽ bị ẩn khỏi danh mục.' : ' sẽ xuất hiện lại trong danh mục.');
+        $('moderate').showModal();
+    };
+    return button;
+}
+$('cancelListing').onclick = () => $('moderate').close();
+$('moderate').oncancel = e => { if (saving) e.preventDefault(); };
+$('moderate').onclose = () => { candidate = null; $('listingInfo').textContent = ''; };
+$('applyListing').onclick = async () => {
+    if (saving || !candidate) return;
+    saving = $('applyListing').disabled = $('cancelListing').disabled = true;
+    const next = candidate.status === 'PUBLISHED' ? 'HIDDEN' : 'PUBLISHED';
+    let message;
+    try {
+        await api.setVisibility(candidate,next);
+        message = next === 'HIDDEN' ? 'Đã ẩn tin.' : 'Đã hiện lại tin.';
+    } catch (error) {
+        if (error.status === 401 || error.status === 403 || error.message === 'expired') {
+            signOut(errorText(error));
+            return;
+        }
+        message = error.status === 409 ? 'Tin đã thay đổi. Hãy kiểm tra lại.' :
+            error.code === 'PGRST202' ? 'Chưa cài RPC ẩn và hiện tin.' : 'Không xác nhận được kết quả. Hãy kiểm tra lại tin.';
+    } finally {
+        $('moderate').close();
+        saving = $('applyListing').disabled = $('cancelListing').disabled = false;
+    }
+    await reload(message);
+};
+
+function directoryRow(item, isUser) {
+    const row = el('tr');
+    const title = isUser ? item.display_name || 'Người dùng ShareBox' : item.title;
+    const thumb = el('div',isUser ? title.trim().slice(0,1).toUpperCase() : '—',isUser?'thumb avatar':'thumb');
+    const identity = el('div',null,'product');
+    identity.append(thumb,el('strong',title));
+    identity.title = item.id;
+    const cells = isUser ?
+        [identity,item.email,item.phone,el('b',item.is_admin?'Admin':'User',item.is_admin?'pill admin':'pill'),date(item.created_at)] :
+        [identity,money(item.price),item.owner_name,el('b',listingLabels[item.status],'pill '+item.status),date(item.created_at),listingAction(item)];
+    for (const value of cells) {
+        const cell = el('td');
+        cell.append(value || '—');
+        row.append(cell);
+    }
+    $('rows').append(row);
+    if (isUser ? item.avatar_url : item.thumbnail) picture(thumb,item,null,isUser);
+}
+$('prev').onclick = () => { page--; render(); };
+$('next').onclick = () => { page++; render(); };
+
+async function picture(target, d, evidence, avatar=false) {
+    try {
+        const data = avatar ? await api.avatar(d) : await api.attachment(d,evidence);
+        if (!target.isConnected) return;
+        const url = URL.createObjectURL(data);
+        (evidence ? ids.detail : ids.table).add(url);
+        if (data.type === 'application/pdf') {
+            const link = el('a','Tải bằng chứng PDF','download');
+            link.href = url;
+            link.download = 'bang-chung.pdf';
+            target.append(link);
+            return;
+        }
+        const image = el('img');
+        image.alt = evidence ? 'Phóng to bằng chứng' : '';
+        image.src = url;
+        image.onerror = () => {target.textContent = evidence ? 'Ảnh không hợp lệ' : '—';};
+        if (evidence) {
+            const button = el('button');
+            button.append(image);
+            button.onclick = () => { $('photo').src = url; $('zoom').showModal(); };
+            target.append(button);
+        } else target.replaceChildren(image);
+    } catch {
+        if (evidence) target.append(el('small','Tệp không có sẵn hoặc bạn chưa được cấp quyền đọc.'));
+    }
+}
+function render() {
+    const overview = view === 'overview', isUser = view === 'users', isProduct = view === 'products';
+    const directory = isUser || isProduct;
+    $('title').textContent = titles[view];
+    for (const key of Object.keys(titles)) {
+        const button = $(key+'Tab');
+        if (view === key) button.setAttribute('aria-current','page');
+        else button.removeAttribute('aria-current');
+    }
+    $('stats').hidden = $('recent').hidden = !overview;
+    $('tools').hidden = overview;
+    $('userHead').hidden = !isUser;
+    $('productHead').hidden = $('listingStatus').hidden = !isProduct;
+    $('caseHead').hidden = $('status').hidden = directory;
+    $('records').setAttribute('aria-label',directory ? titles[view] : 'Tranh chấp cho thuê');
+    const hint = isUser ? 'Tìm tên, email, số điện thoại…' : isProduct ? 'Tìm sản phẩm, chủ đồ…' : 'Tìm mã, tên, sản phẩm, lý do…';
+    $('search').placeholder = hint;
+    $('search').setAttribute('aria-label',hint);
+    $('badge').textContent = cases.filter(pending).length;
+    $('stats').replaceChildren();
+    function stat(label,count,go) {
+        const card = el('button',label);
+        card.append(el('strong',count ?? '—'));
+        card.onclick = go;
+        $('stats').append(card);
+    }
+    stat('Tổng người dùng',users?.length,()=>tab('users'));
+    stat('Tổng sản phẩm',products?.length,()=>tab('products'));
+    for (const [key,label] of Object.entries(labels))
+        stat(label,cases.filter(d=>d.status===key).length,()=>tab('cases',key));
+    const query = fold($('search').value.trim());
+    const status = $(isProduct ? 'listingStatus' : 'status').value;
+    const data = isUser ? users : isProduct ? products : cases;
+    const filtered = (data || []).filter(d => {
+        if (overview) return pending(d);
+        if (status && d.status !== status) return false;
+        const fields = isUser ? [d.id,d.display_name,d.email,d.phone] :
+            isProduct ? [d.id,d.title,d.owner_name] :
+            [d.id,d.transaction_id,d.title,d.owner_name,d.requester_name,d.reason,d.description];
+        return fold(fields.join(' ')).includes(query);
+    });
+    release(ids.table);
+    $('rows').replaceChildren();
+    page = Math.max(0,Math.min(page,Math.ceil(filtered.length/size)-1));
+    const start = page*size;
+    for (const d of filtered.slice(start,start+size)) {
+        if (directory) { directoryRow(d,isUser); continue; }
+        const row = el('tr',null,'case');
+        const open = el('button','#'+d.id.slice(0,8));
+        open.title = d.id;
+        open.setAttribute('aria-label','Mở tranh chấp '+d.id);
+        const rental = el('small','GD '+d.transaction_id.slice(0,8));
+        rental.title = d.transaction_id;
+        const [reporter,other] = parties(d);
+        const thumb = el('div','—','thumb');
+        const product = el('div',null,'product');
+        product.append(thumb,el('strong',d.title));
+        for (const group of [[open,rental],[el('span',name(d,reporter)),el('small',name(d,other))],
+            [product],[el('span',d.reason),el('small',d.description)],[badge(d)],[date(d.created_at)]]) {
+            const cell = el('td');
+            cell.append(...group);
+            row.append(cell);
+        }
+        row.onclick = () => showDetail(d);
+        $('rows').append(row);
+        if (d.thumbnail) picture(thumb,d);
+    }
+    $('empty').hidden = filtered.length > 0;
+    $('empty').textContent = !data ? 'Không tải được danh sách. Hãy kiểm tra cấu hình và làm mới.' : overview ? 'Không có tranh chấp đang chờ xử lý.' : 'Không có hồ sơ phù hợp.';
+    $('result').textContent = filtered.length ? (start+1)+'–'+Math.min(start+size,filtered.length)+' / '+filtered.length+' hồ sơ' : data ? '0 hồ sơ' : '—';
+    $('prev').disabled = page===0;
+    $('next').disabled = start+size>=filtered.length;
+}
+function showDetail(d) {
+    selected = d;
+    const box = $('summary');
+    box.replaceChildren(badge(d),el('h3',d.title),el('p','Mã tranh chấp · '+d.id),
+        el('p','Giao dịch · '+d.transaction_id),el('p','Ngày tạo · '+date(d.created_at)),
+        el('h3',d.reason),el('p',d.description),el('h3','Thông tin thuê'),
+        el('p',day(d.start_date)+' – '+day(d.end_date)+' · '+(tx[d.transaction_status] || d.transaction_status)),
+        el('p','Tiền thuê '+money(d.rental_fee)+' · Tiền cọc '+money(d.deposit_amount)),el('h3','Các bên liên quan'));
+    const people = el('div',null,'grid');
+    const phones = new Map();
+    for (const role of parties(d)) {
+        const person = el('div');
+        const uid = d[role+'_id'];
+        const phone = el('small','Số điện thoại không có sẵn');
+        phones.set(uid,phone);
+        person.append(el('b',name(d,role)),el('p',roleLabel(role)+(uid===d.opened_by?' · Người báo':'')),phone);
+        people.append(person);
+    }
+    box.append(people,el('h3','Bằng chứng ('+d.evidence.length+')'));
+    api.contacts(d).then(rows => {
+        if (selected !== d) return;
+        for (const r of rows) if (phones.has(r.user_id) && r.phone)
+            phones.get(r.user_id).textContent = 'SĐT · '+r.phone;
+    }).catch(() => {}); // Owner-only RLS is expected. Never elevate to read contact data.
+    if (!d.evidence.length) box.append(el('p','Chưa có bằng chứng đính kèm.'));
+    for (const e of d.evidence) {
+        const group = el('div',null,'evidence');
+        const role = e.submitted_by===d.owner_id ? 'owner' : 'requester';
+        group.append(el('b',name(d,role)+' · '+roleLabel(role)),el('small',date(e.created_at)));
+        if (e.description) group.append(el('p',e.description));
+        box.append(group);
+        if (e.storage_path) picture(group,d,e);
+    }
+    box.append(el('h3','Lịch sử xử lý'));
+    const history = d.history || [];
+    for (const event of history) {
+        const entry = el('div',null,'history');
+        entry.append(el('b',labels[event.action]),el('small',(event.admin || 'Quản trị viên')+' · '+date(event.at)),el('p',event.note));
+        box.append(entry);
+    }
+    if (d.resolution && !history.some(e => e.action===d.status && e.note===d.resolution))
+        box.append(el('p',d.resolution),el('small',date(d.resolved_at)));
+    if (d.status === 'RESOLVED') box.append(el('p','Hoàn cọc '+money(d.refund)+' · Khấu trừ '+money(d.deduction)));
+    if (!d.resolution && !history.length) box.append(el('p','Chưa có ghi chú xử lý.'));
+    $('decision').reset();
+    const conflict = [d.owner_id,d.requester_id].includes(api.actor());
+    $('decision').hidden = !writable || !pending(d) || conflict;
+    $('review').hidden = d.status !== 'OPEN';
+    $('issue').textContent = conflict ? 'Bạn không thể phân xử giao dịch của mình.' : '';
+    $('detail').showModal();
+    $('detail').scrollTop = 0;
+}
+$('close').onclick = () => $('detail').close();
+$('detail').onclose = () => {
+    selected = null;
+    release(ids.detail);
+    $('summary').replaceChildren();
+    $('decision').reset();
+};
+$('exitZoom').onclick = () => $('zoom').close();
+$('zoom').onclose = () => $('photo').removeAttribute('src');
+$('cancel').onclick = () => $('confirm').close();
+$('confirm').oncancel = e => { if(saving) e.preventDefault(); };
+$('confirm').onclose = () => { $('decisionNote').textContent=''; $('ruling').reset(); };
+function confirmAction(next) {
+    if (!selected || saving || !writable || !pending(selected)) return;
+    if (!$('note').value.trim()) {
+        $('issue').textContent='Hãy nhập ghi chú xử lý.';
+        $('note').focus();
+        return;
+    }
+    $('issue').textContent = $('invalid').textContent = '';
+    action = next;
+    $('confirmTitle').textContent = commands[action];
+    $('decisionNote').textContent = $('note').value.trim();
+    $('notice').textContent = '#'+selected.id.slice(0,8)+' · '+selected.title+'\n'+({
+        UNDER_REVIEW:'Giữ nguyên trạng thái đóng băng trong khi xem xét.',
+        REJECTED:'Từ chối sẽ cho tiếp tục thuê mà không chia cọc. Hai bên không thể mở lại tranh chấp cho giao dịch này. Chỉ xác nhận nếu không còn lý do tạm giữ. Hệ thống chặn nếu có khoản tiền đang bị đóng băng.',
+        RESOLVED:'Phán quyết cuối cùng sẽ hoàn tất giao dịch. Người thuê vẫn cần xác nhận khi nhận tiền hoàn thực tế.'
+    })[action];
+    $('split').hidden = $('split').disabled = action !== 'RESOLVED';
+    $('deposit').textContent = 'Tổng tiền cọc · '+money(selected.deposit_amount);
+    $('refund').value = $('deduction').value = Number(selected.deposit_amount)===0?'0':'';
+    $('save').className = action==='REJECTED'?'danger':'primary';
+    $('confirm').showModal();
+}
+$('review').onclick = () => confirmAction('UNDER_REVIEW');
+$('reject').onclick = () => confirmAction('REJECTED');
+$('decision').onsubmit = e => {e.preventDefault();confirmAction('RESOLVED');};
+function amount(id) {
+    const value = $(id).value;
+    return /^[0-9]{1,10}$/.test(value) ? Number(value) : NaN;
+}
+for (const id of ['refund','deduction']) {
+    $(id).oninput = () => {
+        const remaining = Number(selected.deposit_amount) - amount(id);
+        const valid = Number.isSafeInteger(remaining) && remaining >= 0;
+        $(id==='refund'?'deduction':'refund').value = valid ? String(remaining) : '';
+        $('invalid').textContent = valid ? '' : 'Nhập số tiền nguyên từ 0 đến tổng tiền cọc.';
+    };
+}
+$('ruling').onsubmit = async e => {
+    e.preventDefault();
+    if (saving || !selected || !writable) return;
+    const item = selected;
+    const settle = action==='RESOLVED';
+    const refund = settle ? amount('refund') : null;
+    const deduction = settle ? amount('deduction') : null;
+    if (settle && refund + deduction !== Number(item.deposit_amount)) {
+        $('invalid').textContent = 'Tổng hai khoản phải bằng tiền cọc.';
+        return;
+    }
+    saving = $('save').disabled = $('cancel').disabled = $('split').disabled = true;
+    try {
+        await api.decide(item, action, $('decisionNote').textContent, refund, deduction);
+        $('confirm').close();
+        $('detail').close();
+        await reload('Đã lưu · '+labels[action]+' · #'+item.id.slice(0,8));
+    } catch (error) {
+        $('confirm').close();
+        if (error.status === 409 || !error.status) {
+            $('decision').hidden = true;
+            writable = false;
+            $('message').textContent = 'Cần làm mới trước khi xử lý tiếp.';
+        }
+        displayError(error,'issue');
+    } finally {
+        saving = $('save').disabled = $('cancel').disabled = false;
+    }
+};

@@ -23,8 +23,8 @@ import com.example.shareboxapp.ui.Page;
 import com.example.shareboxapp.ui.SupabaseSessionViewModel;
 
 public final class SplashFragment extends Page {
-    private static final long FULL_PROGRESS_MS = 150;
-    private static final long CROSSFADE_MS = 300;
+    private static final long FULL_PROGRESS_MS = 65;
+    private static final long CROSSFADE_MS = 180;
     private ProgressBar bar;
     private Animator animator;
     private boolean finishing;
@@ -149,7 +149,7 @@ public final class SplashFragment extends Page {
                 }
                 long now = SystemClock.uptimeMillis();
                 // A stalled frame during startup must not skip the entire crossfade.
-                elapsed += Math.min(now - last, CROSSFADE_MS / 10);
+                elapsed += Math.min(now - last, CROSSFADE_MS / 5);
                 last = now;
                 if (elapsed >= CROSSFADE_MS) {
                     overlay.remove(content);

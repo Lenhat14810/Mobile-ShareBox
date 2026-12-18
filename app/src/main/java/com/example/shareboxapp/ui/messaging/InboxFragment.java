@@ -72,10 +72,9 @@ public final class InboxFragment extends Page {
         }else pageList(data,1,this::conversationCard);
     }
     private View conversationCard(Conversation c){
-        Product product=state.product(c.productId);
         Message latest=c.preview!=null?c.preview:c.latest();
         LinearLayout panel=panel(), row=row();
-        panel.setPaddingRelative(dp(10),dp(3),dp(10),dp(3));
+        panel.setPaddingRelative(dp(10),dp(9),dp(10),dp(9));
         View participant = portrait(c.initials, c.avatarUrl, 48);
         participant.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
         row.addView(participant);
@@ -83,21 +82,12 @@ public final class InboxFragment extends Page {
         words.setPaddingRelative(dp(8),0,0,0);
         LinearLayout actions=row();
         boolean unread=c.unread>0;
-        TextView name=text(c.name,14,R.color.sb_ink,unread);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        actions.setGravity(Gravity.CENTER_VERTICAL);
+        TextView name=text(c.name,15,R.color.sb_ink,unread);
         TextView preview=text((latest.mine?"Bạn: ":"")+latest.text,12,R.color.sb_muted,unread);
-        preview.setLineSpacing(0,1f);
-        LinearLayout.LayoutParams previewSize=inboxTextSize(preview,-1,0,2,0);
-        LinearLayout.LayoutParams nameSize=inboxTextSize(name,-2,0,1,0);
-        // Keep the original name slot so the avatar and the rows below it stay in place.
-        nameSize.height=Math.max(previewSize.height,name.getLineHeight()+dp(6));
-        name.setTextSize(15);
-        name.setPaddingRelative(0,Math.min(dp(8),Math.max(0,nameSize.height-name.getLineHeight())),0,0);
-        name.setGravity(Gravity.CENTER_VERTICAL);
-        words.addView(name,nameSize);
-
-        TextView listing=meta("◇  "+(product==null?"Sản phẩm":product.name));
-        listing.setPaddingRelative(0,0,dp(4),0);
-        actions.addView(listing,inboxTextSize(listing,0,1,1,0));
+        LinearLayout.LayoutParams previewSize=inboxTextSize(preview,-1,0,1,3);
+        actions.addView(name,inboxTextSize(name,0,1,1,0));
         TextView timestamp=meta(latest.time);
         timestamp.setSingleLine(true);
         LinearLayout.LayoutParams timeSize=new LinearLayout.LayoutParams(-2,-2);

@@ -1,7 +1,12 @@
 package com.example.shareboxapp.ui.listing;
 
 import android.annotation.SuppressLint;
+import android.Manifest;
+import android.content.pm.PackageManager;
 import android.graphics.Rect;
+import androidx.core.content.FileProvider;
+import java.io.File;
+import java.io.IOException;
 import android.net.Uri;
 import android.os.Bundle;
 import android.text.InputFilter;
@@ -29,12 +34,96 @@ public final class ListingEditorFragment extends Page {
 
     private LinearLayout categoryOptions;
     private boolean observingCategories;
-    private final ActivityResultLauncher<String> photos=registerForActivityResult(new ActivityResultContracts.GetMultipleContents(),uris->{
-        if(frame==null||uris.isEmpty())return;
-        ArrayList<String> files=images();
-        for(Uri u:uris)if(files.size()<8&&!files.contains(u.toString()))files.add(u.toString());
-        memory.putStringArrayList("photos",files);refresh();
-    });
+    private static final String PENDING_CAPTURE = "pendingCapture";
+    private final ActivityResultLauncher<String> photos = registerForActivityResult(
+            new ActivityResultContracts.GetMultipleContents(), this::addImages);
+    private final ActivityResultLauncher<Uri> camera = registerForActivityResult(
+            new ActivityResultContracts.TakePicture(), success -> {
+                String name = memory.getString(PENDING_CAPTURE);
+                memory.remove(PENDING_CAPTURE);
+                if (name == null) return;
+                File photo = new File(photoDirectory(), name);
+                if (success && photo.length() > 0 && frame != null && images().size() < 8) {
+                    addImages(Collections.singletonList(photoUri(photo)));
+                } else {
+                    discardCapture(photo);
+                    if (success && frame != null) shortNote(getString(R.string.sb_camera_failed));
+                }
+            });
+    private final ActivityResultLauncher<String> cameraPermission = registerForActivityResult(
+            new ActivityResultContracts.RequestPermission(), allowed -> {
+                if (frame == null) return;
+                if (allowed) takePhoto();
+                else shortNote(getString(R.string.sb_camera_permission));
+            });
+
+    private void addImages(List<Uri> uris) {
+        if (frame == null || uris.isEmpty()) return;
+        ArrayList<String> files = images();
+        for (Uri uri : uris) {
+            if (files.size() < 8 && !files.contains(uri.toString())) files.add(uri.toString());
+        }
+        memory.putStringArrayList("photos", files);
+        refresh();
+    }
+
+    private void selectSource() {
+        if (saving || memory.containsKey(PENDING_CAPTURE)) return;
+        choose(getString(R.string.sb_listing_images),
+                new String[]{getString(R.string.sb_image_camera), getString(R.string.sb_image_gallery)}, index -> {
+            if (index == 1) {
+                try {
+                    photos.launch("image/*");
+                } catch (android.content.ActivityNotFoundException | SecurityException error) {
+                    shortNote(getString(R.string.sb_gallery_unavailable));
+                }
+            } else if (requireContext().checkSelfPermission(Manifest.permission.CAMERA)
+                    == PackageManager.PERMISSION_GRANTED) {
+                takePhoto();
+            } else {
+                cameraPermission.launch(Manifest.permission.CAMERA);
+            }
+        });
+    }
+
+    private File photoDirectory() {
+        return new File(requireContext().getCacheDir(), "listing-photos");
+    }
+
+    private Uri photoUri(File photo) {
+        return FileProvider.getUriForFile(requireContext(),
+                requireContext().getPackageName() + ".listing.photos", photo);
+    }
+
+    private void takePhoto() {
+        File file = null;
+        try {
+            File directory = photoDirectory();
+            if (!directory.isDirectory() && !directory.mkdirs()) throw new IOException();
+            file = File.createTempFile("listing-", ".jpg", directory);
+            memory.putString(PENDING_CAPTURE, file.getName());
+            camera.launch(photoUri(file));
+        } catch (IOException | android.content.ActivityNotFoundException | IllegalArgumentException | SecurityException error) {
+            memory.remove(PENDING_CAPTURE);
+            if (file != null) discardCapture(file);
+            shortNote(getString(R.string.sb_camera_failed));
+        }
+    }
+
+    private void discardCapture(File file) {
+        if (file.exists() && !file.delete()) file.deleteOnExit();
+    }
+
+    private void releaseImage(String source) {
+        Uri uri = Uri.parse(source);
+        if ((requireContext().getPackageName() + ".listing.photos").equals(uri.getAuthority())) {
+            String name = uri.getLastPathSegment();
+            if (name != null && name.startsWith("listing-") && !name.contains("/")) {
+                discardCapture(new File(photoDirectory(), name));
+            }
+        }
+    }
+
     private AlertDialog discardDialog;
     private boolean saving;
     public ListingEditorFragment(){super(R.layout.screen_create_product);}
@@ -55,7 +144,10 @@ public final class ListingEditorFragment extends Page {
                 .setTitle(R.string.sb_discard_listing_title)
                 .setMessage(R.string.sb_discard_listing_message)
                 .setNegativeButton(R.string.sb_keep_editing,null)
-                .setPositiveButton(R.string.sb_discard_listing,(dialog,which)->leave.run())
+                .setPositiveButton(R.string.sb_discard_listing,(dialog,which)->{
+                    if (!saving) for (String image : images()) releaseImage(image);
+                    leave.run();
+                })
                 .create();
         discardDialog.setOnDismissListener(dialog->discardDialog=null);
         discardDialog.show();
@@ -227,6 +319,7 @@ public final class ListingEditorFragment extends Page {
                 if(frame!=requestFrame)return;
                 saveProgress.setVisibility(View.GONE);
                 if(error!=0){shortNote(getString(error));return;}
+                for(String image : selectedImages) releaseImage(image);
                 memory.putBoolean("saved",true);refresh();
             });
         });
@@ -288,14 +381,14 @@ public final class ListingEditorFragment extends Page {
         LinearLayout row=row();
         if(photos.size()<8){
             View addImage=getLayoutInflater().inflate(R.layout.component_listing_add_image,row,false);
-            click(addImage,R.drawable.sb_card,()->this.photos.launch("image/*"));
+            click(addImage,R.drawable.sb_card,this::selectSource);
             row.addView(addImage);
         }
         for(int i=0;i<photos.size();i++){
             final int index=i;
             Runnable actions=()->choose(getString(R.string.sb_listing_images),
                     new String[]{getString(R.string.sb_listing_remove_preview)},choice->{
-                        photos.remove(index);
+                        releaseImage(photos.remove(index));
                         memory.putStringArrayList("photos",photos);
                         refresh();
                     });
