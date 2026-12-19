@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
     <background android:drawable="@drawable/sharebox_icon_gradient" />
+    <!-- sharebox_mark includes the adaptive safe zone on its 108dp canvas. -->
     <foreground android:drawable="@mipmap/sharebox_mark" />
     <monochrome android:drawable="@mipmap/sharebox_mark" />
 </adaptive-icon>

@@ -459,6 +459,27 @@ public final class SupabaseSessionViewModel extends AndroidViewModel {
         });
     }
 
+    public void deleteAccount(String expectedUser, java.util.function.Consumer<Integer> showError) {
+        State session = current();
+        if (session.stage != Stage.READY || session.busy || !session.account.id.equals(expectedUser)) return;
+        publish(Stage.READY, true, 0, false, session.email, session.account);
+        run(() -> repo().deleteAccount(), (status, error) -> {
+            int message;
+            switch (status == null ? "" : status) {
+                case "DELETED_IMMEDIATELY": message = R.string.sb_account_deleted; break;
+                case "SCHEDULED_30_DAYS": message = R.string.sb_account_scheduled; break;
+                case "CLEANUP_PENDING": message = R.string.sb_account_cleaning; break;
+                default:
+                    publish(Stage.READY, false, 0, false, session.email, session.account);
+                    showError.accept("BLOCKED_ACTIVE_TRANSACTION".equals(status) ? R.string.sb_account_active
+                            : "BLOCKED_PROTECTED_HISTORY".equals(status) ? R.string.sb_account_protected
+                            : R.string.sb_account_delete_error);
+                    return;
+            }
+            publish(Stage.SIGNED_OUT, false, message, false, null, null);
+        });
+    }
+
     public void signOut() {
         publish(Stage.SIGNED_OUT, true, 0, false, null, null);
         run(() -> {
@@ -520,6 +541,8 @@ public final class SupabaseSessionViewModel extends AndroidViewModel {
     public interface Completion<T> { void complete(T value, Exception error); }
 
     @StringRes public static int errorMessage(Exception error) {
+        if (error instanceof java.net.UnknownHostException) return R.string.sb_auth_dns_error;
+        if (error instanceof java.net.SocketTimeoutException) return R.string.sb_auth_timeout;
         if (error instanceof ApiFailure) {
             ApiFailure failure = (ApiFailure) error;
             if (failure.rateLimited()) return R.string.sb_auth_rate_limited;

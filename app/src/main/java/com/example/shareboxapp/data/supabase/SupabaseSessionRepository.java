@@ -218,7 +218,8 @@ public final class SupabaseSessionRepository {
         JSONObject response = passwordGrant(email, password);
         try {
             verifyUser(response.getJSONObject("user"));
-        } catch (ApiFailure e) {
+            AuthApi.reactivate(response.getString("access_token"));
+        } catch (Exception e) {
             revoke(response.optString("access_token"));
             throw e;
         }
@@ -236,6 +237,7 @@ public final class SupabaseSessionRepository {
                 throw new ApiFailure(0, "google_session_missing");
             }
             verifyUser(response.getJSONObject("user"));
+            AuthApi.reactivate(accessToken);
             saveTokens(response);
         } catch (Exception error) {
             revoke(accessToken);
@@ -350,6 +352,16 @@ public final class SupabaseSessionRepository {
             revoke(token);
             throw e;
         }
+    }
+
+    public String deleteAccount() throws Exception {
+        String result = authenticated(AuthApi::deleteAccount);
+        if ("DELETED_IMMEDIATELY".equals(result) || "SCHEDULED_30_DAYS".equals(result)
+                || "CLEANUP_PENDING".equals(result)) {
+            // The server already revoked all sessions, including this device.
+            clearSession();
+        }
+        return result;
     }
 
     public void signOut() {

@@ -34,6 +34,10 @@ public final class AuthApi {
             .build().create(Routes.class);
 
     interface Routes {
+        @POST("functions/v1/account-deletion") Call<ResponseBody> deleteAccount(
+                @Header("Authorization") String authorization, @Body RequestBody body);
+        @POST("rest/v1/rpc/cancel_account_deletion") Call<ResponseBody> reactivate(
+                @Header("Authorization") String authorization, @Body RequestBody body);
         @POST("auth/v1/signup") Call<ResponseBody> signUp(@Query("redirect_to") String redirect,
                 @Body RequestBody body);
         @POST("auth/v1/token") Call<ResponseBody> token(@Query("grant_type") String grant, @Body RequestBody body);
@@ -56,6 +60,23 @@ public final class AuthApi {
     }
 
     private AuthApi() {}
+
+    public static String deleteAccount(String authorization) throws IOException, JSONException {
+        return object(ROUTES.deleteAccount(authorization, body())).getString("status");
+    }
+
+    // Explicit password/Google login only. Never restore a pending account on token refresh.
+    public static void reactivate(String accessToken) throws IOException, JSONException {
+        try {
+            String status = object(ROUTES.reactivate(bearer(accessToken), body())).getString("status");
+            if (!"NOT_PENDING".equals(status) && !"CANCELLED".equals(status)) {
+                throw new ApiFailure(403, "user_banned");
+            }
+        } catch (ApiFailure failure) {
+            // Keep existing installations usable before the migration is published.
+            if (failure.status != 404 || !"PGRST202".equals(failure.code)) throw failure;
+        }
+    }
 
     public static String bearer(String token) {
         return "Bearer " + token;

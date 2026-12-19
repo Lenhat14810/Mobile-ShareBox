@@ -151,8 +151,8 @@ public final class AuthenticationFragment extends Page {
         if(googleRequest!=request)return;
         googleRequest=null;
         showAuthFeedback(host.authSession().current());
-        if(failure)showGoogleFeedback(message,true);
-        else googleFeedback.setVisibility(View.GONE);
+        authFeedback.setVisibility(View.GONE);
+        showGoogleFeedback(message,failure);
     }
 
     private void showGoogleFeedback(int message,boolean failure){

@@ -58,6 +58,9 @@
     <string name="sb_auth_retry">Thử lại</string>
     <string name="sb_auth_sign_out">Đăng xuất</string>
     <string name="sb_auth_google_continue">Tiếp tục với Google</string>
+    <string name="sb_auth_google_not_completed">Đăng nhập Google chưa hoàn tất. Chọn “Tiếp tục với Google” để thử lại.</string>
+    <string name="sb_auth_dns_error">Không tìm thấy máy chủ đăng nhập. Hãy kiểm tra kết nối Internet hoặc đổi mạng rồi thử lại.</string>
+    <string name="sb_auth_timeout">Máy chủ đăng nhập phản hồi quá chậm. Hãy kiểm tra mạng rồi thử lại.</string>
     <string name="sb_auth_google_token_rejected">Mã đăng nhập Google không hợp lệ hoặc đã hết hạn. Hãy chọn lại tài khoản và thử lại.</string>
     <string name="sb_auth_google_provider_disabled">Đăng nhập bằng Google chưa được bật trên ShareBox.</string>
     <string name="sb_auth_google_signup_disabled">ShareBox hiện chưa nhận tài khoản Google mới.</string>
@@ -464,4 +467,12 @@
     <string name="sb_phone_later">Để sau</string>
     <string name="sb_phone_error">Chưa lưu được số điện thoại. Hãy thử lại sau.</string>
     <string name="sb_phone_unavailable">Chưa tải được số điện thoại. Bạn vẫn có thể sửa các thông tin khác.</string>
+    <string name="sb_account_delete">Xóa tài khoản</string>
+    <string name="sb_account_delete_confirm">Bạn muốn xóa tài khoản %1$s?\n\nNếu chưa từng giao dịch, tài khoản và các tin đã đăng sẽ bị xóa vĩnh viễn ngay, kể cả khi bạn chỉ đăng tin.\n\nNếu đã từng giao dịch, tài khoản sẽ bị khóa và tin đăng sẽ bị ẩn. Đăng nhập lại trong 30 ngày để khôi phục. Sau đó, thông tin cá nhân sẽ được ẩn danh và lịch sử giao dịch được giữ lại.\n\nBạn cần hoàn tất giao dịch, tất toán tiền và giải quyết tranh chấp trước khi xóa.</string>
+    <string name="sb_account_deleted">Đã xóa tài khoản vĩnh viễn. Bạn có thể đăng ký lại bằng email cũ.</string>
+    <string name="sb_account_scheduled">Đã tạm khóa tài khoản. Đăng nhập lại trong 30 ngày để hủy yêu cầu xóa.</string>
+    <string name="sb_account_cleaning">Đã khóa tài khoản. Máy chủ đang tiếp tục xóa tệp và tài khoản.</string>
+    <string name="sb_account_active">Chưa thể xóa. Hãy hoàn tất giao dịch, tất toán các khoản còn lại và giải quyết tranh chấp.</string>
+    <string name="sb_account_protected">Còn dữ liệu liên quan đến người khác. Vui lòng liên hệ hỗ trợ để xóa tài khoản.</string>
+    <string name="sb_account_delete_error">Chưa xác nhận được kết quả xóa. Hãy kiểm tra kết nối và trạng thái tài khoản.</string>
 </resources>

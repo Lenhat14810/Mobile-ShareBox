@@ -1,5 +1,9 @@
 project_id = "sharebox"
 
+[functions.account-deletion]
+# PostgREST validates the user JWT. Scheduled cleanup uses a separate server-only secret.
+verify_jwt = false
+
 [functions.sharebox-email-verification]
 verify_jwt = false
 

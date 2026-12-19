@@ -37,6 +37,17 @@ public final class SettingsFragment extends AccountPage {
         TextView signOutBtn = button("Đăng xuất tài khoản", false, this::logout);
         signOutBtn.setTextColor(color(R.color.sb_error));
         add(frame.content, signOutBtn, 16);
+        SupabaseSessionViewModel session = host.authSession();
+        TextView delete = button(getString(R.string.sb_account_delete), false, () -> {
+            SupabaseSessionViewModel.State current = session.current();
+            if (current.busy || current.account == null) return;
+            confirm(getString(R.string.sb_account_delete), getString(R.string.sb_account_delete_confirm, current.email),
+                    getString(R.string.sb_account_delete), () -> session.deleteAccount(current.account.id, message -> {
+                        if (isAdded() && frame != null) shortNote(getString(message));
+                    }));
+        });
+        delete.setTextColor(color(R.color.sb_error));
+        add(frame.content, delete, 8);
 
         if(itemId() != 0 && !memory.getBoolean("opened")){
             memory.putBoolean("opened", true);
