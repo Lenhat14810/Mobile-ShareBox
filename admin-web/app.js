@@ -39,6 +39,7 @@ function errorText(error) {
 }
 function signOut(message='', explicit=false) {
     epoch++;
+    setRefreshing(false);
     logRequest++;
     activities = null;
     const leaving = epoch;
@@ -71,10 +72,17 @@ function displayError(error, place) {
     if (error.status === 401 || error.message === 'expired' || error.message === 'admin_required') signOut(errorText(error));
     else $(place).textContent = errorText(error);
 }
+function setRefreshing(active) {
+    const refresh = $('refresh');
+    loading = refresh.disabled = active;
+    refresh.classList.toggle('spinning', active);
+    refresh.setAttribute('aria-busy', String(active));
+}
+
 async function reload(success='', entering=false) {
     const request = ++epoch;
-    loading = $('refresh').disabled = true;
-    $('message').textContent = 'Đang tải hồ sơ…';
+    setRefreshing(true);
+    $('message').textContent = '';
     try {
         const [result, people, listings, groups] = await Promise.all([api.listCases(),
             ...[api.listUsers,api.listProducts,api.listCategories].map(fetchList => fetchList().catch(error => {
@@ -108,7 +116,9 @@ async function reload(success='', entering=false) {
             displayError(error,'message');
             render();
         }
-    } finally { loading = $('refresh').disabled = false; }
+    } finally {
+        if (request === epoch) setRefreshing(false);
+    }
 }
 $('auth').onsubmit = async event => {
     event.preventDefault();
@@ -309,7 +319,7 @@ const actionIcons = {
     CATEGORY_UPDATE:['edit','blue'], CATEGORY_DELETE:['trash','red'],
     USER_UPDATE:['edit','blue'], USER_RESTORE:['restore','blue'],
     USER_LOCK:['lock','red'], USER_UNLOCK:['unlock','green'],
-    PRODUCT_UPDATE:['edit','blue'], PRODUCT_APPROVE:['check','green'],
+    PRODUCT_UPDATE:['edit','blue'],
     PRODUCT_HIDE:['hidden','amber'], PRODUCT_RESTORE:['eye','blue'], PRODUCT_DELETE:['trash','red']
 };
 function controls(type,item) {
@@ -345,11 +355,7 @@ function controls(type,item) {
         }
     } else if (item.status!=='DELETED') {
         if (item.status!=='DRAFT') add('PRODUCT_UPDATE','Sửa');
-        if (item.status==='PUBLISHED') {
-            if (item.approved) box.append(el('small','Đã duyệt'));
-            else add('PRODUCT_APPROVE','Duyệt');
-            add('PRODUCT_HIDE','Ẩn tin');
-        }
+        if (item.status==='PUBLISHED') add('PRODUCT_HIDE','Ẩn tin');
         if (item.can_restore) add('PRODUCT_RESTORE','Hiện tin');
         add('PRODUCT_DELETE','Gỡ tin');
     }
@@ -377,7 +383,6 @@ function edit(type,item,code) {
         USER_ROLE_UPDATE:item.is_admin?'Admin → User':'User → Admin',
         USER_LOCK:'Chặn truy cập ShareBox và thu hồi các phiên hiện tại.',
         USER_RESTORE:'Hủy lịch xóa và khôi phục các tin được ẩn do yêu cầu này.',
-        PRODUCT_APPROVE:'Xác nhận nội dung phiên bản đang hiển thị.',
         PRODUCT_DELETE:'Gỡ vĩnh viễn khỏi danh mục. Lịch sử giao dịch được giữ lại.',
         CATEGORY_DELETE:'Chỉ xóa danh mục không còn sản phẩm.'
     }[code];
