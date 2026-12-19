@@ -75,7 +75,7 @@ dialog p{white-space:pre-wrap}
 .evidence button{display:block;margin-top:10px;padding:0;overflow:hidden}
 .evidence img{display:block;width:160px;height:110px;object-fit:cover}
 .download{display:inline-block;margin-top:12px}
-#moderate,#confirm{width:min(94vw,490px);padding:24px}
+#confirm{width:min(94vw,490px);padding:24px}
 #decisionNote{color:#233858;border-left:3px solid var(--blue);padding-left:12px}
 #zoom{width:fit-content;padding:8px;background:#081325}
 #photo{display:block;max-width:85vw;max-height:79vh;object-fit:contain}
@@ -93,8 +93,6 @@ dialog p{white-space:pre-wrap}
  .grid{grid-template-columns:1fr}.tools>*{width:100%}dialog{padding:0 15px 16px}
  .actions button{flex:auto}#result{width:100%}th,td{padding:12px}
 }
-#listingInfo{margin:18px 0;overflow-wrap:anywhere}
-#moderate .actions{justify-content:flex-end}
 .avatar,.avatar img{border-radius:50%;color:#204eaa;font-weight:700}
 td .toggle{font:600 14px "Segoe UI",sans-serif;border:1px solid var(--border);padding:8px 12px;white-space:nowrap}
 .PUBLISHED{color:#086445;background:#dff8ed}
@@ -140,3 +138,17 @@ td .toggle{font:600 14px "Segoe UI",sans-serif;border:1px solid var(--border);pa
 .policy,#resendFeedback:not(:empty){margin:10px 0;font-size:14px;line-height:1.5}
 #resendFeedback:not(:empty){color:#105e40}
 #reset .policy{margin-top:14px}
+.rowActions {display:flex;flex-wrap:wrap;gap:6px;min-width:145px}
+.rowActions small {width:100%;white-space:normal}
+#editor,#reviewChange,#eventDetail {width:min(94vw,560px)}
+#editor label {display:grid;gap:5px;margin-top:14px;font-weight:600}
+#editor :is(input,textarea,select) {width:100%;min-width:0;font-weight:400}
+#editor textarea {resize:vertical;min-height:86px}
+#editorTarget,#changeSummary,#eventBody {background:#f3f6fc;color:#263a58;border-radius:12px;padding:14px;line-height:1.7}
+#editorTarget:empty {display:none}
+#changeSummary,#eventBody {max-height:55dvh;overflow:auto}
+#editError {margin-top:10px}
+#editor .actions,#reviewChange .actions {margin-top:18px;justify-content:flex-end}
+.event .toggle {display:block;margin-top:6px}
+.kind.USER_LOCK,.kind.PRODUCT_DELETE,.kind.CATEGORY_DELETE {background:#ffeaee;color:#922036}
+.kind.USER_UNLOCK,.kind.PRODUCT_APPROVE,.kind.CATEGORY_CREATE {background:#dcf6ed;color:#075844}

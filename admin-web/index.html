@@ -59,6 +59,7 @@
       <button id="casesTab"><svg viewBox="0 0 24 24"><path d="M12 2v19m-6 0h12M3 6l9-2 9 2M5 6l-4 9h8zm14 0-4 9h8z"/></svg>Xử lý tranh chấp <b id="badge"></b></button>
       <button id="usersTab"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="4"/><path d="M2 21v-2a7 6 0 0 1 14 0v2M16 5a4 4 0 0 1 0 7m2 3q4 1 4 6"/></svg>Người dùng</button>
       <button id="productsTab"><svg viewBox="0 0 24 24"><path d="M12 2 2 7v10l10 5 10-5V7L12 2ZM2 7l10 5 10-5M12 12v10M7 4.5l10 5"/></svg>Sản phẩm</button>
+      <button id="categoriesTab"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 4h6v6H3zM3 14h6v6H3zM13 7h8M13 17h8"/></svg>Danh mục</button>
       <button id="activityTab"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 5v5h5M3 10a9 9 0 1 1 1 7M12 7v5l4 2"/></svg>Nhật ký hoạt động</button>
     </nav>
     <button id="profileButton" aria-haspopup="dialog">
@@ -75,6 +76,13 @@
     <section class="card">
       <div class="tools" id="tools">
         <input type="search" id="search" aria-label="Tìm tranh chấp" placeholder="Tìm mã, tên, sản phẩm, lý do…">
+        <button id="addCategory" class="primary" hidden>+ Tạo danh mục</button>
+        <select id="userState" aria-label="Trạng thái tài khoản" hidden>
+          <option value="">Mọi tài khoản</option><option value="pending">Chờ xóa</option><option value="locked">Đã khóa</option>
+        </select>
+        <select id="targetType" aria-label="Đối tượng hoạt động" hidden>
+          <option value="">Mọi đối tượng</option>
+        </select>
         <select id="activityType" aria-label="Loại hoạt động" hidden>
           <option value="">Tất cả hoạt động</option>
         </select>
@@ -90,11 +98,12 @@
         </select>
       </div>
       <div id="recent" class="tools"><h2>Cần xử lý trước</h2><button id="all">Xem tất cả →</button></div>
-      <p id="activityHint" hidden>100 hoạt động gần nhất · Giờ Việt Nam. Các dòng cập nhật phản ánh lần sửa cuối và trạng thái hiện tại. Vai trò lấy theo hồ sơ hiện tại.</p>
+      <p id="activityHint" hidden>500 hoạt động gần nhất · Giờ Việt Nam. Các dòng cập nhật phản ánh lần sửa cuối và trạng thái hiện tại. Nhấn Chi tiết để xem mã đối tượng và lý do.</p>
       <div class="scroll">
         <table id="records" aria-label="Tranh chấp cho thuê">
           <thead><tr id="caseHead"><th>Tranh chấp / Giao dịch</th><th>Người báo / Đối tác</th><th>Sản phẩm</th><th>Lý do</th><th>Trạng thái</th><th>Ngày tạo</th></tr>
-            <tr id="userHead" hidden><th>Người dùng</th><th>Email</th><th>Điện thoại</th><th>Vai trò</th><th>Ngày tạo</th></tr>
+            <tr id="userHead" hidden><th>Người dùng</th><th>Email</th><th>Điện thoại</th><th>Vai trò</th><th>Ngày tạo</th><th>Thao tác</th></tr>
+            <tr id="categoryHead" hidden><th>Danh mục</th><th>Mô tả</th><th>Số tin</th><th>Trạng thái</th><th>Thao tác</th></tr>
             <tr id="productHead" hidden><th>Sản phẩm</th><th>Giá thuê / ngày</th><th>Chủ đồ</th><th>Trạng thái</th><th>Ngày tạo</th><th>Thao tác</th></tr>
             <tr id="activityHead" hidden><th>Thời gian</th><th>Người thực hiện</th><th>Hoạt động</th><th>Chi tiết</th></tr>
           </thead>
@@ -128,10 +137,24 @@
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12Q12 -3 22 12Q12 27 2 12Z"/><circle cx="12" cy="12" r="3"/><path class="slash" d="M3 3L21 21"/></svg>
   </button>
 </template>
-<dialog id="moderate" aria-labelledby="moderateTitle">
-  <h2 id="moderateTitle"></h2>
-  <p id="listingInfo"></p>
-  <div class="actions"><button id="cancelListing">Hủy</button><button id="applyListing" class="primary">Xác nhận</button></div>
+<dialog id="editor" aria-labelledby="editorTitle">
+  <header><h2 id="editorTitle"></h2><button type="button" id="closeEditor" aria-label="Đóng">×</button></header>
+  <p id="editorTarget"></p>
+  <form id="manage">
+    <div id="editFields"></div>
+    <label>Lý do / Ghi chú quản trị<textarea id="editReason" maxlength="500" rows="3" required></textarea></label>
+    <p id="editError" class="error" role="alert"></p>
+    <div class="actions"><button type="submit" class="primary">Xem lại thay đổi</button></div>
+  </form>
+</dialog>
+<dialog id="reviewChange" aria-labelledby="changeTitle">
+  <header><h2 id="changeTitle">Xác nhận thay đổi</h2></header>
+  <p id="changeSummary"></p>
+  <div class="actions"><button id="backChange" autofocus>Quay lại</button><button id="commitChange" class="primary">Xác nhận</button></div>
+</dialog>
+<dialog id="eventDetail" aria-labelledby="eventTitle">
+  <header><h2 id="eventTitle">Chi tiết hoạt động</h2><button id="closeEvent" aria-label="Đóng">×</button></header>
+  <p id="eventBody"></p>
 </dialog>
 <dialog id="detail" aria-labelledby="heading">
   <header><h2 id="heading">Hồ sơ tranh chấp</h2><button id="close" aria-label="Đóng hồ sơ">×</button></header>

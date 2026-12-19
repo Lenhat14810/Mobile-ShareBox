@@ -218,11 +218,14 @@ export const activityLog = () => api('/rest/v1/rpc/admin_web_activity_log', {});
 export const listUsers = () => api('/rest/v1/rpc/admin_web_list_users', {});
 export const listProducts = () => api('/rest/v1/rpc/admin_web_list_products', {});
 
-export async function setVisibility(item, status) {
-    const result = await api('/rest/v1/rpc/admin_web_toggle_product_status', {
-        p_product_id:item.id, p_status:status, p_updated_at:item.updated_at
-    });
-    if (result?.id !== item.id || result.status !== status) throw Error('unknown');
+export const listCategories = () => api('/rest/v1/rpc/admin_web_categories', {});
+const commands = {
+    USER:'admin_web_manage_user', PRODUCT:'admin_web_manage_product', CATEGORY:'admin_web_manage_category'
+};
+export async function manage(type, payload) {
+    if (!Object.hasOwn(commands,type)) throw Error('invalid_action');
+    const result = await api('/rest/v1/rpc/'+commands[type],payload);
+    if (!result?.id || (payload.p_id && payload.p_id !== result.id)) throw Error('unknown');
 }
 
 export async function avatar(user) {
