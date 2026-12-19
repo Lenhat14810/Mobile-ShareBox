@@ -14,7 +14,7 @@ function cleanLink() {
 
 export async function initialize() {
     try {
-        const response = await fetch('./config.json',{cache:'no-store'});
+        const response = await fetch('./config.json', { cache: 'no-store' });
         if (!response.ok) throw Error('config_fetch');
         const raw = await response.json().catch(() => null);
         // Static deployments use config.json; server.mjs supplies the shorter names.
@@ -24,22 +24,32 @@ export async function initialize() {
             typeof key !== 'string' || !/^sb_publishable_[\w-]+$/.test(key.trim())) {
             throw Error('config_invalid');
         }
-        config = {url:url.trim().replace(/\/$/,''), key:key.trim()};
+        config = { url: url.trim().replace(/\/$/, ''), key: key.trim() };
         if (typeof window.supabase?.createClient !== 'function') throw Error('sdk_missing');
         const recovery = new URLSearchParams(location.hash.slice(1)).get('type') === 'recovery';
         try {
-            client = window.supabase.createClient(config.url,config.key,{auth:{
-                persistSession:false, autoRefreshToken:false, flowType:'implicit', detectSessionInUrl:recovery
-            }});
+            client = window.supabase.createClient(config.url, config.key, {
+                auth: {
+                    persistSession: true,
+                    autoRefreshToken: true,
+                    flowType: 'implicit',
+                    detectSessionInUrl: recovery
+                }
+            });
         } catch {
             throw Error('sdk_init');
         }
         // Await SDK validation before showing the recovery form. Never accept the URL flag alone.
         if (callback) {
-            const {data,error} = await client.auth.getSession();
+            const { data, error } = await client.auth.getSession();
             if (!recovery || error || !data.session?.user?.email) throw Error('invalid_link');
             recovering = true;
             user = data.session.user;
+        } else {
+            const { data, error } = await client.auth.getSession();
+            if (!error && data.session?.user?.id) {
+                user = data.session.user;
+            }
         }
     } finally {
         if (callback) cleanLink();

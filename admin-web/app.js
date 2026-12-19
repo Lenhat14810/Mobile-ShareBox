@@ -987,11 +987,16 @@ async function startAuth() {
         showAuth('reset');
         $('resetAccount').textContent = 'Đang kiểm tra liên kết…';
     }
-    busy($('auth'),true);
+    busy($('auth'), true);
     try {
         await api.initialize();
         if (api.callback) {
-            showReset(api.email(),false);
+            showReset(api.email(), false);
+        } else if (api.actor()) {
+            view = 'overview';
+            $('listingStatus').value = '';
+            page = 0;
+            await reload('', false);
         }
     } catch (error) {
         showAuth('auth');
@@ -1004,7 +1009,7 @@ async function startAuth() {
         };
         $('loginError').textContent = messages[error.message] || 'Không tải được cấu hình đăng nhập. Hãy kiểm tra kết nối và tải lại trang.';
     } finally {
-        busy($('auth'),false);
+        busy($('auth'), false);
         if (!api.ready()) {
             $('auth').querySelector('[type=submit]').disabled = true;
             $('forgot').disabled = true;
