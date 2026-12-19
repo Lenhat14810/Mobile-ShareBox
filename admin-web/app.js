@@ -213,7 +213,8 @@ function tab(next, status='') {
     $('status').value = status;
     if (view==='activity') loadActivity();
     else render();
-    $('title').focus();
+    document.querySelector('.workspace').scrollTop=0;
+    $('title').focus({preventScroll:true});
 }
 for (const key of Object.keys(titles)) $(key+'Tab').onclick = () => tab(key);
 $('all').onclick = () => tab('cases');
@@ -255,16 +256,79 @@ const moderationErrors = {
     invalid_name:'Hãy nhập tên mới hợp lệ.',reason_required:'Vui lòng nhập lý do.',
     busy_account:'Tài khoản đang được xử lý. Hãy thử lại sau.'
 };
+function icon(name) {
+    const ns='http://www.w3.org/2000/svg';
+    const svg=document.createElementNS(ns,'svg');
+    svg.setAttribute('aria-hidden','true');
+    svg.classList.add('icon');
+    const use=document.createElementNS(ns,'use');
+    use.setAttribute('href','#icon-'+name);
+    svg.append(use);
+    return svg;
+}
+
+// A shared overlay stays outside the horizontally scrolling table.
+const tip=$('actionTip');
+let tipAnchor;
+function hideTip() {
+    tipAnchor=null;
+    tip.classList.remove('visible');
+}
+function showTip(button) {
+    if (!button || button.disabled || tipAnchor===button) return;
+    const rail=button.closest('aside');
+    if (rail && !matchMedia('(max-width: 900px)').matches) return;
+    tipAnchor=button;
+    tip.textContent=button.dataset.tip;
+    const rect=button.getBoundingClientRect();
+    const width=tip.offsetWidth, height=tip.offsetHeight;
+    const x=rail ? rect.right+10 : rect.left+(rect.width-width)/2;
+    const y=rail ? rect.top+(rect.height-height)/2 :
+        rect.top>height+12 ? rect.top-height-7 : rect.bottom+7;
+    tip.style.left=Math.max(6,Math.min(x,document.documentElement.clientWidth-width-6))+'px';
+    tip.style.top=Math.max(6,Math.min(y,innerHeight-height-6))+'px';
+    tip.classList.add('visible');
+}
+$('dashboard').addEventListener('pointerover',e=>{
+    if (e.pointerType!=='touch') showTip(e.target.closest('[data-tip]'));
+});
+$('dashboard').addEventListener('pointerout',e=>{
+    if (tipAnchor && !tipAnchor.contains(e.relatedTarget)) hideTip();
+});
+$('dashboard').addEventListener('focusin',e=>{
+    if (e.target.matches('[data-tip]:focus-visible')) showTip(e.target);
+});
+$('dashboard').addEventListener('focusout',hideTip);
+document.addEventListener('pointerdown',hideTip,true);
+document.addEventListener('keydown',e=>{if(e.key==='Escape') hideTip();});
+document.addEventListener('scroll',hideTip,true);
+window.addEventListener('resize',hideTip);
+window.addEventListener('blur',hideTip);
+
+const actionIcons = {
+    CATEGORY_UPDATE:['edit','blue'], CATEGORY_DELETE:['trash','red'],
+    USER_UPDATE:['edit','blue'], USER_RESTORE:['restore','blue'],
+    USER_LOCK:['lock','red'], USER_UNLOCK:['unlock','green'],
+    PRODUCT_UPDATE:['edit','blue'], PRODUCT_APPROVE:['check','green'],
+    PRODUCT_HIDE:['hidden','amber'], PRODUCT_RESTORE:['eye','blue'], PRODUCT_DELETE:['trash','red']
+};
 function controls(type,item) {
     const box = el('div',null,'rowActions');
-    function add(code,title,danger=false) {
-        const button = el('button',title,'toggle'+(danger?' danger':''));
+    function add(code,title) {
+        const [symbol,tone]=code==='USER_ROLE_UPDATE'
+            ? (item.is_admin ? ['revoke','amber'] : ['shield','purple']) : actionIcons[code];
+        const button=el('button',null,'iconAction '+tone);
+        button.type='button';
+        button.dataset.tip=title;
+        button.setAttribute('aria-label',title);
+        button.setAttribute('aria-haspopup','dialog');
+        button.append(icon(symbol));
         button.onclick = () => edit(type,item,code);
         box.append(button);
     }
     if (type==='CATEGORY') {
         add('CATEGORY_UPDATE','Sửa');
-        add('CATEGORY_DELETE','Xóa',true);
+        add('CATEGORY_DELETE','Xóa');
     } else if (type==='USER') {
         if (item.disabled) return el('small','Không khả dụng');
         if (item.deletion_pending) {
@@ -274,8 +338,8 @@ function controls(type,item) {
         } else if (item.updated_at) {
             add('USER_UPDATE','Sửa tên');
             if (item.id!==api.actor()) {
-                if (!item.is_admin) add(item.locked?'USER_UNLOCK':'USER_LOCK',item.locked?'Mở khóa':'Khóa',!item.locked);
-                if (!item.locked) add('USER_ROLE_UPDATE',item.is_admin?'Gỡ quyền Admin':'Cấp quyền Admin',true);
+                if (!item.is_admin) add(item.locked?'USER_UNLOCK':'USER_LOCK',item.locked?'Mở khóa':'Khóa');
+                if (!item.locked) add('USER_ROLE_UPDATE',item.is_admin?'Thu hồi quyền Admin':'Cấp quyền Admin');
             }
             if (item.locked) box.append(el('small','Đã khóa'));
         }
@@ -286,8 +350,8 @@ function controls(type,item) {
             else add('PRODUCT_APPROVE','Duyệt');
             add('PRODUCT_HIDE','Ẩn tin');
         }
-        if (item.can_restore) add('PRODUCT_RESTORE','Hiện lại');
-        add('PRODUCT_DELETE','Gỡ tin',true);
+        if (item.can_restore) add('PRODUCT_RESTORE','Hiện tin');
+        add('PRODUCT_DELETE','Gỡ tin');
     }
     return box.childElementCount?box:el('small','—');
 }
@@ -443,6 +507,7 @@ async function picture(target, d, evidence, avatar=false) {
     }
 }
 function render() {
+    hideTip();
     const overview = view === 'overview', isUser = view === 'users', isProduct = view === 'products';
     const log = view === 'activity';
     const category = view==='categories';
@@ -469,16 +534,17 @@ function render() {
     $('search').setAttribute('aria-label',hint);
     $('badge').textContent = cases.filter(pending).length;
     $('stats').replaceChildren();
-    function stat(label,count,go) {
+    function stat(label,count,go,symbol) {
         const card = el('button',label);
-        card.append(el('strong',count ?? '—'));
+        card.append(el('strong',count ?? '—'),icon(symbol));
         card.onclick = go;
         $('stats').append(card);
     }
-    stat('Tổng người dùng',users?.length,()=>tab('users'));
-    stat('Tổng sản phẩm',products?.length,()=>tab('products'));
+    stat('Tổng người dùng',users?.length,()=>tab('users'),'user');
+    stat('Tổng sản phẩm',products?.length,()=>tab('products'),'box');
     for (const [key,label] of Object.entries(labels))
-        stat(label,cases.filter(d=>d.status===key).length,()=>tab('cases',key));
+        stat(label,cases.filter(d=>d.status===key).length,()=>tab('cases',key),
+            {OPEN:'clock',UNDER_REVIEW:'review',RESOLVED:'check',REJECTED:'reject'}[key]);
     const query = fold($('search').value.trim());
     const status = $(isProduct ? 'listingStatus' : 'status').value;
     const data = category ? categories : log ? activities : isUser ? users : isProduct ? products : cases;
