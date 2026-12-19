@@ -18,3 +18,4 @@ local.properties
 /.vscode/settings.json
 /.agent/
 /docs
+app/release/
