@@ -15,7 +15,7 @@ const roleLabel = role => role === 'owner' ? 'Chủ đồ' : 'Người thuê';
 const ids = {table:new Set(),detail:new Set()};
 const size = 12;
 let cases = [], writable = false, page = 0, selected, action, saving = false;
-let epoch = 0, loading = false;
+let epoch = 0, loading = false, loadingActivity = false, refreshTimer = null;
 function el(tag, text, style) {
     const node = document.createElement(tag);
     if (text != null) node.textContent = text;
@@ -39,7 +39,10 @@ function errorText(error) {
 }
 function signOut(message='', explicit=false) {
     epoch++;
-    setRefreshing(false);
+    clearInterval(refreshTimer);
+    refreshTimer = null;
+    loading = loadingActivity = false;
+    updateRefreshButton();
     logRequest++;
     activities = null;
     const leaving = epoch;
@@ -72,16 +75,18 @@ function displayError(error, place) {
     if (error.status === 401 || error.message === 'expired' || error.message === 'admin_required') signOut(errorText(error));
     else $(place).textContent = errorText(error);
 }
-function setRefreshing(active) {
+function updateRefreshButton() {
     const refresh = $('refresh');
-    loading = refresh.disabled = active;
+    const active = loading || loadingActivity;
+    refresh.disabled = active;
     refresh.classList.toggle('spinning', active);
     refresh.setAttribute('aria-busy', String(active));
 }
 
 async function reload(success='', entering=false) {
     const request = ++epoch;
-    setRefreshing(true);
+    loading = true;
+    updateRefreshButton();
     $('message').textContent = '';
     try {
         const [result, people, listings, groups] = await Promise.all([api.listCases(),
@@ -96,7 +101,6 @@ async function reload(success='', entering=false) {
         categories = groups;
         profileIdentity();
         products = listings;
-        loading = false;
         cases = result.items;
         writable = result.writable;
         $('message').textContent = writable ? success || 'Cập nhật lúc ' + date(Date.now()) :
@@ -107,6 +111,7 @@ async function reload(success='', entering=false) {
         $('login').hidden = true;
         $('dashboard').hidden = false;
         render();
+        if (refreshTimer === null) refreshTimer = setInterval(autoRefresh, 30000);
     } catch (error) {
         if (request !== epoch) return;
         writable = false;
@@ -117,7 +122,10 @@ async function reload(success='', entering=false) {
             render();
         }
     } finally {
-        if (request === epoch) setRefreshing(false);
+        if (request === epoch) {
+            loading = false;
+            updateRefreshButton();
+        }
     }
 }
 $('auth').onsubmit = async event => {
@@ -139,7 +147,15 @@ $('auth').onsubmit = async event => {
     }
 };
 $('logout').onclick = () => signOut('',true);
-$('refresh').onclick = () => view==='activity' ? loadActivity() : reload();
+function refreshView() {
+    return view === 'activity' ? loadActivity() : reload();
+}
+function autoRefresh() {
+    if ($('dashboard').hidden || !api.actor() || document.visibilityState !== 'visible'
+        || document.querySelector('dialog[open]') || loading || saving || $('refresh').disabled) return;
+    refreshView();
+}
+$('refresh').onclick = refreshView;
 const listingLabels = {PUBLISHED:'Đang hiển thị',HIDDEN:'Đã ẩn',DRAFT:'Bản nháp',DELETED:'Đã gỡ'};
 const activityLabels = {
     USER_UPDATE:'Cập nhật người dùng', USER_LOCK:'Khóa tài khoản', USER_UNLOCK:'Mở khóa tài khoản',
@@ -166,12 +182,14 @@ for (const [kind,label] of Object.entries(activityLabels))
     $('activityType').add(new Option(label,kind));
 
 let activities = null, logMessage = '', logRequest = 0;
-async function loadActivity() {
+async function loadActivity(opening = false) {
     const id = ++logRequest;
-    activities = null;
-    logMessage = 'Đang tải nhật ký…';
-    render();
+    const empty = !Array.isArray(activities) || activities.length === 0;
+    loadingActivity = true;
+    updateRefreshButton();
     try {
+        if (empty) logMessage = 'Đang tải nhật ký…';
+        if (opening || empty) render();
         const rows = await api.activityLog();
         if (id !== logRequest) return;
         activities = rows;
@@ -182,8 +200,14 @@ async function loadActivity() {
             signOut(errorText(error));
             return;
         }
+        if (!empty) return;
         logMessage = error.code === 'PGRST202' ? 'Chưa có RPC nhật ký. Hãy kiểm tra admin_activity_log.sql.' :
             'Không tải được nhật ký. Hãy chọn Làm mới để thử lại.';
+    } finally {
+        if (id === logRequest) {
+            loadingActivity = false;
+            updateRefreshButton();
+        }
     }
     if (view === 'activity') render();
 }
@@ -215,13 +239,11 @@ const titles = {overview:'Tổng quan',cases:'Xử lý tranh chấp',users:'Ngư
 let view = 'overview', users = null, products = null, categories = null;
 function tab(next, status='') {
     view = next;
-    logRequest++;
-    activities = null;
     $('activityType').value = $('userState').value = $('targetType').value = '';
     page = 0;
     $('search').value = $('listingStatus').value = '';
     $('status').value = status;
-    if (view==='activity') loadActivity();
+    if (view==='activity') loadActivity(true);
     else render();
     document.querySelector('.workspace').scrollTop=0;
     $('title').focus({preventScroll:true});
