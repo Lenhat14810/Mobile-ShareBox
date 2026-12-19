@@ -220,11 +220,9 @@ function activityRow(item) {
     const row = el('tr',null,'event');
     const ref = {ACCOUNT:'Hồ sơ',MESSAGE:'Hội thoại',DISPUTE:'Giao dịch',EVIDENCE:'Tranh chấp',
         RENTAL:'Giao dịch',RENTAL_UPDATE:'Giao dịch',ADMIN:'Đối tượng'}[item.kind] || 'Tin';
-    const detail = el('div',[item.title,states[item.state]].filter(Boolean).join(' · '));
-    if (item.kind === 'LOGIN' || item.kind === 'LOGOUT') detail.textContent = 'ShareBox Web Admin';
-    else detail.append(el('small',(targets[item.target_type] || ref)+' #'+item.ref));
-    const inspect=el('button','Chi tiết','toggle');
-    inspect.onclick=()=>showEvent(item);
+    const detail = el('div');
+    const inspect = el('button', 'Chi tiết', 'toggle');
+    inspect.onclick = () => showEvent(item);
     detail.append(inspect);
     const kind = el('b',activityLabels[item.kind] || 'Khác','pill kind '+item.kind);
     for (const value of [stamp,actor,kind,detail]) {
@@ -259,9 +257,16 @@ const fieldNames = {display_name:'Tên hiển thị', title:'Tên sản phẩm',
     deposit_amount:'Tiền cọc',category_id:'Danh mục'};
 function showEvent(item) {
     const details = item.details || {};
-    const lines = [activityLabels[item.kind] || 'Hoạt động',date(item.occurred_at),
-        [item.actor_name,item.actor_email,item.admin_id].filter(Boolean).join(' · '),
-        (targets[item.target_type] || 'Đối tượng')+' · '+(item.target_id || item.ref),item.title];
+    const targetLabel = targets[item.target_type] || 'Đối tượng';
+    const targetInfo = item.title
+        ? `${targetLabel}: ${item.title}`
+        : `${targetLabel} · ${item.target_id || item.ref}`;
+    const lines = [
+        activityLabels[item.kind] || 'Hoạt động',
+        date(item.occurred_at),
+        [item.actor_name, item.actor_email, item.admin_id].filter(Boolean).join(' · '),
+        targetInfo
+    ];
     if ((details.from != null || details.to != null) && details.from !== details.to)
         lines.push((fieldNames[details.field] || 'Thay đổi')+' · '+[details.from,details.to]
             .map(x=>x==null?'—':states[x] || x).join(' → '));
@@ -559,7 +564,9 @@ function render() {
     const hint = category ? 'Tìm danh mục…' : log ? 'Tìm tên, email, lý do hoặc mã đối tượng…' : isUser ? 'Tìm tên, email, số điện thoại…' : isProduct ? 'Tìm sản phẩm, chủ đồ…' : 'Tìm mã, tên, sản phẩm, lý do…';
     $('search').placeholder = hint;
     $('search').setAttribute('aria-label',hint);
-    $('badge').textContent = cases.filter(pending).length;
+    const openCount = cases.filter(pending).length;
+    $('badge').textContent = openCount;
+    $('badge').classList.toggle('alert', openCount > 0);
     $('stats').replaceChildren();
     function stat(label,count,go,symbol) {
         const card = el('button',label);
