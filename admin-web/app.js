@@ -984,6 +984,7 @@ $('change').onsubmit = $('reset').onsubmit = async event => {
 
 async function startAuth() {
     if (api.callback) {
+        $('login').hidden = false;
         showAuth('reset');
         $('resetAccount').textContent = 'Đang kiểm tra liên kết…';
     }
@@ -991,14 +992,18 @@ async function startAuth() {
     try {
         await api.initialize();
         if (api.callback) {
+            $('login').hidden = false;
             showReset(api.email(), false);
         } else if (api.actor()) {
             view = 'overview';
             $('listingStatus').value = '';
             page = 0;
-            await reload('', false);
+            await reload('', false); // Vào thẳng dashboard, không bao giờ hiện login
+        } else {
+            $('login').hidden = false; // Không có session → mới hiện login
         }
     } catch (error) {
+        $('login').hidden = false;
         showAuth('auth');
         const messages = {
             config_fetch: 'Không tải được config.json. Hãy kiểm tra đường dẫn triển khai.',
