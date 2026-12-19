@@ -228,3 +228,29 @@ td .toggle{font:600 14px "Segoe UI",sans-serif;border:1px solid var(--border);pa
     button,.iconAction,#actionTip,#actionTip.visible{transition:none}
     .iconAction:enabled:is(:hover,:active){transform:none}
 }
+
+th:has(+ th), td { vertical-align: middle; }
+
+td:has(.pill),
+td:has(.rowActions),
+td:has(.toggle),
+#records table:has(th:nth-child(5)) tr > :is(th, td):has(.pill),
+#categoryHead th:nth-child(n+3),
+#records table:has(#categoryHead:not([hidden])) tbody td:nth-child(n+3),
+#productHead th:nth-child(n+4),
+#records table:has(#productHead:not([hidden])) tbody td:nth-child(n+4),
+#userHead th:nth-child(n+4),
+#records table:has(#userHead:not([hidden])) tbody td:nth-child(n+4),
+#caseHead th:nth-child(n+5),
+#records table:has(#caseHead:not([hidden])) tbody td:nth-child(n+5),
+#activityHead th:nth-child(n+3),
+#records table:has(#activityHead:not([hidden])) tbody td:nth-child(n+3) {
+    text-align: center;
+}
+
+td .rowActions {
+    margin-inline: auto;
+}
+td .toggle {
+    margin-inline: auto;
+}
