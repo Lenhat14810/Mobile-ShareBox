@@ -4,6 +4,7 @@ import android.view.View;
 import android.widget.*;
 import androidx.appcompat.app.AlertDialog;
 import com.example.shareboxapp.R;
+import com.example.shareboxapp.BuildConfig;
 import com.example.shareboxapp.ui.Page;
 import java.util.*;
 import static com.example.shareboxapp.data.Models.*;
@@ -42,7 +43,7 @@ abstract class AccountPage extends Page {
     }
     protected void about(){
         new AlertDialog.Builder(requireContext()).setTitle("Về ShareBox")
-                .setMessage("ShareBox 1.0.0\nChia sẻ tiện ích – Kết nối cộng đồng.")
+                .setMessage(getString(R.string.sb_about_version,BuildConfig.VERSION_NAME))
                 .setPositiveButton("Đóng",null).show();
     }
     protected void logout(){

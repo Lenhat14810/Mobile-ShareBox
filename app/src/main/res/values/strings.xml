@@ -80,7 +80,9 @@
     <string name="sb_live_operation_failed">Không lưu được dữ liệu. Vui lòng thử lại.</string>
     <string name="sb_live_retry">Không tải được dữ liệu. Nhấn để thử lại.</string>
     <string name="sb_listing_images">Hình ảnh</string>
-    <string name="sb_listing_remove_preview">Xóa ảnh khi lưu tin</string>
+    <string name="sb_listing_remove_preview">Xóa ảnh %1$d</string>
+    <string name="sb_app_version">Phiên bản %1$s</string>
+    <string name="sb_about_version">ShareBox · Phiên bản %1$s\nChia sẻ tiện ích – Kết nối cộng đồng.</string>
     <string name="sb_rating_retry">Tải lại đánh giá</string>
     <string name="sb_rating_average">Uy tín đối phương hiện tại: %1$.2f/5 (%2$d đánh giá)</string>
     <string name="sb_listing_categories_failed">Không tải được danh mục từ máy chủ.</string>
@@ -102,7 +104,7 @@
     <string name="sb_image_invalid">Đã lưu nội dung tin đăng. Vui lòng chọn ảnh JPG, PNG hoặc WebP tối đa 5 MB rồi lưu lại.</string>
     <string name="sb_gallery_failed">Đã lưu nội dung tin đăng. Hãy tải lại tin để kiểm tra ảnh trước khi thử lại.</string>
     <string name="sb_image_limits">Tối đa 8 ảnh JPG, PNG hoặc WebP, mỗi ảnh tối đa 5 MB. Ảnh đầu tiên là ảnh bìa.</string>
-    <string name="sb_image_position">Ảnh %1$d, nhấn để xóa</string>
+    <string name="sb_image_position">Ảnh %1$d</string>
     <string name="sb_rating_title">Đánh giá giao dịch</string>
     <string name="sb_rating_sent">Đánh giá bạn đã gửi</string>
     <string name="sb_rating_received">Đánh giá bạn nhận được</string>

@@ -188,8 +188,8 @@ public final class FloatingAiBotHelper {
 
             float r = dp(16), tail = dp(4);
             GradientDrawable bubbleBg = new GradientDrawable();
-            bubbleBg.setColor(0xffffffff);
-            bubbleBg.setStroke(dp(1), 0x1a0f172a);
+            bubbleBg.setColor(ContextCompat.getColor(ctx, R.color.sb_paper));
+            bubbleBg.setStroke(dp(1), ContextCompat.getColor(ctx, R.color.sb_stroke));
             bubbleBg.setCornerRadii(placeLeft
                     ? new float[]{r, r, r, r, tail, tail, r, r}
                     : new float[]{r, r, r, r, r, r, tail, tail});

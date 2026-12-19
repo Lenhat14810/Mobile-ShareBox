@@ -40,7 +40,8 @@ begin
             from public.dispute_evidences e left join public.disputes d on d.id=e.dispute_id
             left join public.transactions t on t.id=d.transaction_id
             union all
-            select created_at, 'ADMIN', admin_id, id,
+            select created_at, case when target_type='WEB_ADMIN' and action in ('LOGIN','LOGOUT')
+                                    then action else 'ADMIN' end, admin_id, id,
                    case when target_type='PRODUCT' then target_id end,
                    case when action in ('ADMIN_WEB_HIDE','ADMIN_WEB_RESTORE','RESOLVED','UNDER_REVIEW','REJECTED')
                         then action end, target_id
@@ -49,13 +50,15 @@ begin
             select * from events where occurred_at is not null
             order by occurred_at desc, kind, target limit 100
         )
-        -- No message text, evidence paths, contact information or raw audit payloads.
+        -- Only access events expose the admin's current email. No raw audit payloads.
         select coalesce(jsonb_agg(jsonb_build_object(
             'occurred_at',e.occurred_at,'kind',e.kind,
             'actor_name',case when e.actor is not null then
                 coalesce(nullif(btrim(a.display_name),''),'Người dùng ShareBox') end,
+            'actor_email',case when e.kind in ('LOGIN','LOGOUT') then
+                (select u.email from auth.users u where u.id=e.actor and u.deleted_at is null) end,
             'role',case when e.actor is null then null
-                        when e.kind='ADMIN' or a.is_admin then 'Admin' else 'User' end,
+                        when e.kind in ('ADMIN','LOGIN','LOGOUT') or a.is_admin then 'Admin' else 'User' end,
             'title',p.title,'state',e.state,
             'ref',left(coalesce(e.context_id,e.target)::text,8)
         ) order by e.occurred_at desc,e.kind,e.target),'[]'::jsonb)

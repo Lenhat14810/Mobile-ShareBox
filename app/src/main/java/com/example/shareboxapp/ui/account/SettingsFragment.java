@@ -7,6 +7,7 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 import androidx.appcompat.app.AlertDialog;
 import com.example.shareboxapp.R;
+import com.example.shareboxapp.BuildConfig;
 import com.example.shareboxapp.ui.auth.PasswordValidator;
 import com.example.shareboxapp.ui.SupabaseSessionViewModel;
 import static com.example.shareboxapp.data.Models.*;
@@ -31,7 +32,7 @@ public final class SettingsFragment extends AccountPage {
         });
         section("HỖ TRỢ & THÔNG TIN", p -> {
             menu(p, R.drawable.sb_ic_help, "Trung tâm trợ giúp", "Hướng dẫn thuê, cọc và bàn giao", 0, this::help);
-            menu(p, R.drawable.sb_ic_info, "Về ShareBox", "Phiên bản 1.0.0", 0, false, this::about);
+            menu(p, R.drawable.sb_ic_info, "Về ShareBox", getString(R.string.sb_app_version,BuildConfig.VERSION_NAME), 0, false, this::about);
         });
 
         TextView signOutBtn = button("Đăng xuất tài khoản", false, this::logout);

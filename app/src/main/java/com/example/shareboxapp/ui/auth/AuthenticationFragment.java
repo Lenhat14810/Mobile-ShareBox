@@ -11,6 +11,7 @@ import android.view.View;
 import android.widget.*;
 import androidx.activity.OnBackPressedCallback;
 import com.example.shareboxapp.R;
+import com.example.shareboxapp.BuildConfig;
 import com.example.shareboxapp.databinding.ComponentAuthHeaderBinding;
 import com.example.shareboxapp.databinding.ComponentPasswordBinding;
 import com.example.shareboxapp.ui.Page;
@@ -113,6 +114,10 @@ public final class AuthenticationFragment extends Page {
         add(frame.content,link(mode==0?"Chưa có tài khoản? Đăng ký":"Đã có tài khoản? Đăng nhập",Gravity.CENTER,
                 ()->mode(mode==0?1:0)),registration?0:14);
         if(registration)add(frame.content,feedback,0);
+        TextView version=meta(getString(R.string.sb_app_version,BuildConfig.VERSION_NAME));
+        version.setGravity(Gravity.CENTER);
+        version.setPadding(0,dp(8),0,dp(8));
+        add(frame.footer,version,0);
         authSubmit=submit;
         authFeedback=feedback;
         feedback.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);

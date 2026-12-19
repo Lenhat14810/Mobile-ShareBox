@@ -37,11 +37,15 @@ function errorText(error) {
     if (error.status === 400) return 'Hãy kiểm tra ghi chú và hai khoản tiền cọc.';
     return 'Không xác nhận được kết quả. Hãy làm mới dữ liệu trước khi thử lại.';
 }
-function signOut(message='') {
+function signOut(message='', explicit=false) {
     epoch++;
     logRequest++;
     activities = null;
-    api.logout();
+    const leaving = epoch;
+    api.logout(explicit).then(logged => {
+        if (explicit && logged === false && leaving === epoch && !$('login').hidden)
+            $('loginError').textContent = 'Không ghi được nhật ký đăng xuất. Vui lòng kiểm tra kết nối và cấu hình nhật ký.';
+    });
     $('profile').close();
     $('change').elements.username.value = '';
     showAuth('auth');
@@ -66,7 +70,7 @@ function displayError(error, place) {
     if (error.status === 401 || error.message === 'expired' || error.message === 'admin_required') signOut(errorText(error));
     else $(place).textContent = errorText(error);
 }
-async function reload(success='') {
+async function reload(success='', entering=false) {
     const request = ++epoch;
     loading = $('refresh').disabled = $('applyListing').disabled = true;
     $('message').textContent = 'Đang tải hồ sơ…';
@@ -77,6 +81,8 @@ async function reload(success='') {
                 return null;
             }))]);
         if (request !== epoch) return;
+        const logged = !entering || await api.recordLogin();
+        if (request !== epoch) return;
         users = people;
         profileIdentity();
         products = listings;
@@ -86,6 +92,7 @@ async function reload(success='') {
         $('message').textContent = writable ? success || 'Cập nhật lúc ' + date(Date.now()) :
             'Chế độ chỉ đọc. Cần cài đặt admin_setup.sql để xử lý và xem đầy đủ hồ sơ.';
         if (!users || !products) $('message').textContent += ' · Thiếu dữ liệu quản trị. Kiểm tra kết nối và admin_users_products.sql.';
+        if (!logged) $('message').textContent += ' · Không ghi được nhật ký đăng nhập. Kiểm tra kết nối và cấu hình nhật ký.';
         $('login').hidden = true;
         $('dashboard').hidden = false;
         render();
@@ -110,7 +117,7 @@ $('auth').onsubmit = async event => {
         view = 'overview';
         $('listingStatus').value = '';
         page = 0;
-        await reload();
+        await reload('',true);
     } catch (error) {
         signOut(error.status === 400 ? 'Email hoặc mật khẩu không đúng.' : authError(error));
     } finally {
@@ -118,10 +125,11 @@ $('auth').onsubmit = async event => {
         busy(form,false);
     }
 };
-$('logout').onclick = () => signOut();
+$('logout').onclick = () => signOut('',true);
 $('refresh').onclick = () => view==='activity' ? loadActivity() : reload();
 const listingLabels = {PUBLISHED:'Đang hiển thị',HIDDEN:'Đã ẩn',DRAFT:'Bản nháp',DELETED:'Đã gỡ'};
 const activityLabels = {
+    LOGIN:'Đăng nhập', LOGOUT:'Đăng xuất',
     ACCOUNT:'Tạo tài khoản', LISTING:'Tạo tin', EDIT:'Cập nhật tin', VISIBILITY:'Xóa/Ẩn tin',
     MESSAGE:'Gửi tin nhắn', RENTAL:'Tạo yêu cầu thuê', RENTAL_UPDATE:'Cập nhật giao dịch',
     DISPUTE:'Mở tranh chấp', EVIDENCE:'Gửi bằng chứng', ADMIN:'Admin xử lý'
@@ -164,12 +172,14 @@ function activityRow(item) {
     const parts = Object.fromEntries(clock.formatToParts(new Date(item.occurred_at)).map(x=>[x.type,x.value]));
     const stamp = parts.hour+':'+parts.minute+' '+parts.day+'/'+parts.month+'/'+parts.year;
     const actor = el('div',item.actor_name || 'Không xác định','actor');
+    if (item.actor_email) actor.append(el('small',item.actor_email));
     if (item.role) actor.append(el('b',item.role,item.role==='Admin'?'pill admin':'pill'));
     const row = el('tr',null,'event');
     const ref = {ACCOUNT:'Hồ sơ',MESSAGE:'Hội thoại',DISPUTE:'Giao dịch',EVIDENCE:'Tranh chấp',
         RENTAL:'Giao dịch',RENTAL_UPDATE:'Giao dịch',ADMIN:'Đối tượng'}[item.kind] || 'Tin';
     const detail = el('div',[item.title,states[item.state]].filter(Boolean).join(' · '));
-    detail.append(el('small',ref+' #'+item.ref));
+    if (item.kind === 'LOGIN' || item.kind === 'LOGOUT') detail.textContent = 'ShareBox Web Admin';
+    else detail.append(el('small',ref+' #'+item.ref));
     const kind = el('b',activityLabels[item.kind] || 'Khác','pill kind '+item.kind);
     for (const value of [stamp,actor,kind,detail]) {
         const cell = el('td');
@@ -303,7 +313,7 @@ function render() {
     $('productHead').hidden = $('listingStatus').hidden = !isProduct;
     $('caseHead').hidden = $('status').hidden = directory;
     $('records').setAttribute('aria-label',directory ? titles[view] : 'Tranh chấp cho thuê');
-    const hint = log ? 'Tìm theo tên người thực hiện…' : isUser ? 'Tìm tên, email, số điện thoại…' : isProduct ? 'Tìm sản phẩm, chủ đồ…' : 'Tìm mã, tên, sản phẩm, lý do…';
+    const hint = log ? 'Tìm tên hoặc email quản trị viên…' : isUser ? 'Tìm tên, email, số điện thoại…' : isProduct ? 'Tìm sản phẩm, chủ đồ…' : 'Tìm mã, tên, sản phẩm, lý do…';
     $('search').placeholder = hint;
     $('search').setAttribute('aria-label',hint);
     $('badge').textContent = cases.filter(pending).length;
@@ -324,7 +334,7 @@ function render() {
     const filtered = (data || []).filter(d => {
         if (overview) return pending(d);
         if (log) return (!$('activityType').value || $('activityType').value===d.kind)
-            && fold(d.actor_name || 'Không xác định').includes(query);
+            && fold([d.actor_name || 'Không xác định',d.actor_email].join(' ')).includes(query);
         if (status && d.status !== status) return false;
         const fields = isUser ? [d.id,d.display_name,d.email,d.phone] :
             isProduct ? [d.id,d.title,d.owner_name] :

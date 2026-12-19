@@ -6,6 +6,7 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 import androidx.core.widget.TextViewCompat;
 import com.example.shareboxapp.R;
+import com.example.shareboxapp.BuildConfig;
 import com.example.shareboxapp.ui.RatingView;
 import java.util.function.Consumer;
 
@@ -106,7 +107,7 @@ public final class ProfileFragment extends AccountPage {
         menu(systemMenu, R.drawable.sb_ic_logout, "Đăng xuất", "", 0, false, this::logout);
         add(frame.content, systemMenu, 6);
 
-        TextView version = meta("ShareBox 1.0.0");
+        TextView version = meta(getString(R.string.sb_app_version,BuildConfig.VERSION_NAME));
         version.setGravity(Gravity.CENTER);
         add(frame.content, version, 12);
     }

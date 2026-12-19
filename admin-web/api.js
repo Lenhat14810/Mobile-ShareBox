@@ -117,11 +117,31 @@ export async function updatePassword(password, current) {
     recovering = false;
     cleanLink();
 }
-export function logout() {
+// Record only explicit dashboard entry and exit, never refresh, OTP or reauthentication.
+async function recordAccess(action, id) {
+    try {
+        const {data,error} = await client.auth.getSession();
+        if (error || !id || data.session?.user.id !== id) return false;
+        return await request('/rest/v1/rpc/admin_web_record_access',{p_action:action},
+            data.session.access_token,false,4000) === true;
+    } catch {
+        return false;
+    }
+}
+export const recordLogin = () => recordAccess('LOGIN',actor());
+
+export function logout(explicit = false) {
+    const id = actor();
     recoveryEmail = '';
     user = null;
     recovering = false;
-    if (client) signingOut = client.auth.signOut({scope:'local'}).catch(()=>{});
+    if (!client) return signingOut;
+    signingOut = signingOut.then(async () => {
+        const logged = !explicit || await recordAccess('LOGOUT',id);
+        await client.auth.signOut({scope:'local'}).catch(()=>{});
+        return logged;
+    });
+    return signingOut;
 }
 
 async function api(path, body, binary) {
@@ -135,14 +155,14 @@ async function api(path, body, binary) {
     return result;
 }
 
-async function request(path, body, token, binary = false) {
+async function request(path, body, token, binary = false, timeout = 25000) {
     if (!config) throw Error('config');
     const headers = {apikey: config.key};
     if (token) headers.Authorization = 'Bearer ' + token;
     if (body) headers['Content-Type'] = 'application/json';
     const response = await fetch(config.url + path, {
         method: body ? 'POST' : 'GET', body: body && JSON.stringify(body), headers,
-        cache: 'no-store', redirect: 'error', signal: AbortSignal.timeout(25000)
+        cache: 'no-store', redirect: 'error', signal: AbortSignal.timeout(timeout)
     });
     if (!response.ok) {
         const data = await response.json().catch(() => ({}));

@@ -400,9 +400,12 @@ public final class MainActivity extends AppCompatActivity {
         if (current == R.id.create_product) nav.popBackStack();
         if (tab == destination && current == destination) return;
         if (tab == destination && isTab(destination) && nav.popBackStack(destination, false)) return;
+        boolean saveOutgoing = tab != R.id.profile;
+        boolean restore = destination != R.id.profile;
+        if (!restore) nav.clearBackStack(R.id.profile);
         tab = destination;
-        nav.navigate(destination, null, new NavOptions.Builder().setPopUpTo(R.id.home, false, true)
-                .setRestoreState(true).setLaunchSingleTop(true).build());
+        nav.navigate(destination, null, new NavOptions.Builder().setPopUpTo(R.id.home, false, saveOutgoing)
+                .setRestoreState(restore).setLaunchSingleTop(true).build());
         // Tab state written by an older app version may still contain a listing draft.
         if (current == R.id.create_product) nav.popBackStack();
     }

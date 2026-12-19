@@ -379,6 +379,7 @@ public final class ListingEditorFragment extends Page {
         add(frame.content,meta(getString(R.string.sb_image_limits)),6);
         HorizontalScrollView scroll=new HorizontalScrollView(requireContext());scroll.setHorizontalScrollBarEnabled(false);
         LinearLayout row=row();
+        row.setGravity(Gravity.TOP);
         if(photos.size()<8){
             View addImage=getLayoutInflater().inflate(R.layout.component_listing_add_image,row,false);
             click(addImage,R.drawable.sb_card,this::selectSource);
@@ -386,23 +387,45 @@ public final class ListingEditorFragment extends Page {
         }
         for(int i=0;i<photos.size();i++){
             final int index=i;
-            Runnable actions=()->choose(getString(R.string.sb_listing_images),
-                    new String[]{getString(R.string.sb_listing_remove_preview)},choice->{
-                        releaseImage(photos.remove(index));
-                        memory.putStringArrayList("photos",photos);
-                        refresh();
-                    });
-            addPhoto(row,p==null?Art.CAMERA:p.art,photos.get(i),getString(R.string.sb_image_position,i+1),actions);
+            addPhoto(row,p==null?Art.CAMERA:p.art,photos.get(i),index+1,()->{
+                releaseImage(photos.remove(index));
+                memory.putStringArrayList("photos",photos);
+                refresh();
+            });
         }
         scroll.addView(row);add(frame.content,scroll,6);
     }
-    private void addPhoto(LinearLayout row,Art art,String uri,String label,Runnable action){
+    private void addPhoto(LinearLayout row,Art art,String uri,int number,Runnable action){
+        LinearLayout column=new LinearLayout(requireContext());
+        column.setOrientation(LinearLayout.VERTICAL);
         FrameLayout thumbnail=new FrameLayout(requireContext());
-        ImageView img=image(art,uri,false);img.setContentDescription(label);
+        thumbnail.setBackground(shape(color(R.color.sb_paper),12));
+        thumbnail.setClipToOutline(true);
+        ImageView img=new ImageView(requireContext());
+        img.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        load(img,uri,artId(art));
         thumbnail.addView(img,new FrameLayout.LayoutParams(-1,-1));
-        TextView tag=tag(label,R.color.sb_accent);
-        thumbnail.addView(tag,new FrameLayout.LayoutParams(-2,-2,Gravity.BOTTOM|Gravity.START));
-        if(action!=null)thumbnail.setOnClickListener(v->action.run());
-        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(dp(86),dp(82));lp.leftMargin=dp(8);row.addView(thumbnail,lp);
+        FrameLayout remove=new FrameLayout(requireContext());
+        remove.setContentDescription(getString(R.string.sb_listing_remove_preview,number));
+        remove.setOnClickListener(v->action.run());
+        remove.setFocusable(true);
+        ImageView cross=new ImageView(requireContext());
+        cross.setImageResource(R.drawable.sb_ic_close);
+        cross.setColorFilter(color(R.color.sb_ink));
+        cross.setBackground(shape(color(R.color.sb_paper),100));
+        cross.setPadding(dp(2),dp(2),dp(2),dp(2));
+        cross.setElevation(dp(2));
+        FrameLayout.LayoutParams corner=new FrameLayout.LayoutParams(dp(24),dp(24),Gravity.TOP|Gravity.END);
+        corner.topMargin=dp(5);
+        corner.setMarginEnd(dp(5));
+        remove.addView(cross,corner);
+        thumbnail.addView(remove,new FrameLayout.LayoutParams(dp(48),dp(48),Gravity.TOP|Gravity.END));
+        column.addView(thumbnail,new LinearLayout.LayoutParams(-1,dp(82)));
+        TextView caption=meta(getString(R.string.sb_image_position,number));
+        caption.setGravity(Gravity.CENTER);
+        add(column,caption,4);
+        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(dp(86),-2);
+        if(row.getChildCount()>0)lp.setMarginStart(dp(8));
+        row.addView(column,lp);
     }
 }
