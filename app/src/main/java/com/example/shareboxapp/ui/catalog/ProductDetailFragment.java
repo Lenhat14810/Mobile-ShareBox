@@ -89,7 +89,7 @@ public final class ProductDetailFragment extends Page {
         add(box, specsCard, 10);
         LinearLayout calendar = panel();
         add(calendar, title(getString(R.string.sb_bookings)), 0);
-        calendarSpinner = inlineLoading(calendar, 6);
+        calendarSpinner = skeleton(calendar, 160);
         TextView dates = body("");
         dates.setVisibility(View.GONE);
         add(calendar, dates, 6);
@@ -132,19 +132,43 @@ public final class ProductDetailFragment extends Page {
         showReviews(p.id, score, reviews);
 
         // Thanh hành động đáy màn hình gọn gàng
-        if(!p.own){
+        if(p.own){
+            footer(getString(R.string.sb_detail_edit_product), true, () -> open(R.id.create_product, p.id));
+        }else{
             footer(getString(R.string.sb_chat_product_owner), true, () -> openChat(p));
+            footer(getString(R.string.sb_detail_request), false, () -> requestRental(p));
         }
-        footer(getString(R.string.sb_detail_request), false, () -> shortNote(getString(R.string.sb_live_operation_unavailable)));
+    }
+
+    private void requestRental(Product product){
+        View origin = getView();
+        vm.startLiveChat(product.id, threadId -> {
+            if (origin == null || getView() != origin || !isResumed()) return;
+            android.os.Bundle arguments = new android.os.Bundle();
+            arguments.putInt("id", threadId);
+            arguments.putBoolean("requestRent", true);
+            host.open(R.id.chat, arguments);
+        });
+    }
+
+    private View skeleton(LinearLayout parent, int width) {
+        View line = new View(requireContext());
+        line.setBackground(shape(color(R.color.sb_stroke), 6));
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(dp(width), dp(12));
+        params.topMargin = dp(8);
+        parent.addView(line, params);
+        return line;
     }
 
     private void showReviews(int id, LinearLayout score, LinearLayout reviews) {
         score.removeAllViews();
         reviews.removeAllViews();
-        inlineLoading(score, 0);
+        skeleton(score, 112);
         add(reviews, title(getString(R.string.sb_reviews_title)), 0);
         LinearLayout content = frame.content;
+        View placeholder = skeleton(reviews, 180);
         vm.productFeedback(id, result -> {
+            reviews.removeView(placeholder);
             if (frame == null || frame.content != content || reviews.getParent() == null) return;
             score.removeAllViews();
             if (result == null) {
@@ -277,6 +301,7 @@ public final class ProductDetailFragment extends Page {
         // Nút Quay lại nổi rõ trên mọi nền ảnh
         ImageButton backBtn = icon(R.drawable.sb_ic_back, getString(R.string.sb_detail_back), this::back);
         backBtn.setBackground(overlayCircle());
+        backBtn.setImageTintList(android.content.res.ColorStateList.valueOf(color(R.color.sb_gallery_arrow)));
         FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(dp(48), dp(48), Gravity.TOP | Gravity.START);
         lp.setMargins(dp(14), dp(12), 0, 0);
         frameImage.addView(backBtn, lp);

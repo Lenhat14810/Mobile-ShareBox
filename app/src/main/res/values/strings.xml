@@ -50,7 +50,13 @@
     <string name="sb_auth_verify_instruction">Mở liên kết trong thư trên bất kỳ thiết bị nào. Khi bạn quay lại, ShareBox sẽ kiểm tra email đã xác minh. Hãy kiểm tra mục Thư rác nếu chưa thấy thư.</string>
     <string name="sb_auth_waiting_for_verification">Hãy kiểm tra hộp thư để xác minh email.</string>
     <string name="sb_auth_verify_resend">Gửi lại email xác minh</string>
-    <string name="sb_auth_verify_resend_wait">Chờ để gửi lại email</string>
+    <string name="sb_auth_verify_resend_wait">%1$s (%2$ds)</string>
+    <string name="sb_filter_search">Tìm trong danh sách…</string>
+    <string name="sb_filter_no_results">Không tìm thấy lựa chọn phù hợp.</string>
+    <string name="sb_filter_reset">Bỏ lọc</string>
+    <string name="sb_filter_category_title">Danh mục</string>
+    <string name="sb_filter_sort_title">Sắp xếp</string>
+    <string name="sb_filter_close">Đóng</string>
     <string name="sb_auth_verification_resent">Hãy kiểm tra hộp thư để nhận liên kết mới.</string>
     <string name="sb_auth_email_confirmed">Xác minh email thành công! Tài khoản ShareBox của bạn đã được tạo. Vui lòng đăng nhập để tiếp tục.</string>
     <string name="sb_auth_confirmation_link_rejected">Liên kết không hợp lệ hoặc đã hết hạn. Nếu bạn đã xác minh email, hãy đăng nhập.</string>
@@ -149,7 +155,8 @@
     <string name="sb_chat_receipt_ready">Biên nhận dùng để tham khảo. Việc gửi ảnh chưa xác nhận thanh toán.</string>
     <string name="sb_chat_system_notice">Hệ thống: %1$s · %2$s</string>
     <string name="sb_chat_invalid_image">Chọn ảnh JPG, PNG hoặc WebP tối đa 10 MB.</string>
-    <string name="sb_chat_upload_failed">Chưa gửi được ảnh. Kiểm tra kết nối rồi nhấn Gửi để thử lại.</string>
+    <string name="sb_chat_upload_failed">Chưa gửi được ảnh. Kiểm tra kết nối rồi chọn Thử lại.</string>
+    <string name="sb_chat_image_sent">Đã gửi</string>
     <string name="sb_chat_image_unavailable">Không tải được ảnh đính kèm.</string>
     <string name="sb_chat_linked_transaction">Xem giao dịch đã liên kết</string>
     <string name="sb_chat_read_retry">Chưa cập nhật trạng thái đã đọc. Mở lại hội thoại hoặc thử lại khi có mạng.</string>
@@ -331,6 +338,7 @@
     <string name="sb_detail_owner">Người cho thuê</string>
     <string name="sb_detail_negotiate">Thương lượng lịch hẹn và bàn giao qua chat</string>
     <string name="sb_detail_request">Yêu cầu giao dịch</string>
+    <string name="sb_detail_edit_product">Chỉnh sửa sản phẩm</string>
     <string name="sb_detail_back">Quay lại</string>
     <string name="sb_detail_favorite">Yêu thích</string>
     <string name="sb_edit_email_note">Email dùng để đăng nhập nên không thể thay đổi.</string>

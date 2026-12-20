@@ -10,6 +10,8 @@ import java.io.IOException;
 import android.net.Uri;
 import android.os.Bundle;
 import android.text.InputFilter;
+import android.text.Editable;
+import android.text.TextWatcher;
 import android.text.InputType;
 import android.view.Gravity;
 import android.view.View;
@@ -263,13 +265,11 @@ public final class ListingEditorFragment extends Page {
         conditionButtons(view,condition);
         EditText area=draft(view,"Khu vực","Thủ Đức, TP.HCM","area",p==null?state.profile.area:p.location,InputType.TYPE_CLASS_TEXT,1);
         LinearLayout fees=panel();add(fees,title("Giá thuê"),0);
-        EditText price=draft(fees,"Giá thuê mỗi ngày (đ)","250000","price",p==null||p.rate==0?"":""+p.rate,InputType.TYPE_CLASS_NUMBER,1);
+        EditText price=draft(fees,"Giá thuê mỗi ngày (đ)","250.000","price",p==null||p.rate==0?"":""+p.rate,InputType.TYPE_CLASS_NUMBER,1);
         TextView priceError=validationMessage(fees,price);
         EditText deposit=draft(fees,"Tiền đặt cọc (tùy chọn)","Không cần cọc","deposit",p==null||p.deposit==0?"":""+p.deposit,InputType.TYPE_CLASS_NUMBER,1);
         TextView depositError=validationMessage(fees,deposit);
         add(fees,meta("Tiền cọc hiển thị riêng, hoàn lại khi trả đồ."),6);
-        price.setFilters(new InputFilter[]{new InputFilter.LengthFilter(9)});
-        deposit.setFilters(new InputFilter[]{new InputFilter.LengthFilter(9)});
         add(view,fees,14);
         View saveProgress=inlineLoading(frame.footer,0);
         saveProgress.setVisibility(saving?View.VISIBLE:View.GONE);
@@ -277,8 +277,8 @@ public final class ListingEditorFragment extends Page {
             if(saving)return;
             boolean invalidName=value(name).isEmpty();
             boolean invalidDescription=value(desc).isEmpty();
-            boolean invalidPrice=number(price)<=0;
-            boolean invalidDeposit=!value(deposit).isEmpty()&&!value(deposit).matches("[0-9]{1,9}");
+            boolean invalidPrice=amount(price)<=0;
+            boolean invalidDeposit=!value(deposit).isEmpty()&&!digits(deposit.getText()).matches("[0-9]{1,9}");
             showValidation(nameError,invalidName?"Vui lòng nhập tên sản phẩm":null);
             showValidation(descError,invalidDescription?getString(R.string.sb_listing_description_required):null);
             showValidation(priceError,invalidPrice?"Nhập giá thuê mỗi ngày":null);
@@ -304,7 +304,7 @@ public final class ListingEditorFragment extends Page {
             }
             List<String> selectedImages=images();
             Art art=p==null?art(categoryName):p.art;
-            Product result=new Product(p==null?vm.nextProduct():p.id,value(name),art,number(price),number(deposit),
+            Product result=new Product(p==null?vm.nextProduct():p.id,value(name),art,amount(price),amount(deposit),
                     value(area).isEmpty()?state.profile.area:value(area),1,p==null?state.profile.name:p.owner,
                     categoryName,p!=null&&savedCondition==null?p.condition:CONDITIONS[condition].label,
                     value(desc),true,p==null?Status.ACTIVE:p.status,
@@ -362,7 +362,67 @@ public final class ListingEditorFragment extends Page {
     }
     private EditText draft(LinearLayout parent,String label,String hint,String key,String fallback,int input,int lines){
         EditText field=field(parent,label,hint,memory.getString(key,fallback),input,lines);
-        watch(field,s->memory.putString(key,s));return field;
+        if("price".equals(key)||"deposit".equals(key))formatAmount(field,key);
+        else watch(field,s->memory.putString(key,s));
+        return field;
+    }
+
+    private static String digits(CharSequence text){
+        return text.toString().replace(".","");
+    }
+
+    private static long amount(EditText field){
+        String raw=digits(field.getText());
+        return raw.matches("[0-9]{1,9}")?Long.parseLong(raw):0L;
+    }
+
+    private void formatAmount(EditText field,String key){
+        field.setKeyListener(android.text.method.DigitsKeyListener.getInstance("0123456789."));
+        field.setRawInputType(InputType.TYPE_CLASS_NUMBER);
+        field.setFilters(new InputFilter[]{(src,start,end,dest,left,right)->{
+            int count=digits(dest).length()-digits(dest.subSequence(left,right)).length()
+                    +digits(src.subSequence(start,end)).length();
+            return count<=9||start==end?null:dest.subSequence(left,right);
+        }});
+        TextWatcher formatter=new TextWatcher(){
+            private boolean formatting,backspaceGroup;
+            private int cursor;
+
+            @Override public void beforeTextChanged(CharSequence s,int start,int count,int after){
+                if(formatting)return;
+                backspaceGroup=count==1&&after==0&&start>0&&s.charAt(start)=='.'
+                        &&field.getSelectionStart()==start+1;
+            }
+            @Override public void onTextChanged(CharSequence s,int start,int before,int count){
+                if(!formatting)cursor=start+count;
+            }
+            @Override public void afterTextChanged(Editable text){
+                if(formatting)return;
+                String raw=digits(text);
+                int left=digits(text.subSequence(0,Math.min(cursor,text.length()))).length();
+                if(backspaceGroup&&left>0){
+                    raw=raw.substring(0,left-1)+raw.substring(left);
+                    left--;
+                }
+                StringBuilder display=new StringBuilder();
+                int caret=0;
+                for(int i=0;i<raw.length();i++){
+                    if(i>0&&(raw.length()-i)%3==0)display.append('.');
+                    display.append(raw.charAt(i));
+                    if(i<left)caret=display.length();
+                }
+                memory.putString(key,raw);
+                if(display.toString().contentEquals(text))return;
+                formatting=true;
+                try{
+                    text.replace(0,text.length(),display);
+                    field.setSelection(Math.min(caret,text.length()));
+                }finally{formatting=false;}
+            }
+        };
+        field.addTextChangedListener(formatter);
+        field.setText(field.getText().toString());
+        field.setSelection(field.length());
     }
     private Art art(String category){
         switch(category){

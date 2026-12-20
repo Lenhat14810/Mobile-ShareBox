@@ -4,6 +4,8 @@ import android.content.ContentResolver;
 import android.content.Context;
 import android.content.Intent;
 import android.graphics.BitmapFactory;
+import android.graphics.Bitmap;
+import android.graphics.ImageDecoder;
 import android.net.Uri;
 import androidx.core.content.ContextCompat;
 
@@ -47,6 +49,12 @@ final class BoxChatDraftImage implements ChatImageSource {
         destination = file(context, draft, position);
     }
 
+    @Override public String previewUri() { return Uri.fromFile(destination).toString(); }
+
+    @Override public void discard() {
+        IMPORTS.execute(() -> clearFolder(destination.getParentFile()));
+    }
+
     @Override public int size() throws IOException {
         return (int) copyIfNeeded().length();
     }
@@ -82,7 +90,7 @@ final class BoxChatDraftImage implements ChatImageSource {
                 int total = 0, count;
                 while ((count = input.read(buffer)) != -1) {
                     total += count;
-                    if (total > StorageApi.CHAT_IMAGE_LIMIT) throw invalidImage();
+                    if (total > 32 * 1024 * 1024) throw invalidImage();
                     output.write(buffer, 0, count);
                 }
                 if (total == 0) throw invalidImage();
@@ -93,12 +101,51 @@ final class BoxChatDraftImage implements ChatImageSource {
             bounds.inJustDecodeBounds = true;
             BitmapFactory.decodeFile(temp.getPath(), bounds);
             supportedMime(bounds);
+            compress(temp, bounds);
             Files.move(temp.toPath(), destination.toPath(), StandardCopyOption.ATOMIC_MOVE,
                     StandardCopyOption.REPLACE_EXISTING);
             return destination;
         } finally {
             if (temp.exists()) temp.delete();
         }
+    }
+
+    private static void compress(File file, BitmapFactory.Options bounds) throws IOException {
+        int longest = Math.max(bounds.outWidth, bounds.outHeight);
+        if (longest > 32768) throw invalidImage();
+        Bitmap image;
+        if (android.os.Build.VERSION.SDK_INT >= 28) {
+            image = ImageDecoder.decodeBitmap(ImageDecoder.createSource(file), (decoder, info, src) -> {
+                decoder.setAllocator(ImageDecoder.ALLOCATOR_SOFTWARE);
+                int w = info.getSize().getWidth(), h = info.getSize().getHeight();
+                float scale = Math.min(1f, 1280f / Math.max(w,h));
+                decoder.setTargetSize(Math.max(1, Math.round(w*scale)), Math.max(1, Math.round(h*scale)));
+            });
+        } else {
+            bounds.inJustDecodeBounds = false;
+            bounds.inSampleSize = Math.max(1, Integer.highestOneBit(longest / 1280));
+            image = BitmapFactory.decodeFile(file.getPath(), bounds);
+            if (image == null) throw invalidImage();
+            float scale = Math.min(1f, 1280f / Math.max(image.getWidth(), image.getHeight()));
+            android.graphics.Matrix matrix = new android.graphics.Matrix();
+            matrix.setScale(scale, scale);
+            int orientation = new android.media.ExifInterface(file.getPath())
+                    .getAttributeInt(android.media.ExifInterface.TAG_ORIENTATION, 1);
+            if (orientation == 3) matrix.postRotate(180);
+            if (orientation == 6) matrix.postRotate(90);
+            if (orientation == 8) matrix.postRotate(270);
+            image = Bitmap.createBitmap(image, 0, 0, image.getWidth(), image.getHeight(), matrix, true);
+        }
+        if (image.hasAlpha()) {
+            Bitmap opaque = Bitmap.createBitmap(image.getWidth(), image.getHeight(), Bitmap.Config.ARGB_8888);
+            android.graphics.Canvas canvas = new android.graphics.Canvas(opaque);
+            canvas.drawColor(android.graphics.Color.WHITE);
+            canvas.drawBitmap(image, 0, 0, null);
+            image = opaque;
+        }
+        try (FileOutputStream out = new FileOutputStream(file)) {
+            if (!image.compress(Bitmap.CompressFormat.JPEG, 80, out)) throw invalidImage();
+        } finally { image.recycle(); }
     }
 
     private static String supportedMime(BitmapFactory.Options bounds) throws ApiFailure {
@@ -205,7 +252,7 @@ final class BoxChatDraftImage implements ChatImageSource {
                     new BoxChatDraftImage(context, draft, i, Uri.parse(sources.get(i))).copyIfNeeded();
                 }
                 success = true;
-            } catch (IOException | SecurityException unavailable) {
+            } catch (IOException | RuntimeException unavailable) {
                 clearFolder(folder(context, draft));
             } finally {
                 releaseReadGrants(context,draft,ownedGrants);

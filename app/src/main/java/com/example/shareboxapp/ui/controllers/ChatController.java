@@ -67,8 +67,6 @@ public final class ChatController {
     private final Set<Integer> chatSends = new HashSet<>();
     private final Set<Integer> chatRentRequests = new HashSet<>();
     private final Handler ui = new Handler(Looper.getMainLooper());
-    private final Map<Integer, Integer> uploadedImages = new HashMap<>();
-    private final Map<Integer, String> expiredUploads = new HashMap<>();
     private final Map<Integer, String> acknowledgedMessages = new HashMap<>();
     private final Set<Integer> chatReads = new HashSet<>();
     private final Set<Integer> chatInboxWrites = new HashSet<>();
@@ -115,9 +113,10 @@ public final class ChatController {
         historyDirty.clear();
         chatOpens.clear();
         chatSends.clear();
+        for (ImageSend send : outbox.values()) send.discard();
+        outbox.clear();
+        imageRevision++;
         chatRentRequests.clear();
-        uploadedImages.clear();
-        expiredUploads.clear();
         acknowledgedMessages.clear();
         chatReads.clear();
         chatInboxWrites.clear();
@@ -313,6 +312,13 @@ public final class ChatController {
                 historyFailures.remove(id);
                 ChatHistory history = previous == null || cursor == null ? value : previous.merge(value, older);
                 chatHistories.put(id, history);
+                for (ChatMessage message : history.messages) {
+                    ImageSend sent = outbox.remove(message.id);
+                    if (sent != null) {
+                        sent.discard();
+                        imageRevision++;
+                    }
+                }
                 row.messages.clear();
                 for (ChatMessage message : history.messages) row.messages.add(message.bubble);
                 markChatRead(source, uid, id, remote, history);
@@ -453,19 +459,118 @@ public final class ChatController {
         });
     }
 
-    public boolean sendChatImages(int id, String messageId, String type, String caption, List<ChatImageSource> images) {
-        return sendChat(id, messageId, R.string.sb_chat_upload_failed,
-                (source, token, uid, remote) -> source.sendChatImages(token, uid, remote, messageId, type, caption, images,
-                        count -> ui.post(() -> {
-                            if (data == source && chatSends.contains(id)) {
-                                uploadedImages.put(id, count);
-                                onStateChanged.run();
-                            }
-                        })));
+    // Outgoing previews belong to the session, never to a Fragment or a server history cursor.
+    private final Map<String, ImageSend> outbox = new java.util.LinkedHashMap<>();
+    private static final java.util.concurrent.ExecutorService MEDIA =
+            java.util.concurrent.Executors.newSingleThreadExecutor();
+    private int imageRevision;
+
+    public static final class ImageSend {
+        public final String messageId, caption;
+        private final String remote, type;
+        private final List<ChatImageSource> images;
+        public boolean failed, sent;
+        private boolean expired;
+        private volatile boolean discarded;
+
+        ImageSend(String remote, String messageId, String type, String caption, List<ChatImageSource> images) {
+            this.remote = remote;
+            this.messageId = messageId;
+            this.type = type;
+            this.caption = caption;
+            this.images = new ArrayList<>(images);
+        }
+
+        public List<String> previews() {
+            List<String> result = new ArrayList<>();
+            for (ChatImageSource image : images) result.add(image.previewUri());
+            return result;
+        }
+
+        private void discard() {
+            discarded = true;
+            images.get(0).discard();
+        }
     }
 
-    public int uploadedChatImages(int id) { return uploadedImages.getOrDefault(id, 0); }
-    public boolean chatUploadExpired(int id, String messageId) { return messageId.equals(expiredUploads.get(id)); }
+    public int imageRevision() { return imageRevision; }
+
+    public List<ImageSend> pendingImages(int id) {
+        List<ImageSend> result = new ArrayList<>();
+        if (chatThreads != null) for (ImageSend send : outbox.values())
+            if (send.remote.equals(chatThreads.ids.get(id))) result.add(send);
+        return result;
+    }
+
+    public boolean sendChatImages(int id, String messageId, String type, String caption, List<ChatImageSource> images) {
+        String remote = chatThreads == null ? null : chatThreads.ids.get(id);
+        if (remote == null || !mayWrite(id) || auth == null || data == null || images.isEmpty()
+                || outbox.containsKey(messageId)) return false;
+        ImageSend send = new ImageSend(remote, messageId, type, caption, images);
+        outbox.put(messageId, send);
+        upload(send, null);
+        return true;
+    }
+
+    public void retryImages(int id, ImageSend send) {
+        if (!send.failed || !mayWrite(id) || !pendingImages(id).contains(send)) return;
+        if (send.expired) {
+            outbox.remove(send.messageId);
+            sendChatImages(id, java.util.UUID.randomUUID().toString(), send.type, send.caption, send.images);
+        } else upload(send, null);
+        onStateChanged.run();
+    }
+
+    private void upload(ImageSend send, ApiFailure unauthorized) {
+        send.failed = false;
+        imageRevision++;
+        SupabaseDataRepository source = data;
+        String uid = sessionUid;
+        // Keep token refresh serialized on the auth worker. Never block text sends on image I/O.
+        // Re-deliver a single 401 to the standard authenticated retry path, never loop.
+        java.util.concurrent.atomic.AtomicBoolean refresh =
+                new java.util.concurrent.atomic.AtomicBoolean(unauthorized != null);
+        auth.<String>loadData(uid, token -> {
+            if (refresh.getAndSet(false)) throw unauthorized;
+            return token;
+        }, (token, error) -> {
+            if (source != data || send.discarded) return;
+            if (error != null) {
+                finishImage(send, error);
+                return;
+            }
+            MEDIA.execute(() -> {
+                if (send.discarded) return;
+                Exception failure = null;
+                try {
+                    source.sendChatImages(token, uid, send.remote, send.messageId, send.type,
+                            send.caption, send.images, count -> {});
+                } catch (Exception e) { failure = e; }
+                Exception result = failure;
+                ui.post(() -> {
+                    if (source != data || send.discarded) return;
+                    if (unauthorized == null && result instanceof ApiFailure && ((ApiFailure)result).status == 401)
+                        upload(send, (ApiFailure)result);
+                    else finishImage(send, result);
+                });
+            });
+        });
+    }
+
+    private void finishImage(ImageSend send, Exception error) {
+        send.failed = error != null;
+        send.sent = error == null;
+        send.expired = error instanceof ApiFailure && "chat_reservation_expired".equals(((ApiFailure)error).code);
+        imageRevision++;
+        if (error == null) {
+            reloadChats();
+            if (chatThreads != null && send.remote.equals(chatThreads.ids.get(activeChat))) loadMessages();
+        } else {
+            feedback.setValue(chatError(error, R.string.sb_chat_upload_failed));
+            if (error instanceof ApiFailure && ((ApiFailure)error).status == 403) reloadChats();
+        }
+        onStateChanged.run();
+    }
 
     @FunctionalInterface
     private interface ChatWrite {
@@ -475,18 +580,12 @@ public final class ChatController {
     private boolean sendChat(int id, String messageId, int fallback, ChatWrite write) {
         String remote = chatThreads == null ? null : chatThreads.ids.get(id);
         if (data == null || auth == null || remote == null || !mayWrite(id) || !chatSends.add(id)) return false;
-        uploadedImages.remove(id);
-        expiredUploads.remove(id);
         SupabaseDataRepository source = data;
         String uid = sessionUid;
         auth.loadData(uid, token -> { write.send(source, token, uid, remote); return null; }, (ignored, error) -> {
             if (source != data) return;
             chatSends.remove(id);
-            uploadedImages.remove(id);
             if (error != null) {
-                if (error instanceof ApiFailure && "chat_reservation_expired".equals(((ApiFailure) error).code)) {
-                    expiredUploads.put(id, messageId);
-                }
                 feedback.setValue(chatError(error, fallback));
                 if(error instanceof ApiFailure && ((ApiFailure)error).status==403)reloadChats();
             } else {

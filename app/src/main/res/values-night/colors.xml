@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="sb_input_hint">#64748B</color>
+    <color name="sb_gallery_overlay">@color/sb_paper</color>
+    <color name="sb_gallery_border">@color/sb_stroke</color>
+    <color name="sb_gallery_arrow">@android:color/white</color>
+</resources>

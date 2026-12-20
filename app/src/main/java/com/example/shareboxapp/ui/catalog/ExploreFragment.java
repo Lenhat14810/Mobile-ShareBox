@@ -9,7 +9,8 @@ import android.view.Gravity;
 import android.view.View;
 import android.view.accessibility.AccessibilityNodeInfo;
 import android.widget.*;
-import androidx.appcompat.app.AlertDialog;
+import android.app.Dialog;
+import android.view.Window;
 import androidx.appcompat.content.res.AppCompatResources;
 import androidx.recyclerview.widget.ConcatAdapter;
 import androidx.recyclerview.widget.GridLayoutManager;
@@ -41,6 +42,7 @@ public final class ExploreFragment extends Page {
     private TextView[] filterControls;
     private View allCategories,clearAction;
     private TextView sort;
+    private Dialog filterDialog;
     private ImageButton gridOption,listOption;
     private Bundle cardPictures;
     private GridLayoutManager resultsLayout;
@@ -119,26 +121,18 @@ public final class ExploreFragment extends Page {
         allCategories=categories.options.getChildAt(0);
         add(filters,categoryViewport,0);
 
-        TextView free=filterOption("Miễn phí");
-        free.setSelected(memory.getBoolean("free"));
-        clickFilterControl(free,()->{
-            boolean active=!memory.getBoolean("free");
-            memory.putBoolean("free",active);
-            free.setSelected(active);
-            results();
-        });
         TextView price=picker(getString(R.string.sb_daily_price_filter),getString(R.string.sb_daily_price_title),
                 "price_range",PRICE_LABELS);
         TextView location=picker("Địa điểm","Địa điểm","location_filter",LOCATION_LABELS);
         TextView condition=picker("Tình trạng","Tình trạng","condition_filter",CONDITION_LABELS);
         filterChoices=col();
         add(filters,filterChoices,0);
-        filterControls=new TextView[]{free,price,location,condition};
+        filterControls=new TextView[]{price,location,condition};
         for(TextView control:filterControls){
             control.setTextSize(12);
             control.setMinHeight(getResources().getDimensionPixelSize(R.dimen.sb_touch_target));
             control.setBackground(new InsetDrawable(control.getBackground(),0,dp(4),0,dp(4)));
-            control.setPaddingRelative(dp(8),dp(3),dp(8),dp(3));
+            control.setPaddingRelative(dp(12),dp(3),dp(12),dp(3));
         }
         layoutFilterChoices();
         filterChoices.addOnLayoutChangeListener((view,left,top,right,bottom,oldLeft,oldTop,oldRight,oldBottom)->{
@@ -149,7 +143,7 @@ public final class ExploreFragment extends Page {
     }
     private void clearFilters(){
         boolean returnFocus=clearAction!=null&&clearAction.isAccessibilityFocused();
-        for(String key:new String[]{"category","free","price_range","location_filter","condition_filter"}){
+        for(String key:new String[]{"category","price_range","location_filter","condition_filter"}){
             memory.remove(key);
         }
         renderFilters();
@@ -204,18 +198,73 @@ public final class ExploreFragment extends Page {
                 layoutFilterChoices();
                 results();
             };
-            AlertDialog.Builder dialog=new AlertDialog.Builder(requireContext())
-                    .setTitle(title)
-                    .setSingleChoiceItems(labels,previous,(window,index)->{
-                        apply.accept(index);
-                        window.dismiss();
-                    })
-                    .setNegativeButton("Đóng",null);
-            if(previous>=0)dialog.setNeutralButton("Bỏ lọc",(window,which)->apply.accept(-1));
-            dialog.show();
+            showOptions(title,labels,previous,previous>=0,apply);
         });
         return control;
     }
+    private void showOptions(String title,String[] labels,int selected,boolean clearable,IntConsumer apply){
+        if(filterDialog!=null)return;
+        Dialog dialog=new Dialog(requireContext());
+        filterDialog=dialog;
+        dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
+        dialog.setTitle(title);
+        LinearLayout panel=col();
+        panel.setPadding(dp(18),dp(12),dp(18),dp(16));
+        LinearLayout heading=row();
+        weight(heading,text(title,18,R.color.sb_ink,true));
+        heading.addView(icon(R.drawable.sb_ic_close,getString(R.string.sb_filter_close),false,dialog::dismiss));
+        add(panel,heading,0);
+        LinearLayout options=col();
+        ScrollView scroll=new ScrollView(requireContext());
+        scroll.addView(options);
+        Consumer<String> filter=query->{
+            String term=search(query.trim());
+            options.removeAllViews();
+            for(int i=0;i<labels.length;i++){
+                if(!search(labels[i]).contains(term))continue;
+                int index=i;
+                boolean active=i==selected;
+                TextView option=text(labels[i],15,active?R.color.sb_accent:R.color.sb_ink,active);
+                option.setGravity(Gravity.CENTER_VERTICAL);
+                option.setMinHeight(dp(48));
+                option.setPaddingRelative(dp(14),dp(8),dp(14),dp(8));
+                option.setSelected(active);
+                click(option,active?R.drawable.sb_tint:0,dp(12),()->{
+                    dialog.dismiss();
+                    apply.accept(index);
+                });
+                add(options,option,3);
+            }
+            if(options.getChildCount()==0)add(options,meta(getString(R.string.sb_filter_no_results)),12);
+            scroll.scrollTo(0,0);
+        };
+        if(labels.length>=8){
+            EditText input=new androidx.appcompat.widget.AppCompatEditText(requireContext());
+            input.setSingleLine();
+            input.setHint(R.string.sb_filter_search);
+            input.setTextSize(15);
+            input.setTextColor(color(R.color.sb_ink));
+            input.setHintTextColor(color(R.color.sb_input_hint));
+            input.setBackgroundResource(R.drawable.sb_field_surface);
+            input.setPaddingRelative(dp(14),0,dp(14),0);
+            input.setMinHeight(dp(48));
+            add(panel,input,6);
+            watch(input,filter);
+        }
+        filter.accept("");
+        panel.addView(scroll,new LinearLayout.LayoutParams(-1,-2,1f));
+        if(clearable)add(panel,button(getString(R.string.sb_filter_reset),false,()->{
+            dialog.dismiss();
+            apply.accept(-1);
+        }),12);
+        dialog.setContentView(panel);
+        dialog.setOnDismissListener(ignored->filterDialog=null);
+        Window window=dialog.getWindow();
+        window.setBackgroundDrawable(shape(color(R.color.sb_paper),22));
+        window.setLayout(Math.min(dp(440),getResources().getDisplayMetrics().widthPixels-dp(32)),-2);
+        dialog.show();
+    }
+
     private void clickFilterControl(View control,Runnable action){
         click(control,R.drawable.sb_explore_sort,
                 getResources().getDimension(R.dimen.sb_explore_control_corner),action);
@@ -231,7 +280,7 @@ public final class ExploreFragment extends Page {
                 new int[]{color(R.color.sb_accent),color(R.color.sb_muted)}));
         option.setGravity(Gravity.CENTER);
         option.setMinHeight(dp(48));
-        option.setMinWidth(dp(48));
+        option.setMinWidth(dp(54));
         return option;
     }
     private void addCategoryOptions(ExploreCategoryStrip categories){
@@ -246,7 +295,7 @@ public final class ExploreFragment extends Page {
                 results();
             });
             option.setBackground(new InsetDrawable(option.getBackground(),0,inset,0,inset));
-            option.setPaddingRelative(dp(8),0,dp(8),0);
+            option.setPaddingRelative(dp(10),0,dp(10),0);
             categories.options.addView(option,new LinearLayout.LayoutParams(-2,-2));
         }
         categories.select(categories.options.getChildAt(memory.getInt("category")),false);
@@ -254,11 +303,11 @@ public final class ExploreFragment extends Page {
     private void results(){
         if(filterFeedback==null||frame==null)return;
         int c=memory.getInt("category"),order=memory.getInt("sort");
-        boolean grid=!memory.getBoolean("list"),free=memory.getBoolean("free");
+        boolean grid=!memory.getBoolean("list");
         int price=memory.getInt("price_range",-1),location=memory.getInt("location_filter",-1);
         int condition=memory.getInt("condition_filter",-1);
         List<Product> data=available(state,memory.getString("query","")).stream().filter(p->
-                (c==0||p.category.equals(CATEGORY[c]))&&(!free||p.rate==0)&&
+                (c==0||p.category.equals(CATEGORY[c]))&&
                 (price<0||PRICES[price].contains(p.rate))&&
                 (location<0||Location.fromAddress(p.location)==LOCATIONS[location])&&
                 (condition<0||Condition.fromStored(p.condition)==CONDITIONS[condition])).collect(Collectors.toList());
@@ -267,7 +316,7 @@ public final class ExploreFragment extends Page {
         else data.sort(Comparator.comparing((Product p)->p.posted).reversed());
         filterFeedback.removeAllViews();
         clearAction=null;
-        boolean filtered=c!=0||free||price>=0||location>=0||condition>=0;
+        boolean filtered=c!=0||price>=0||location>=0||condition>=0;
         if(filtered){
             LinearLayout filterStatus=row();
             weight(filterStatus,meta(data.size()+" kết quả"));
@@ -307,10 +356,10 @@ public final class ExploreFragment extends Page {
         sort.setMinHeight(dp(48));
         sort.setLines(2);
         sort.setEllipsize(TextUtils.TruncateAt.END);
-        clickFilterControl(sort,()->{
-            memory.putInt("sort",(memory.getInt("sort")+1)%ORDER.length);
+        clickFilterControl(sort,()->showOptions(getString(R.string.sb_filter_sort_title),ORDER,memory.getInt("sort"),false,index->{
+            memory.putInt("sort",index);
             results();
-        });
+        }));
         int padding=dp(8);
         sort.setPaddingRelative(padding,dp(4),padding,dp(4));
         int sortWidth=0;
@@ -352,6 +401,7 @@ public final class ExploreFragment extends Page {
     }
 
     @Override public void onDestroyView(){
+        if(filterDialog!=null)filterDialog.dismiss();
         filters=null;
         filterFeedback=null;
         allCategories=null;

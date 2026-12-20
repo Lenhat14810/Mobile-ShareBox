@@ -22,6 +22,8 @@ import androidx.appcompat.app.AlertDialog;
 import androidx.recyclerview.widget.LinearLayoutManager;
 
 import com.example.shareboxapp.R;
+import com.example.shareboxapp.ui.controllers.ChatController.ImageSend;
+import com.example.shareboxapp.ui.components.PageImageLoader;
 import com.example.shareboxapp.data.supabase.SupabaseDataRepository;
 import com.example.shareboxapp.data.supabase.SupabaseDataRepository.ChatHistory;
 import com.example.shareboxapp.data.supabase.SupabaseDataRepository.ChatImageSource;
@@ -49,6 +51,7 @@ public final class BoxChatFragment extends ConversationPage {
     private LinearLayout preview, replyBar;
     private int replySet;
     private ChatHistory renderedHistory;
+    private int renderedRevision = -1;
     private String renderedAttachment;
     private String importingDraft;
     private boolean followNewMessage;
@@ -82,6 +85,14 @@ public final class BoxChatFragment extends ConversationPage {
         vm.openLiveChat(itemId());
         prepareAttachment();
         refresh();
+    }
+
+    @Override public void onResume(){
+        super.onResume();
+        if(args().getBoolean("requestRent")&&!memory.getBoolean("rentOpened")){
+            memory.putBoolean("rentOpened",true);
+            openRentAction();
+        }
     }
 
     @Override public void onStop(){
@@ -426,7 +437,11 @@ public final class BoxChatFragment extends ConversationPage {
             String caption=memory.getString("attachmentCaption",text);
             if(vm.sendChatImages(itemId(),memory.getString("attachmentId"),memory.getString("attachmentType"),
                     caption,sources)){
-                memory.putString("attachmentCaption",caption);
+                // Ownership of the files transfers to the outbox until history confirms their UUID.
+                memory.remove("attachmentCacheId");
+                clearAttachment();
+                input.setText("");
+                followNewMessage=true;
                 refreshLive();
             }
             return;
@@ -448,7 +463,7 @@ public final class BoxChatFragment extends ConversationPage {
         return options;
     }
 
-    private static Bitmap decodeImage(byte[] bytes,boolean managed){
+    private static Bitmap decodeImage(byte[] bytes,boolean managed,int edge){
         try{
             BitmapFactory.Options options=imageBounds(bytes);
             if(options.outWidth<=0||options.outHeight<=0)return null;
@@ -456,7 +471,7 @@ public final class BoxChatFragment extends ConversationPage {
             if(managed&&(longest>8192||(long)options.outWidth*options.outHeight>24_000_000))return null;
             options.inJustDecodeBounds=false;
             options.inSampleSize=1;
-            while(longest/options.inSampleSize>1024)options.inSampleSize*=2;
+            while(longest/(options.inSampleSize*2)>=edge)options.inSampleSize*=2;
             return BitmapFactory.decodeByteArray(bytes,0,bytes.length,options);
         }catch(IllegalArgumentException|OutOfMemoryError failedDecode){
             return null;
@@ -535,27 +550,12 @@ public final class BoxChatFragment extends ConversationPage {
     private void refreshLive(){
         String acknowledged=vm.acknowledgedMessage(itemId());
         String attempt=memory.getString("sendId");
-        String pending=memory.getString("attachmentId");
-        if(pending!=null&&vm.chatUploadExpired(itemId(),pending)){
-            // PT410 explicitly means no message was published. A fresh UUID can retry this selection.
-            pending=UUID.randomUUID().toString();
-            memory.putString("attachmentId",pending);
-            memory.remove("attachmentCaption");
-        }
-        boolean sent=(attempt!=null&&attempt.equals(acknowledged))||(pending!=null&&pending.equals(acknowledged));
-        if(sent)followNewMessage=true;
         if(attempt!=null&&attempt.equals(acknowledged)){
+            followNewMessage=true;
             if(value(liveComposer.messageInput).equals(memory.getString("sendText")))liveComposer.messageInput.setText("");
             memory.remove("sendId");
             memory.remove("sendText");
         }
-        if(pending!=null&&pending.equals(acknowledged)){
-            if(value(liveComposer.messageInput).equals(memory.getString("attachmentCaption",""))){
-                liveComposer.messageInput.setText("");
-            }
-            clearAttachment();
-        }
-
         boolean busy=vm.sendingChat(itemId());
         boolean preparing=memory.containsKey("importDraft");
         boolean importFailed=memory.getBoolean("attachmentImportFailed");
@@ -592,9 +592,12 @@ public final class BoxChatFragment extends ConversationPage {
         pageLoading(vm.updatingInbox() || (history==null&&error==0));
         older.setVisibility(history!=null&&history.hasOlder?View.VISIBLE:View.GONE);
         older.setEnabled(!vm.loadingChatHistory(itemId()));
-        if(history!=null&&history==renderedHistory)return;
+        if(history!=null&&history==renderedHistory&&renderedRevision==vm.imageRevision())return;
+        renderedRevision=vm.imageRevision();
+        List<ImageSend> pendingImages=vm.pendingImages(itemId());
+        List<ChatMessage> messages=history==null?Collections.emptyList():history.messages;
         frame.content.removeAllViews();
-        if(history==null||history.messages.isEmpty()){
+        if(messages.isEmpty()&&pendingImages.isEmpty()){
             frame.items.setVisibility(View.GONE);
             frame.items.setAdapter(null);
             frame.scroll.setVisibility(View.VISIBLE);
@@ -606,7 +609,7 @@ public final class BoxChatFragment extends ConversationPage {
 
         ChatHistory previous=renderedHistory;
         boolean prepended=previous!=null&&!previous.messages.isEmpty()
-                &&!history.messages.get(0).id.equals(previous.messages.get(0).id);
+                &&!messages.isEmpty()&&!messages.get(0).id.equals(previous.messages.get(0).id);
         boolean follow=followNewMessage||previous==null||previous.messages.isEmpty()||(!prepended&&!frame.items.canScrollVertically(1));
         int first=-1,offset=0;
         if(!follow&&frame.items.getLayoutManager() instanceof LinearLayoutManager){
@@ -618,20 +621,52 @@ public final class BoxChatFragment extends ConversationPage {
             }
         }
         renderedHistory=history;
-        pageList(history.messages,1,this::messageBubble);
+        List<Object> timeline=new ArrayList<>(messages);
+        timeline.addAll(pendingImages);
+        pageList(timeline,1,item->item instanceof ImageSend
+                ? outgoingImage((ImageSend)item) : messageBubble((ChatMessage)item));
         if(follow){
             followNewMessage=false;
-            scrollLatest(history.messages.size());
+            scrollLatest(timeline.size());
         }
         else if(first>=0&&first<previous.messages.size()){
             String anchor=previous.messages.get(first).id;
-            for(int i=0;i<history.messages.size();i++){
-                if(anchor.equals(history.messages.get(i).id)){
+            for(int i=0;i<messages.size();i++){
+                if(anchor.equals(messages.get(i).id)){
                     ((LinearLayoutManager)frame.items.getLayoutManager()).scrollToPositionWithOffset(i,offset);
                     break;
                 }
             }
         }
+    }
+
+    private View outgoingImage(ImageSend send){
+        LinearLayout line=col();
+        line.setGravity(Gravity.END);
+        LinearLayout group=col();
+        line.addView(group,new LinearLayout.LayoutParams(dp(190),-2));
+        int position=0;
+        for(String uri:send.previews()){
+            ImageView picture=new ImageView(requireContext());
+            picture.setBackground(shape(color(R.color.sb_tint),14));
+            picture.setClipToOutline(true);
+            picture.setScaleType(ImageView.ScaleType.CENTER_CROP);
+            picture.setContentDescription(getString(R.string.sb_chat_image,++position));
+            LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,dp(156));
+            lp.topMargin=dp(4);
+            group.addView(picture,lp);
+            PageImageLoader.load(picture,uri,R.drawable.sb_image_loading);
+        }
+        if(!send.caption.isEmpty())add(group,body(send.caption),4);
+        if(send.failed){
+            TextView retry=button(getString(R.string.sb_chat_retry),false,()->vm.retryImages(itemId(),send));
+            Conversation thread=state.chats.get(itemId());
+            retry.setEnabled(thread!=null&&!thread.blocked());
+            add(group,retry,4);
+        }else if(send.sent){
+            add(group,meta(getString(R.string.sb_chat_image_sent)),4);
+        }else inlineLoading(group,4);
+        return line;
     }
 
     private View messageBubble(ChatMessage message){
@@ -685,15 +720,13 @@ public final class BoxChatFragment extends ConversationPage {
 
     private View attachmentView(ChatMessage message,int position,boolean mine){
         LinearLayout imagePanel=col();
-        imagePanel.setPadding(dp(6),dp(6),dp(6),dp(6));
         imagePanel.setBackground(bubbleShape(mine));
+        imagePanel.setClipToOutline(true);
         imagePanel.setElevation(dp(1));
 
         ImageView picture=new ImageView(requireContext());
         picture.setAdjustViewBounds(true);
-        picture.setScaleType(ImageView.ScaleType.FIT_CENTER);
-        picture.setClipToOutline(true);
-        picture.setBackground(shape(0x10000000,12));
+        picture.setScaleType(ImageView.ScaleType.CENTER_CROP);
 
         int description=R.string.sb_chat_image;
         if("QR".equals(message.type)){
@@ -702,6 +735,8 @@ public final class BoxChatFragment extends ConversationPage {
             description=R.string.sb_chat_receipt_image;
         }
         picture.setContentDescription(getString(description,position+1));
+        picture.setImageResource(R.drawable.sb_image_loading);
+        picture.setMinimumHeight(dp(96));
         picture.setMaxHeight(dp(220));
         imagePanel.addView(picture,new LinearLayout.LayoutParams(dp(190),-2));
 
@@ -729,7 +764,8 @@ public final class BoxChatFragment extends ConversationPage {
         String key=message.id+":"+position;
         Bitmap cached=images.get(key);
         if(cached!=null){showAttachment(message,picture,cached);return;}
-        vm.loadChatImage(itemId(),message,position,bytes->decodeImage(bytes,!message.hasLegacyImage()),(bitmap,error)->{
+        int edge=Math.max(dp(220),picture.getWidth());
+        vm.loadChatImage(itemId(),message,position,bytes->decodeImage(bytes,!message.hasLegacyImage(),edge),(bitmap,error)->{
             if(!picture.isAttachedToWindow())return;
             if(bitmap!=null){
                 images.put(key,bitmap);
@@ -745,6 +781,7 @@ public final class BoxChatFragment extends ConversationPage {
     }
 
     private void showAttachment(ChatMessage message,ImageView picture,Bitmap bitmap){
+        picture.setMinimumHeight(0);
         picture.setImageBitmap(bitmap);
         picture.setOnClickListener(view->{
             ImageView full=new ImageView(requireContext());

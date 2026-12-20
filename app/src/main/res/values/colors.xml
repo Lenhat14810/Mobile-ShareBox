@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <color name="sb_input_hint">#94A3B8</color>
     <color name="white">#FFFFFFFF</color>
     <color name="sb_nav_create_deep">#1943A7</color>
     <color name="sb_nav_create_bright">#3D72E9</color>
@@ -12,6 +13,7 @@
     <color name="sb_splash_track">#40FFFFFF</color>
     <color name="sb_auth_header_hint">#E6EEFF</color>
     <color name="sb_gallery_overlay">#D9FFFFFF</color>
+    <color name="sb_gallery_arrow">#162132</color>
     <color name="sb_gallery_border">#1A0F172A</color>
     <color name="sb_favorite_selected">#EA5578</color>
     <color name="sb_glow_center">#803B82F6</color>

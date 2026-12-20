@@ -10,7 +10,7 @@
         android:layout_height="wrap_content" android:layout_weight="1" android:minHeight="@dimen/sb_touch_target" android:singleLine="true"
         android:imeOptions="actionSend" android:inputType="textCapSentences" android:background="@drawable/sb_tint"
         android:paddingHorizontal="12dp" android:textSize="14sp" android:textColor="@color/sb_ink"
-        android:textColorHint="@color/sb_muted" android:hint="@string/sb_message_hint"/>
+        android:textColorHint="@color/sb_input_hint" android:hint="@string/sb_message_hint"/>
     <ImageButton android:id="@+id/send_message" android:layout_width="@dimen/sb_touch_target" android:layout_height="@dimen/sb_touch_target" android:layout_marginStart="5dp"
         android:src="@drawable/sb_ic_send" app:tint="@android:color/white" android:background="@drawable/sb_fab"
         android:contentDescription="@string/sb_send"/>

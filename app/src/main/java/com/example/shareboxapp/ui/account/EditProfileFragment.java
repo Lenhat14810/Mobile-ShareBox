@@ -63,7 +63,7 @@ public final class EditProfileFragment extends AccountPage {
         hint.setGravity(Gravity.CENTER);
         add(frame.content,hint,10);
 
-        EditText name=field(frame.content,getString(R.string.sb_edit_name),"",memory.getString("name",saved.name),
+        EditText name=field(frame.content,getString(R.string.sb_edit_name),getString(R.string.sb_edit_placeholder),memory.getString("name",saved.name),
                 InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_CAP_WORDS,1);
         EditText email=field(frame.content,getString(R.string.sb_edit_email),"",saved.email,InputType.TYPE_CLASS_TEXT,1);
         email.setKeyListener(null);
@@ -80,6 +80,8 @@ public final class EditProfileFragment extends AccountPage {
                 InputType.TYPE_CLASS_TEXT,1);
         EditText bio=field(frame.content,getString(R.string.sb_edit_bio),getString(R.string.sb_edit_placeholder),memory.getString("bio",saved.bio),
                 InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_MULTI_LINE,3);
+        int profileHintColor=color(R.color.sb_input_hint);
+        for(EditText input:new EditText[]{name,phone,area,bio})input.setHintTextColor(profileHintColor);
         bio.setFilters(new InputFilter[]{new InputFilter.LengthFilter(150)});
         TextView remaining=meta(getString(R.string.sb_bio_length,bio.length()));
         remaining.setGravity(Gravity.END);

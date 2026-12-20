@@ -12,6 +12,10 @@ import com.example.shareboxapp.data.Models.Art;
 import com.example.shareboxapp.data.Models.Product;
 import com.example.shareboxapp.data.supabase.api.StorageApi;
 import java.io.InputStream;
+import java.io.File;
+import java.nio.file.Files;
+import java.util.Arrays;
+import java.util.Comparator;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -54,8 +58,10 @@ public final class PageImageLoader {
     private static final class Photo {
         final String url;
         final Bitmap bitmap;
+        final int size;
 
-        Photo(String url, Bitmap bitmap) {
+        Photo(String url, Bitmap bitmap, int size) {
+            this.size = size;
             this.url = url;
             this.bitmap = bitmap;
         }
@@ -88,7 +94,10 @@ public final class PageImageLoader {
         target.setTag(source);
         Bitmap cached = AVATARS.get(source);
         if (cached != null) target.setImageBitmap(cached);
-        else decode(target, source, null, true);
+        else {
+            if (target.getDrawable() == null) target.setImageResource(R.drawable.sb_image_loading);
+            decode(target, source, null, true);
+        }
     }
 
     public static void loadProduct(ImageView target, String source, Art art) {
@@ -104,26 +113,36 @@ public final class PageImageLoader {
         }
         target.setBackground(null);
         String path = StorageApi.cachedGalleryPath(source);
-        boolean same = source.equals(target.getTag());
         target.setTag(source);
         Photo photo = path == null ? null : PHOTOS.get(path);
-        if (photo != null && photo.url.equals(source)) {
-            target.setImageBitmap(photo.bitmap);
-            return;
-        }
-        if (same && target.getDrawable() != null) return;
-        target.setImageDrawable(null);
+        if (photo != null && photo.url.equals(source)) target.setImageBitmap(photo.bitmap);
+        else target.setImageResource(R.drawable.sb_image_loading);
         decode(target, source, path, false);
     }
 
     public static void load(ImageView target, String source, int fallback) {
         target.setTag(source);
-        target.setImageResource(fallback);
+        target.setImageResource(source != null && source.startsWith("https://") ? R.drawable.sb_image_loading : fallback);
         if (source == null || source.isEmpty()) return;
         decode(target, source, null, false);
     }
 
     private static void decode(ImageView target, String source, String path, boolean avatar) {
+        target.post(() -> {
+            if (!source.equals(target.getTag())) return;
+            int size = Math.max(target.getWidth(), target.getHeight());
+            if (size < 2) size = avatar ? 192 : target.getResources().getDisplayMetrics().widthPixels;
+            int limit = avatar ? 256 : Math.min(1600, size);
+            Photo cached = path == null ? null : PHOTOS.get(path);
+            if (cached != null && cached.url.equals(source) && cached.size >= limit) {
+                target.setImageBitmap(cached.bitmap);
+                return;
+            }
+            decodeSized(target, source, path, avatar, limit);
+        });
+    }
+
+    private static void decodeSized(ImageView target, String source, String path, boolean avatar, int limit) {
         int generation = avatarGeneration;
         Context ctx = target.getContext().getApplicationContext();
         IMAGES.execute(() -> {
@@ -131,12 +150,13 @@ public final class PageImageLoader {
             try {
                 Uri uri = Uri.parse(source);
                 if ("https".equals(uri.getScheme())) {
-                    byte[] image = StorageApi.downloadImage(source);
+                    byte[] image = cachedBytes(ctx, source, path);
                     if (image != null) {
                         BitmapFactory.Options options = new BitmapFactory.Options();
                         options.inJustDecodeBounds = true;
                         BitmapFactory.decodeByteArray(image, 0, image.length, options);
-                        options.inSampleSize = Math.max(1, Math.max(options.outWidth, options.outHeight) / 1000);
+                        int longest = Math.max(options.outWidth, options.outHeight);
+                        options.inSampleSize = Math.max(1, Integer.highestOneBit(longest / limit));
                         options.inJustDecodeBounds = false;
                         result = BitmapFactory.decodeByteArray(image, 0, image.length, options);
                     }
@@ -146,7 +166,7 @@ public final class PageImageLoader {
                         (decoder, info, d) -> {
                             decoder.setAllocator(ImageDecoder.ALLOCATOR_SOFTWARE);
                             decoder.setTargetSampleSize(Math.max(1,
-                                Math.max(info.getSize().getWidth(), info.getSize().getHeight()) / 1000));
+                                Math.max(info.getSize().getWidth(), info.getSize().getHeight()) / limit));
                         });
                 } else {
                     BitmapFactory.Options options = new BitmapFactory.Options();
@@ -156,13 +176,23 @@ public final class PageImageLoader {
                     }
                 }
             } catch (Exception ignored) { /* Giữ ảnh minh họa mặc định khi URI không truy cập được */ }
+            if (result != null && !avatar) {
+                float scale = (float)limit / Math.max(result.getWidth(), result.getHeight());
+                if (scale < 1) result = Bitmap.createScaledBitmap(result,
+                        Math.max(1, Math.round(result.getWidth()*scale)),
+                        Math.max(1, Math.round(result.getHeight()*scale)), true);
+            }
             if (avatar && result != null) {
                 int size = Math.min(256, Math.min(result.getWidth(), result.getHeight()));
                 result = android.media.ThumbnailUtils.extractThumbnail(result, size, size);
             }
             final Bitmap bitmap = result;
             if (bitmap != null && path != null && path.equals(StorageApi.cachedGalleryPath(source))) {
-                PHOTOS.put(path, new Photo(source, bitmap));
+                synchronized (PHOTOS) {
+                    Photo current = PHOTOS.get(path);
+                    if (current == null || !current.url.equals(source) || current.size < limit)
+                        PHOTOS.put(path, new Photo(source, bitmap, limit));
+                }
             }
             target.post(() -> {
                 if (avatar && generation != avatarGeneration) return;
@@ -172,5 +202,43 @@ public final class PageImageLoader {
                 }
             });
         });
+    }
+
+    // Only reuse signed media after the Storage layer confirms the current URL.
+    private static byte[] cachedBytes(Context ctx, String source, String path) throws Exception {
+        if (path == null && !Uri.parse(source).getPath().startsWith("/storage/v1/object/public/"))
+            return StorageApi.downloadImage(source);
+        if (path != null && !path.equals(StorageApi.cachedGalleryPath(source))) return null;
+        File dir = new File(ctx.getCacheDir(), "sharebox-images");
+        String key = okio.ByteString.encodeUtf8(source).sha256().hex();
+        File entry = new File(dir, key);
+        long now = System.currentTimeMillis();
+        if (entry.isFile() && entry.length() > 0 && entry.length() <= 8000000
+                && now - entry.lastModified() < 3600000L) {
+            try { return Files.readAllBytes(entry.toPath()); }
+            catch (java.io.IOException evicted) { /* Android can reclaim the cache. */ }
+        }
+        byte[] bytes = StorageApi.downloadImage(source);
+        if (bytes == null) return null;
+        synchronized (PageImageLoader.class) {
+            try {
+                if (!dir.isDirectory() && !dir.mkdirs()) return bytes;
+                File temp = File.createTempFile("img", ".part", dir);
+                try {
+                    Files.write(temp.toPath(), bytes);
+                    Files.move(temp.toPath(), entry.toPath(), java.nio.file.StandardCopyOption.ATOMIC_MOVE);
+                } finally { temp.delete(); }
+                File[] files = dir.listFiles();
+                if (files != null) {
+                    Arrays.sort(files, Comparator.comparingLong(File::lastModified).reversed());
+                    long used = 0;
+                    for (File f : files) {
+                        used += f.length();
+                        if (used > 48L*1024*1024 || now - f.lastModified() >= 3600000L) f.delete();
+                    }
+                }
+            } catch (java.io.IOException ignored) { /* Cache writes are optional. */ }
+        }
+        return bytes;
     }
 }

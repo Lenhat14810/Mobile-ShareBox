@@ -190,7 +190,7 @@ public final class PageWidgets {
         input.setBackgroundColor(0x00000000);
         input.setHint(hint);
         input.setTextColor(color(R.color.sb_ink));
-        input.setHintTextColor(color(R.color.sb_muted));
+        input.setHintTextColor(color(R.color.sb_input_hint));
         input.setText(initial);
         input.setImeOptions(EditorInfo.IME_ACTION_SEARCH);
 

@@ -2,11 +2,17 @@
   <style name="Theme.Sharebox" parent="Theme.Sharebox.Base"/>
   <style name="Theme.Sharebox.Base" parent="Theme.AppCompat.DayNight.NoActionBar">
     <item name="colorAccent">@color/sb_accent</item>
+    <item name="android:textColorHint">@color/sb_input_hint</item>
+    <item name="editTextStyle">@style/SbEditText</item>
+    <item name="android:editTextStyle">@style/SbEditText</item>
     <item name="android:windowBackground">@color/sb_canvas</item>
     <item name="android:statusBarColor">@color/sb_canvas</item>
     <item name="android:navigationBarColor">@color/sb_paper</item>
     <item name="android:fontFamily">sans</item>
     <item name="android:windowLightStatusBar">true</item>
+  </style>
+  <style name="SbEditText" parent="Widget.AppCompat.EditText">
+    <item name="android:textColorHint">@color/sb_input_hint</item>
   </style>
   <style name="SbText">
     <item name="android:textColor">@color/sb_ink</item>

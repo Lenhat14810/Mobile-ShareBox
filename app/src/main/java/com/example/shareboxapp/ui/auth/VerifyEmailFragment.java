@@ -11,6 +11,7 @@ import com.example.shareboxapp.ui.SupabaseSessionViewModel;
 public final class VerifyEmailFragment extends Page {
     private OnBackPressedCallback returnToLogin;
     private TextView verificationFeedback, resend, login;
+    private final ResendCooldown cooldown=new ResendCooldown();
 
     public VerifyEmailFragment(){super(R.layout.screen_auth);}
 
@@ -26,6 +27,7 @@ public final class VerifyEmailFragment extends Page {
     }
 
     @Override public void onDestroyView(){
+        cooldown.cancel();
         returnToLogin=null;
         verificationFeedback=resend=login=null;
         super.onDestroyView();
@@ -42,7 +44,8 @@ public final class VerifyEmailFragment extends Page {
         verificationFeedback.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         add(frame.content,verificationFeedback,0);
         add(frame.content,meta(getString(R.string.sb_auth_verify_instruction)),8);
-        resend=button(getString(R.string.sb_auth_verify_resend),true,host.authSession()::resendEmailVerification);
+        resend=button(getString(R.string.sb_auth_verify_resend),true,()->{});
+        cooldown.bind(resend,memory,R.string.sb_auth_verify_resend,session.email,host.authSession()::resendEmailVerification);
         addAction(frame.content,resend,14);
         login=button(getString(R.string.sb_auth_back_to_login),false,host.authSession()::leaveEmailWaiting);
         add(frame.content,login,8);
@@ -56,9 +59,8 @@ public final class VerifyEmailFragment extends Page {
             verificationFeedback.setText(message);
         }
         verificationFeedback.setTextColor(color(session.failure?R.color.sb_error:R.color.sb_ink));
-        resend.setText(session.emailRequestCoolingDown?R.string.sb_auth_verify_resend_wait:R.string.sb_auth_verify_resend);
         actionLoading(resend,session.busy);
-        resend.setEnabled(!session.busy&&!session.emailRequestCoolingDown);
+        cooldown.update(resend,session.busy||session.emailRequestCoolingDown);
         login.setEnabled(!session.busy);
     }
 }

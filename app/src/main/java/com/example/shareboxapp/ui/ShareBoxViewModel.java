@@ -140,8 +140,9 @@ public final class ShareBoxViewModel extends ViewModel {
     public boolean sendChatImages(int id, String messageId, String type, String caption, List<ChatImageSource> images) {
         return chatController.sendChatImages(id, messageId, type, caption, images);
     }
-    public int uploadedChatImages(int id) { return chatController.uploadedChatImages(id); }
-    public boolean chatUploadExpired(int id, String messageId) { return chatController.chatUploadExpired(id, messageId); }
+    public int imageRevision() { return chatController.imageRevision(); }
+    public List<ChatController.ImageSend> pendingImages(int id) { return chatController.pendingImages(id); }
+    public void retryImages(int id, ChatController.ImageSend send) { chatController.retryImages(id, send); }
     public void reconcileDiscardedDraft(int id, String messageId, Runnable cleared) {
         chatController.reconcileDiscardedDraft(id, messageId, cleared);
     }
@@ -231,6 +232,7 @@ public final class ShareBoxViewModel extends ViewModel {
         cloudChanged();
         auth.loadData(uid, token -> {
             source.submitRating(token, uid, rental, score, comment);
+            source.invalidateFeedback();
             return source.transactionRatings(token, rental);
         }, (rows, error) -> {
             if (source != data) return;

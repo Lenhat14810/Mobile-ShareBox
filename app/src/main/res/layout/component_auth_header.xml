@@ -5,7 +5,6 @@
     <LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content"
         android:orientation="horizontal" android:gravity="center_vertical">
         <ImageView android:layout_width="38dp" android:layout_height="38dp"
-            android:background="@drawable/sb_white" android:padding="2dp"
             android:src="@mipmap/ic_launcher" android:scaleType="fitCenter"
             android:contentDescription="@null" android:importantForAccessibility="no" />
         <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"

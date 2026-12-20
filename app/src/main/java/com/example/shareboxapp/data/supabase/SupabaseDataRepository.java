@@ -47,6 +47,7 @@ public final class SupabaseDataRepository {
         public final List<ProductReview> reviews = new ArrayList<>();
         public final double averageScore;
         public final long totalCount;
+        private final long loadedAt = android.os.SystemClock.elapsedRealtime();
         public UserRating ownerRating;
 
         ProductFeedback(JSONArray rows) throws Exception {
@@ -64,13 +65,27 @@ public final class SupabaseDataRepository {
         }
     }
 
+    private final android.util.LruCache<String, ProductFeedback> feedbackCache =
+            new android.util.LruCache<>(32);
+
+    public void invalidateFeedback() { feedbackCache.evictAll(); }
+
     public ProductFeedback feedback(String auth, String product, String owner) throws Exception {
+        ProductFeedback cached = feedbackCache.get(product);
+        if (cached != null && android.os.SystemClock.elapsedRealtime() - cached.loadedAt < 30000L)
+            return cached;
+        // The reviews RPC already joins reviewers. Fetch the optional owner fallback concurrently.
+        var reputation = java.util.concurrent.CompletableFuture.supplyAsync(() -> {
+            try {
+                JSONObject p = ProfileApi.chatProfiles(auth, Collections.singletonList(owner)).get(owner);
+                if (p != null && p.optInt("rating_count") > 0)
+                    return new UserRating(p.getDouble("rating_average"), p.getInt("rating_count"));
+            } catch (Exception unavailable) { /* Owner reputation is optional. */ }
+            return null;
+        });
         ProductFeedback result = new ProductFeedback(CatalogApi.publicReviews(auth, product));
-        if (result.reviews.isEmpty()) {
-            JSONObject profile = ProfileApi.chatProfiles(auth, Collections.singletonList(owner)).get(owner);
-            if (profile != null && profile.optInt("rating_count") > 0)
-                result.ownerRating = new UserRating(profile.getDouble("rating_average"), profile.getInt("rating_count"));
-        }
+        if (result.reviews.isEmpty()) result.ownerRating = reputation.get();
+        feedbackCache.put(product, result);
         return result;
     }
 
@@ -572,6 +587,8 @@ public final class SupabaseDataRepository {
     }
 
     public interface ChatImageSource {
+        void discard();
+        String previewUri();
         int size() throws java.io.IOException;
         ChatImageUpload read() throws java.io.IOException;
     }

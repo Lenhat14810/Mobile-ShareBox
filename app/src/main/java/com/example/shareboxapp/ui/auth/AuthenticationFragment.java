@@ -22,6 +22,7 @@ public final class AuthenticationFragment extends Page {
     private OnBackPressedCallback backToLogin;
     private SupabaseSessionViewModel.Stage renderedStage;
     private TextView authFeedback, authSubmit, authResend;
+    private final ResendCooldown cooldown=new ResendCooldown();
     private TextView googleButton, googleFeedback;
     private CancellationSignal googleRequest;
     private boolean registrationSubmit;
@@ -44,6 +45,7 @@ public final class AuthenticationFragment extends Page {
     @Override protected void render(){
         SupabaseSessionViewModel auth=host.authSession();
         renderedStage=auth.current().stage;
+        cooldown.cancel();
         authFeedback=authSubmit=authResend=null;
         clearGoogleRequest();
         googleButton=googleFeedback=null;
@@ -206,7 +208,9 @@ public final class AuthenticationFragment extends Page {
                 keyboardHide(code);
                 auth.verifyPasswordResetCode(otp);
             });
-            authResend=button(getString(R.string.sb_auth_recovery_resend),false,()->auth.requestPasswordReset(session.email));
+            authResend=button(getString(R.string.sb_auth_recovery_resend),false,()->{});
+            cooldown.bind(authResend,memory,R.string.sb_auth_recovery_resend,session.email,
+                    ()->auth.requestPasswordReset(session.email));
             add(frame.content,authResend,8);
         }else{
             EditText next=password(R.string.sb_auth_recovery_new_password);
@@ -256,7 +260,7 @@ public final class AuthenticationFragment extends Page {
             if(registrationSubmit)authSubmit.setText(session.emailRequestCoolingDown
                     ?R.string.sb_auth_register_wait:R.string.sb_auth_register);
         }
-        if(authResend!=null)authResend.setEnabled(!session.busy);
+        if(authResend!=null)cooldown.update(authResend,session.busy);
         if(googleButton!=null){
             actionLoading(googleButton,googleBusy);
             googleButton.setEnabled(!busy);
@@ -300,6 +304,7 @@ public final class AuthenticationFragment extends Page {
         refresh();
     }
     @Override public void onDestroyView(){
+        cooldown.cancel();
         backToLogin=null;
         observingSession=false;
         authFeedback=authSubmit=authResend=null;
