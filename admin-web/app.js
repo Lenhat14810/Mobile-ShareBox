@@ -14,19 +14,37 @@ const name = (d,role) => d[role+'_name']?.trim() || 'Người dùng ShareBox';
 const roleLabel = role => role === 'owner' ? 'Chủ đồ' : 'Người thuê';
 const ids = {table:new Set(),detail:new Set()};
 const size = 12;
+
 let cases = [], writable = false, page = 0, selected, action, saving = false;
 let epoch = 0, loading = false, loadingActivity = false, refreshTimer = null;
+
 function el(tag, text, style) {
     const node = document.createElement(tag);
     if (text != null) node.textContent = text;
     if (style) node.className = style;
     return node;
 }
+
+let rtTimer = null, stopRealtime = null;
+function startRealtime() {
+    stopRealtime?.();
+    stopRealtime = api.subscribe(() => {
+        clearTimeout(rtTimer);
+        rtTimer = setTimeout(() => {
+            if (!$('dashboard').hidden && !document.querySelector('dialog[open]') && !loading && !saving) {
+                refreshView();
+            }
+        }, 800);
+    });
+}
+
 function release(set) {
     for (const url of set) URL.revokeObjectURL(url);
     set.clear();
 }
+
 function badge(d) { return el('b',labels[d.status] || d.status,'pill '+d.status); }
+
 function errorText(error) {
     if (error.status === 401 || error.message === 'expired') return 'Phiên đã hết hạn. Vui lòng đăng nhập lại.';
     if (error.status === 403) return 'Không đủ quyền xử lý. Hãy kiểm tra tài khoản quản trị.';
@@ -37,6 +55,7 @@ function errorText(error) {
     if (error.status === 400) return 'Hãy kiểm tra ghi chú và hai khoản tiền cọc.';
     return 'Không xác nhận được kết quả. Hãy làm mới dữ liệu trước khi thử lại.';
 }
+
 function signOut(message='', explicit=false) {
     epoch++;
     clearInterval(refreshTimer);
@@ -71,10 +90,12 @@ function signOut(message='', explicit=false) {
     $('loginError').textContent = message;
     $('auth').reset();
 }
+
 function displayError(error, place) {
     if (error.status === 401 || error.message === 'expired' || error.message === 'admin_required') signOut(errorText(error));
     else $(place).textContent = errorText(error);
 }
+
 function updateRefreshButton() {
     const refresh = $('refresh');
     const active = loading || loadingActivity;
@@ -147,14 +168,17 @@ $('auth').onsubmit = async event => {
     }
 };
 $('logout').onclick = () => signOut('',true);
+
 function refreshView() {
     return view === 'activity' ? loadActivity() : reload();
 }
+
 function autoRefresh() {
     if ($('dashboard').hidden || !api.actor() || document.visibilityState !== 'visible'
         || document.querySelector('dialog[open]') || loading || saving || $('refresh').disabled) return;
     refreshView();
 }
+
 $('refresh').onclick = refreshView;
 const listingLabels = {PUBLISHED:'Đang hiển thị',HIDDEN:'Đã ẩn',DRAFT:'Bản nháp',DELETED:'Đã gỡ'};
 const activityLabels = {
@@ -235,6 +259,7 @@ function activityRow(item) {
 
 const titles = {overview:'Tổng quan',cases:'Xử lý tranh chấp',users:'Người dùng',products:'Sản phẩm',categories:'Danh mục',activity:'Nhật ký hoạt động'};
 let view = 'overview', users = null, products = null, categories = null;
+
 function tab(next, status='') {
     view = next;
     $('activityType').value = $('userState').value = $('targetType').value = '';
@@ -255,16 +280,25 @@ const targets = {USER:'Người dùng', PRODUCT:'Sản phẩm', CATEGORY:'Danh m
 for (const [value,label] of Object.entries(targets)) $('targetType').add(new Option(label,value));
 const fieldNames = {display_name:'Tên hiển thị', title:'Tên sản phẩm',daily_rate:'Giá thuê',
     deposit_amount:'Tiền cọc',category_id:'Danh mục'};
+
 function showEvent(item) {
     const details = item.details || {};
     const targetLabel = targets[item.target_type] || 'Đối tượng';
-    const targetInfo = item.title
-        ? `${targetLabel}: ${item.title}`
-        : `${targetLabel} · ${item.target_id || item.ref}`;
+    let targetInfo = '';
+    if (item.target_type === 'WEB_ADMIN') {
+        targetInfo = 'Đối tượng: ShareBox Web Admin';
+    } else if (item.title) {
+        targetInfo = `${targetLabel}: ${item.title}`;
+    } else if (item.target_type === 'USER') {
+        targetInfo = `Người dùng: ${item.actor_name || item.actor_email || 'Không xác định'}`;
+    } else {
+        targetInfo = targetLabel;
+    }
+
     const lines = [
         activityLabels[item.kind] || 'Hoạt động',
         date(item.occurred_at),
-        [item.actor_name, item.actor_email, item.admin_id].filter(Boolean).join(' · '),
+        [item.actor_name, item.actor_email].filter(Boolean).join(' · '),
         targetInfo
     ];
     if ((details.from != null || details.to != null) && details.from !== details.to)
@@ -293,6 +327,7 @@ const moderationErrors = {
     invalid_name:'Hãy nhập tên mới hợp lệ.',reason_required:'Vui lòng nhập lý do.',
     busy_account:'Tài khoản đang được xử lý. Hãy thử lại sau.'
 };
+
 function icon(name) {
     const ns='http://www.w3.org/2000/svg';
     const svg=document.createElementNS(ns,'svg');
@@ -307,10 +342,12 @@ function icon(name) {
 // A shared overlay stays outside the horizontally scrolling table.
 const tip=$('actionTip');
 let tipAnchor;
+
 function hideTip() {
     tipAnchor=null;
     tip.classList.remove('visible');
 }
+
 function showTip(button) {
     if (!button || button.disabled || tipAnchor===button) return;
     const rail=button.closest('aside');
@@ -349,6 +386,7 @@ const actionIcons = {
     PRODUCT_UPDATE:['edit','blue'],
     PRODUCT_HIDE:['hidden','amber'], PRODUCT_RESTORE:['eye','blue'], PRODUCT_DELETE:['trash','red']
 };
+
 function controls(type,item) {
     const box = el('div',null,'rowActions');
     function add(code,title) {
@@ -388,6 +426,7 @@ function controls(type,item) {
     }
     return box.childElementCount?box:el('small','—');
 }
+
 function categoryRow(item) {
     const row=el('tr');
     for (const value of [item.name,item.description || '—',item.uses,
@@ -397,8 +436,10 @@ function categoryRow(item) {
     }
     $('rows').append(row);
 }
+
 let change = null;
 $('addCategory').onclick = () => edit('CATEGORY',{},'CATEGORY_CREATE');
+
 function edit(type,item,code) {
     if (loading || saving) return;
     const form=$('manage'), fields=$('editFields');
@@ -445,6 +486,7 @@ function edit(type,item,code) {
     change={type,code,item};
     $('editor').showModal();
 }
+
 $('closeEditor').onclick = () => $('editor').close();
 $('editor').onclose = () => {
     change=null; $('editFields').replaceChildren(); $('editorTarget').textContent=''; $('editReason').value='';
@@ -538,6 +580,7 @@ async function picture(target, d, evidence, avatar=false) {
         if (evidence) target.append(el('small','Tệp không có sẵn hoặc bạn chưa được cấp quyền đọc.'));
     }
 }
+
 function render() {
     hideTip();
     const overview = view === 'overview', isUser = view === 'users', isProduct = view === 'products';
@@ -633,6 +676,7 @@ function render() {
     $('prev').disabled = page===0;
     $('next').disabled = start+size>=filtered.length;
 }
+
 function showDetail(d) {
     selected = d;
     const box = $('summary');
@@ -697,6 +741,7 @@ $('zoom').onclose = () => $('photo').removeAttribute('src');
 $('cancel').onclick = () => $('confirm').close();
 $('confirm').oncancel = e => { if(saving) e.preventDefault(); };
 $('confirm').onclose = () => { $('decisionNote').textContent=''; $('ruling').reset(); };
+
 function confirmAction(next) {
     if (!selected || saving || !writable || !pending(selected)) return;
     if (!$('note').value.trim()) {
@@ -722,6 +767,7 @@ function confirmAction(next) {
 $('review').onclick = () => confirmAction('UNDER_REVIEW');
 $('reject').onclick = () => confirmAction('REJECTED');
 $('decision').onsubmit = e => {e.preventDefault();confirmAction('RESOLVED');};
+
 function amount(id) {
     const value = $(id).value;
     return /^[0-9]{1,10}$/.test(value) ? Number(value) : NaN;
@@ -820,6 +866,7 @@ function resetForm(form) {
         button.setAttribute('aria-pressed','false');
     }
 }
+
 function passwordError(value) {
     if (Array.from(value).length < 8) return 'Mật khẩu cần ít nhất 8 ký tự.';
     if (!/[A-Z]/.test(value)) return 'Mật khẩu cần ít nhất một chữ hoa (A-Z).';
@@ -837,12 +884,14 @@ function stopCooldown() {
     $('resend').textContent = 'Gửi lại mã';
     $('resend').disabled = $('reset').getAttribute('aria-busy') === 'true';
 }
+
 function tickCooldown() {
     const seconds = Math.ceil((resendUntil - Date.now()) / 1000);
     if (seconds <= 0) return stopCooldown();
     $('resend').disabled = true;
     $('resend').textContent = 'Gửi lại mã ('+seconds+'s)';
 }
+
 function startCooldown() {
     stopCooldown();
     resendUntil = Date.now() + 60000;
@@ -883,6 +932,7 @@ function showAuth(id) {
     }
     for (const field of ['loginError','requestFeedback','resetError','resetAccount']) $(field).textContent = '';
 }
+
 function showReset(email, needsCode) {
     showAuth('reset');
     if (needsCode) {
@@ -904,6 +954,7 @@ $('anotherCode').onclick = () => {
     showAuth('requestReset');
     $('requestReset').elements.email.focus();
 };
+
 function busy(form,on) {
     form.setAttribute('aria-busy',String(on));
     for (const control of form.querySelectorAll('button,input')) control.disabled = on;
@@ -912,6 +963,7 @@ function busy(form,on) {
     button.dataset.title ||= button.textContent;
     button.textContent = on ? 'Đang xử lý…' : button.dataset.title;
 }
+
 function authError(error) {
     if (error.message === 'invalid_code') return 'Mã xác minh không đúng hoặc đã hết hạn. Hãy kiểm tra mã hoặc yêu cầu mã mới.';
     if (error.message === 'admin_required') return 'Chỉ quản trị viên đang hoạt động mới có thể đặt lại mật khẩu tại đây.';

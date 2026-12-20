@@ -247,3 +247,12 @@ export async function avatar(user) {
     if (!['image/jpeg','image/png'].includes(file.type)) throw Error('format');
     return file;
 }
+
+export function subscribe(onChange) {
+    const channel = client.channel('admin-web-sync');
+    for (const table of ['disputes', 'dispute_evidences', 'transactions', 'products', 'profiles', 'categories']) {
+        channel.on('postgres_changes', { event: '*', schema: 'public', table }, () => onChange(table));
+    }
+    channel.subscribe();
+    return () => client.removeChannel(channel);
+}
