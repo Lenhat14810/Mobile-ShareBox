@@ -23,6 +23,56 @@ abstract class ConversationPage extends Page {
         return shape;
     }
 
+    protected View typingBubble(){
+        LinearLayout row=row();
+        row.setGravity(Gravity.START);
+        LinearLayout dots=new LinearLayout(requireContext()){
+            private android.animation.ValueAnimator wave;
+            private void startWave(){
+                if(wave!=null||!android.animation.ValueAnimator.areAnimatorsEnabled())return;
+                android.animation.ValueAnimator animation=android.animation.ValueAnimator.ofFloat(0f,1f);
+                wave=animation;
+                animation.setRepeatCount(android.animation.ValueAnimator.INFINITE);
+                animation.setDuration(1050);
+                animation.setInterpolator(new android.view.animation.LinearInterpolator());
+                animation.addUpdateListener(a->{
+                    for(int i=0;i<getChildCount();i++){
+                        double rise=Math.max(0,Math.sin(2*Math.PI*((float)a.getAnimatedValue()-i*.16)));
+                        getChildAt(i).setTranslationY((float)(-dp(4)*rise));
+                        getChildAt(i).setAlpha(.5f+.5f*(float)rise);
+                    }
+                });
+                animation.start();
+            }
+            private void stopWave(){
+                if(wave!=null)wave.cancel();
+                wave=null;
+            }
+            @Override public void onVisibilityAggregated(boolean visible){
+                super.onVisibilityAggregated(visible);
+                if(visible)startWave();
+                else stopWave();
+            }
+            @Override protected void onDetachedFromWindow(){
+                stopWave();
+                super.onDetachedFromWindow();
+            }
+        };
+        dots.setClipToPadding(false);
+        dots.setContentDescription(getString(R.string.sb_typing));
+        dots.setBackground(bubbleShape(false));
+        dots.setPadding(dp(12),dp(15),dp(12),dp(12));
+        for(int i=0;i<3;i++){
+            View dot=new View(requireContext());
+            dot.setBackground(shape(color(R.color.sb_accent),8));
+            LinearLayout.LayoutParams size=new LinearLayout.LayoutParams(dp(7),dp(7));
+            size.setMarginStart(i==0?0:dp(5));
+            dots.addView(dot,size);
+        }
+        row.addView(dots,new LinearLayout.LayoutParams(-2,-2));
+        return row;
+    }
+
     protected View bubble(Message message){
         LinearLayout outside=col();
         outside.setGravity(message.mine?Gravity.END:Gravity.START);

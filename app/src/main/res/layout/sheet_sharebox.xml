@@ -1,0 +1,14 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="wrap_content"
+    android:orientation="vertical" android:background="@drawable/sb_sheet_surface">
+    <View android:layout_width="42dp" android:layout_height="4dp"
+        android:layout_gravity="center_horizontal" android:layout_marginVertical="12dp"
+        android:background="@drawable/sb_sheet_handle" android:importantForAccessibility="no" />
+    <androidx.core.widget.NestedScrollView
+        android:id="@+id/sheet_scroll" android:layout_width="match_parent"
+        android:layout_height="wrap_content" android:clipToPadding="false">
+        <LinearLayout android:id="@+id/sheet_body" android:layout_width="match_parent"
+            android:layout_height="wrap_content" android:orientation="vertical"
+            android:paddingHorizontal="18dp" android:paddingBottom="22dp" />
+    </androidx.core.widget.NestedScrollView>
+</LinearLayout>

@@ -299,8 +299,12 @@ public final class ProductDetailFragment extends Page {
         frameImage.addView(art, picture);
 
         // Nút Quay lại nổi rõ trên mọi nền ảnh
-        ImageButton backBtn = icon(R.drawable.sb_ic_back, getString(R.string.sb_detail_back), this::back);
-        backBtn.setBackground(overlayCircle());
+        View shade = new View(requireContext());
+        int surface = color(R.color.sb_gallery_overlay);
+        shade.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+                new int[]{surface, surface, android.graphics.Color.TRANSPARENT}));
+        frameImage.addView(shade, new FrameLayout.LayoutParams(-1, dp(96), Gravity.TOP));
+        ImageButton backBtn = backArrow();
         backBtn.setImageTintList(android.content.res.ColorStateList.valueOf(color(R.color.sb_gallery_arrow)));
         FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(dp(48), dp(48), Gravity.TOP | Gravity.START);
         lp.setMargins(dp(14), dp(12), 0, 0);

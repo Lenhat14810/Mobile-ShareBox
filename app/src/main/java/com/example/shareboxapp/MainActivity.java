@@ -44,6 +44,8 @@ public final class MainActivity extends AppCompatActivity {
     private SupabaseSessionViewModel authSession;
     private int current = R.id.splash, tab = R.id.home;
     private boolean keyboard;
+    private final androidx.lifecycle.MutableLiveData<Boolean> imeVisible = new androidx.lifecycle.MutableLiveData<>(false);
+    public androidx.lifecycle.LiveData<Boolean> imeVisible() { return imeVisible; }
     private String pendingNotice;
     private final androidx.activity.result.ActivityResultLauncher<String> notificationPermission =
             registerForActivityResult(new androidx.activity.result.contract.ActivityResultContracts.RequestPermission(),
@@ -111,6 +113,7 @@ public final class MainActivity extends AppCompatActivity {
             var bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout());
             var ime = insets.getInsets(WindowInsetsCompat.Type.ime());
             keyboard = insets.isVisible(WindowInsetsCompat.Type.ime());
+            if (imeVisible.getValue() != keyboard) imeVisible.setValue(keyboard);
             view.setPadding(bars.left, bars.top, bars.right, Math.max(bars.bottom, ime.bottom));
             chrome();
             return WindowInsetsCompat.CONSUMED;

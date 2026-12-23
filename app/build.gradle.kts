@@ -92,6 +92,7 @@ androidComponents.beforeVariants(androidComponents.selector().withBuildType("rel
 
 dependencies {
     implementation("androidx.appcompat:appcompat:1.7.0")
+    implementation("com.google.android.material:material:1.14.0")
     implementation("androidx.constraintlayout:constraintlayout:2.2.1")
     implementation("androidx.navigation:navigation-fragment:2.8.9")
     implementation("androidx.lifecycle:lifecycle-viewmodel:2.8.7")

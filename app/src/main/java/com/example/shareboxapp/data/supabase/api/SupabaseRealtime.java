@@ -25,6 +25,24 @@ public final class SupabaseRealtime {
     private final Consumer<Boolean> connectionChanged;
     private WebSocket socket;
     private String jwt;
+    private String typingTopic, typingJoinRef;
+    private boolean typingJoined, owner, composing;
+    private Consumer<Boolean> typingListener;
+    private static final long TYPING_PULSE_MS = 2_000;
+    private static final long TYPING_IDLE_MS = 2_300;
+    private static final long PEER_TIMEOUT_MS = 3_000;
+    private String localSender;
+    private boolean pulsePending;
+    private long nextPulseAt;
+    private final Runnable idle = () -> composing(false);
+    private final Runnable pulse = this::pulseTyping;
+    private final Runnable retryTyping = () -> {
+        if (socket == null || !this.joined || typingJoined || typingTopic == null) return;
+        try { joinTyping(); } catch (JSONException ignored) { /* Reconnect will rejoin. */ }
+    };
+    private final Runnable expire = () -> {
+        if (typingListener != null) typingListener.accept(false);
+    };
     private String joinRef;
     private String heartbeatRef;
     private boolean joined;
@@ -57,7 +75,11 @@ public final class SupabaseRealtime {
         this.connectionChanged=connectionChanged;
     }
 
-    public void authenticate(String authorization,String conversationId){
+    public void authenticate(String authorization,String conversationId,String uid,boolean isOwner,Consumer<Boolean> listener){
+        localSender=uid;
+        owner=isOwner;
+        typingListener=listener;
+        typingTopic="realtime:sharebox-typing:"+conversationId;
         authenticate(authorization,"INSERT","messages","conversation_id=eq."+conversationId);
     }
 
@@ -128,12 +150,15 @@ public final class SupabaseRealtime {
                         if("phoenix".equals(topic)&&"phx_reply".equals(kind)&&replyRef.equals(heartbeatRef)){
                             heartbeatRef=null;
                             main.removeCallbacks(timeout);
+                        }else if(topic.equals(typingTopic)){
+                            typingEvent(kind,replyRef,data.getJSONObject("payload"));
                         }else if(TOPIC.equals(topic)){
                             if("phx_error".equals(kind)||"phx_close".equals(kind)){failed(active);return;}
                             if("phx_reply".equals(kind)){
                                 if(!"ok".equals(data.getJSONObject("payload").optString("status"))){failed(active);return;}
                                 if(!joined&&replyRef.equals(joinRef)){
                                     joined=true;
+                                    joinTyping();
                                     main.postDelayed(heartbeat,25_000);
                                     if(!subscribed){
                                         main.removeCallbacks(timeout);
@@ -153,6 +178,9 @@ public final class SupabaseRealtime {
                                 }
                             } else if (subscribed && "postgres_changes".equals(kind)) {
                                 JSONObject change = data.getJSONObject("payload").getJSONObject("data");
+                                if ("messages".equals(table) && "INSERT".equals(change.optString("type"))) {
+                                    onMessageInserted(change.optJSONObject("record"));
+                                }
                                 if ("notifications".equals(table) && !"INSERT".equals(change.optString("type"))) {
                                     main.removeCallbacks(reconcileNotifications);
                                     main.postDelayed(reconcileNotifications, 150);
@@ -177,8 +205,92 @@ public final class SupabaseRealtime {
         main.postDelayed(timeout,15_000);
     }
 
+    // Separate private join on the existing socket. Failure must not interrupt Postgres changes.
+    private void joinTyping() throws JSONException {
+        if(typingTopic==null)return;
+        main.removeCallbacks(retryTyping);
+        typingJoinRef=nextRef();
+        JSONObject config=new JSONObject().put("private",true)
+                .put("broadcast",new JSONObject().put("self",false).put("ack",false))
+                .put("presence",new JSONObject().put("enabled",false));
+        socket.send(event(typingTopic,"phx_join",new JSONObject().put("config",config)
+                .put("access_token",jwt),typingJoinRef));
+    }
+
+    private void typingEvent(String kind,String replyRef,JSONObject payload){
+        if("phx_reply".equals(kind)&&replyRef.equals(typingJoinRef)){
+            typingJoined="ok".equals(payload.optString("status"));
+            if(typingJoined && composing) { main.removeCallbacks(pulse); pulseTyping(); }
+        }else if("phx_error".equals(kind)||"phx_close".equals(kind)){
+            typingJoined=false;
+            hidePeerTyping();
+            main.removeCallbacks(retryTyping);
+            main.postDelayed(retryTyping, 2_000);
+        }else if(typingJoined&&"broadcast".equals(kind)&&"typing".equals(payload.optString("event"))){
+            JSONObject body=payload.optJSONObject("payload");
+            if(body==null||!Boolean.valueOf(!owner).equals(body.opt("owner")))return;
+            boolean active=Boolean.TRUE.equals(body.opt("active"));
+            main.removeCallbacks(expire);
+            typingListener.accept(active);
+            if(active)main.postDelayed(expire,PEER_TIMEOUT_MS);
+        }
+    }
+
+    private void onMessageInserted(JSONObject record) {
+        if (record == null) return;
+        String sender = record.optString("sender_id", "");
+        if (!sender.isEmpty() && !sender.equals(localSender) && !"SYSTEM".equals(record.optString("message_type"))) {
+            hidePeerTyping();
+        }
+    }
+
+    private void hidePeerTyping() {
+        main.removeCallbacks(expire);
+        expire.run();
+    }
+
+    public void composing(boolean active) {
+        main.removeCallbacks(idle);
+        if (!active) {
+            main.removeCallbacks(pulse);
+            pulsePending = false;
+            if (composing) sendTyping(false);
+            composing = false;
+            return;
+        }
+        // Keystrokes reset only the idle deadline, never postpone the heartbeat.
+        long delay = nextPulseAt - android.os.SystemClock.uptimeMillis();
+        if (!composing || delay <= 0) {
+            composing = true;
+            main.removeCallbacks(pulse);
+            pulseTyping();
+        } else if (!pulsePending) {
+            pulsePending = true;
+            main.postDelayed(pulse, delay);
+        }
+        main.postDelayed(idle, TYPING_IDLE_MS);
+    }
+
+    private void pulseTyping() {
+        pulsePending = false;
+        if (!composing) return;
+        nextPulseAt = android.os.SystemClock.uptimeMillis() + TYPING_PULSE_MS;
+        sendTyping(true);
+    }
+
+    private void sendTyping(boolean active){
+        if(!typingJoined||socket==null)return;
+        try{
+            JSONObject body=new JSONObject().put("owner",owner).put("active",active);
+            JSONObject payload=new JSONObject().put("type","broadcast").put("event","typing").put("payload",body);
+            socket.send(event(typingTopic,"broadcast",payload,nextRef()));
+        }catch(JSONException ignored){ /* Peer expiry clears a missed stop. */ }
+    }
+
     private void updateToken(){
         try{
+            if(typingJoined)socket.send(event(typingTopic,"access_token",new JSONObject().put("access_token",jwt),nextRef()));
+            else joinTyping();
             if(!socket.send(event(TOPIC,"access_token",new JSONObject().put("access_token",jwt),nextRef())))failed(socket);
         }catch(JSONException impossible){failed(socket);}
     }
@@ -189,6 +301,7 @@ public final class SupabaseRealtime {
         try{
             JSONObject message=new JSONObject().put("topic",topic).put("event",kind)
                     .put("payload",payload).put("ref",eventRef);
+            if(topic.equals(typingTopic))message.put("join_ref",typingJoinRef);
             if(TOPIC.equals(topic))message.put("join_ref",joinRef);
             return message.toString();
         }catch(JSONException error){throw new IllegalStateException(error);}
@@ -207,6 +320,14 @@ public final class SupabaseRealtime {
     }
 
     public void close(){
+        composing(false);
+        hidePeerTyping();
+        main.removeCallbacks(retryTyping);
+        localSender=null;
+        typingJoined=false;
+        typingTopic=null;
+        typingListener=null;
+        typingJoinRef=null;
         main.removeCallbacks(reconcileNotifications);
         main.removeCallbacks(heartbeat);
         main.removeCallbacks(timeout);

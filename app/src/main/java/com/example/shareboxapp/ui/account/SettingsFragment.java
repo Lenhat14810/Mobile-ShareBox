@@ -8,6 +8,7 @@ import android.widget.TextView;
 import androidx.appcompat.app.AlertDialog;
 import com.example.shareboxapp.R;
 import com.example.shareboxapp.BuildConfig;
+import com.example.shareboxapp.ui.components.ShareBoxSheet;
 import com.example.shareboxapp.ui.auth.PasswordValidator;
 import com.example.shareboxapp.ui.SupabaseSessionViewModel;
 import static com.example.shareboxapp.data.Models.*;
@@ -94,17 +95,43 @@ public final class SettingsFragment extends AccountPage {
     }
 
     private void help(){
-        String[] questions = {"Thuê hoặc mượn đồ", "Thanh toán và đặt cọc", "Bàn giao và hoàn trả"};
-        String[] answers = {
-                "Tìm sản phẩm, chat với chủ đồ và gửi yêu cầu khi đã thống nhất.",
-                EXTERNAL_PAYMENT,
-                "Hai bên cần xác nhận bàn giao và xác nhận trả đồ. Nếu không thống nhất, báo tranh chấp trong chi tiết giao dịch."
-        };
-        choose("Trung tâm trợ giúp", questions, i -> new AlertDialog.Builder(requireContext())
-                .setTitle(questions[i])
-                .setMessage(answers[i])
-                .setPositiveButton("Đóng", null)
-                .show());
+        ShareBoxSheet sheet = new ShareBoxSheet(this, R.string.sb_help_title);
+        showTopics(sheet);
+        sheet.show();
+    }
+
+    private void showTopics(ShareBoxSheet sheet){
+        sheet.clearPage(getString(R.string.sb_help_title));
+        LinearLayout content = sheet.body();
+        LinearLayout header = row();
+        weight(header, text(getString(R.string.sb_help_title), 21, R.color.sb_ink, true));
+        header.addView(icon(R.drawable.sb_ic_close, getString(R.string.sb_filter_close), false, sheet::dismiss));
+        add(content, header, 0);
+        topic(sheet, R.drawable.sb_ic_search, R.string.sb_help_rent, R.string.sb_help_rent_preview, R.string.sb_help_rent_detail);
+        topic(sheet, R.drawable.sb_ic_finance, R.string.sb_help_pay, R.string.sb_help_pay_preview, R.string.sb_help_pay_detail);
+        topic(sheet, R.drawable.sb_ic_package, R.string.sb_help_return, R.string.sb_help_return_preview, R.string.sb_help_return_detail);
+    }
+
+    private void topic(ShareBoxSheet sheet, int symbol, int label, int preview, int detail){
+        LinearLayout card = col();
+        card.setBackgroundResource(R.drawable.sb_card);
+        card.setPadding(dp(4), dp(9), dp(4), dp(9));
+        menu(card, symbol, getString(label), getString(preview), 0, false, () -> {
+            sheet.clearPage(getString(label));
+            LinearLayout header = row();
+            header.addView(icon(R.drawable.sb_ic_back, getString(R.string.sb_detail_back), false, () -> showTopics(sheet)));
+            weight(header, title(getString(label)));
+            add(sheet.body(), header, 0);
+            String answer = getString(detail);
+            if(label == R.string.sb_help_pay) answer = EXTERNAL_PAYMENT + "\n\n" + answer;
+            TextView article = text(answer, 15, R.color.sb_ink, false);
+            article.setLineSpacing(dp(5), 1);
+            article.setPadding(dp(14), dp(14), dp(14), dp(14));
+            article.setBackground(shape(color(R.color.sb_canvas), 16));
+            add(sheet.body(), article, 12);
+            add(sheet.body(), button(getString(R.string.sb_filter_close), true, sheet::dismiss), 18);
+        });
+        add(sheet.body(), card, 12);
     }
 
     private void changePassword(){

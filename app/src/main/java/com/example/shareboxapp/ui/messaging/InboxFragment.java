@@ -5,6 +5,7 @@ import android.view.Gravity;
 import android.view.View;
 import android.widget.*;
 import androidx.appcompat.app.AlertDialog;
+import com.google.android.material.bottomsheet.BottomSheetDialog;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.accessibility.AccessibilityNodeInfoCompat;
 import com.example.shareboxapp.R;
@@ -49,6 +50,7 @@ public final class InboxFragment extends Page {
         String q=search(memory.getString("query",""));
         boolean showBlocked=memory.getBoolean("show_blocked");
         List<Conversation> data=state.chats.values().stream()
+                .filter(c->c.preview!=null||vm.chatTransaction(c.id)!=null)
                 .filter(c->showBlocked?c.blockedByMe:!c.hiddenInInbox).filter(c->{
             Product p=state.product(c.productId);
             return search(c.name+" "+(p==null?"":p.name)).contains(q);
@@ -124,30 +126,69 @@ public final class InboxFragment extends Page {
         return panel;
     }
 
+    private BottomSheetDialog actions;
+
     private void showActions(Conversation conversation){
-        int blockLabel=conversation.blockedByMe?R.string.sb_chat_unblock:R.string.sb_chat_block;
-        String[] labels={getString(R.string.sb_chat_mark_read),getString(R.string.sb_chat_delete),getString(blockLabel)};
-        new AlertDialog.Builder(requireContext()).setTitle(conversation.name)
-                .setItems(labels,(dialog,index)->{
-                    switch(index){
-                        case 0:
-                            vm.updateChatInbox(conversation.id,ChatInboxAction.READ,R.string.sb_chat_mark_read_done);
-                            break;
-                        case 1:
-                            confirmAction(conversation,R.string.sb_chat_delete,R.string.sb_chat_delete_confirm,
-                                    ChatInboxAction.DELETE,R.string.sb_chat_delete_done);
-                            break;
-                        case 2:
-                            if(conversation.blockedByMe){
-                                confirmAction(conversation,R.string.sb_chat_unblock,R.string.sb_peer_unblock_confirm,
-                                        ChatInboxAction.UNBLOCK,R.string.sb_chat_unblock_done);
-                            }else{
-                                confirmAction(conversation,R.string.sb_chat_block,R.string.sb_chat_block_confirm,
-                                        ChatInboxAction.BLOCK,R.string.sb_chat_block_done);
-                            }
-                            break;
-                    }
-                }).setNegativeButton(android.R.string.cancel,null).show();
+        if(actions!=null)return;
+        BottomSheetDialog sheet=new BottomSheetDialog(requireContext());
+        actions=sheet;
+        LinearLayout body=col();
+        body.setPadding(dp(16),dp(10),dp(16),dp(20));
+        var surface=shape(color(R.color.sb_paper),0);
+        float r=dp(24);
+        surface.setCornerRadii(new float[]{r,r,r,r,0,0,0,0});
+        body.setBackground(surface);
+        View handle=new View(requireContext());
+        handle.setBackground(shape(color(R.color.sb_muted),4));
+        handle.setAlpha(.45f);
+        LinearLayout.LayoutParams grip=new LinearLayout.LayoutParams(dp(42),dp(4));
+        grip.gravity=Gravity.CENTER_HORIZONTAL;
+        body.addView(handle,grip);
+        LinearLayout header=row();
+        header.setPadding(dp(10),dp(18),dp(10),dp(12));
+        header.addView(portrait(conversation.initials,conversation.avatarUrl,46));
+        TextView name=title(conversation.name);
+        name.setPaddingRelative(dp(12),0,0,0);
+        ViewCompat.setAccessibilityHeading(name,true);
+        weight(header,name);
+        add(body,header,0);
+        option(body,sheet,R.drawable.sb_ic_mark_read,R.string.sb_chat_mark_read,R.color.sb_accent,
+                ()->vm.updateChatInbox(conversation.id,ChatInboxAction.READ,R.string.sb_chat_mark_read_done));
+        option(body,sheet,R.drawable.sb_ic_trash,R.string.sb_chat_delete,R.color.sb_error,
+                ()->confirmAction(conversation,R.string.sb_chat_delete,R.string.sb_chat_delete_confirm,
+                        ChatInboxAction.DELETE,R.string.sb_chat_delete_done));
+        boolean unblock=conversation.blockedByMe;
+        int label=unblock?R.string.sb_chat_unblock:R.string.sb_chat_block;
+        option(body,sheet,R.drawable.sb_ic_block,label,R.color.sb_ink,
+                ()->confirmAction(conversation,label,unblock?R.string.sb_peer_unblock_confirm:R.string.sb_chat_block_confirm,
+                        unblock?ChatInboxAction.UNBLOCK:ChatInboxAction.BLOCK,
+                        unblock?R.string.sb_chat_unblock_done:R.string.sb_chat_block_done));
+        sheet.setContentView(body);
+        View container=sheet.findViewById(com.google.android.material.R.id.design_bottom_sheet);
+        if(container!=null)container.post(()->{
+            if(actions==sheet)container.setBackgroundColor(android.graphics.Color.TRANSPARENT);
+        });
+        sheet.setCanceledOnTouchOutside(true);
+        sheet.setOnDismissListener(d->{if(actions==sheet)actions=null;});
+        sheet.show();
+    }
+
+    private void option(LinearLayout body,BottomSheetDialog sheet,int icon,int label,int tint,Runnable run){
+        TextView action=text(getString(label),16,tint==R.color.sb_error?tint:R.color.sb_ink,false);
+        action.setMinHeight(dp(56));
+        action.setGravity(Gravity.CENTER_VERTICAL);
+        action.setPaddingRelative(dp(14),dp(8),dp(14),dp(8));
+        action.setCompoundDrawablesRelativeWithIntrinsicBounds(icon,0,0,0);
+        androidx.core.widget.TextViewCompat.setCompoundDrawableTintList(action,android.content.res.ColorStateList.valueOf(color(tint)));
+        action.setCompoundDrawablePadding(dp(16));
+        click(action,0,dp(14),()->{sheet.dismiss();run.run();});
+        add(body,action,2);
+    }
+
+    @Override public void onDestroyView(){
+        if(actions!=null)actions.dismiss();
+        actions=null;
+        super.onDestroyView();
     }
 
     private void confirmAction(Conversation conversation,int label,int message,ChatInboxAction action,int success){

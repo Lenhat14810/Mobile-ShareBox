@@ -342,29 +342,8 @@ abstract class TransactionPage extends Page {
     }
 
     private void confirmReceipt(Rental rental, RentalProgress progress, Obligation item) {
-        LinearLayout form = panel();
-        add(form, body(getString(R.string.sb_pay_received, money(item.amount), getString(paymentLabel(item.type)))), 4);
-        add(form, meta(getString(R.string.sb_pay_method)), 8);
-        android.widget.RadioGroup methods = new android.widget.RadioGroup(requireContext());
-        for (int label : new int[]{R.string.sb_pay_cash, R.string.sb_pay_bank}) {
-            android.widget.RadioButton choice = new android.widget.RadioButton(requireContext());
-            choice.setText(label);
-            choice.setId(View.generateViewId());
-            choice.setMinHeight(dp(48));
-            methods.addView(choice);
-        }
-        add(form, methods, 4);
-        var note = field(form, getString(R.string.sb_pay_note), "", "", InputType.TYPE_CLASS_TEXT, 1);
-        note.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(500)});
-        AlertDialog dialog = new AlertDialog.Builder(requireContext()).setTitle(R.string.sb_pay_confirm)
-                .setView(form).setNegativeButton(android.R.string.cancel, null)
-                .setPositiveButton(R.string.sb_pay_confirm, (d, which) -> {
-                    String method = methods.getCheckedRadioButtonId() == methods.getChildAt(0).getId() ? "CASH" : "BANK_TRANSFER";
-                    vm.confirmPayment(rental.id, progress.version, item.remoteId, method, value(note));
-                }).show();
-        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(false);
-        methods.setOnCheckedChangeListener((group, checked) ->
-                dialog.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(checked != View.NO_ID));
+        PaymentReceiptSheet.show(this, money(item.amount), getString(paymentLabel(item.type)),
+                (method, note) -> vm.confirmPayment(rental.id, progress.version, item.remoteId, method, note));
     }
 
     private void settle(Rental rental, RentalProgress progress) {

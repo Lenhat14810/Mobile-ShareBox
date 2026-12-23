@@ -1,8 +1,6 @@
 package com.example.shareboxapp.ui.messaging;
 
 import android.view.Gravity;
-import android.widget.ScrollView;
-import java.time.YearMonth;
 import android.content.Context;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
@@ -36,10 +34,6 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
-import java.util.Locale;
-import java.time.LocalDate;
-import java.time.ZoneId;
-import java.time.format.DateTimeFormatter;
 import java.util.function.Consumer;
 
 import static com.example.shareboxapp.data.Models.*;
@@ -47,7 +41,11 @@ import static com.example.shareboxapp.data.Models.*;
 public final class BoxChatFragment extends ConversationPage {
     private ComponentComposerBinding liveComposer;
     private View sendProgress;
-    private TextView peerAction, peerRating, historyStatus, historyRetry, older, sending, transaction;
+    private android.app.Dialog viewer;
+    private View peerAction, productHeader;
+    private View peerTyping;
+    private boolean observing, editing;
+    private TextView peerRating, historyStatus, historyRetry, older, sending, transaction;
     private LinearLayout preview, replyBar;
     private int replySet;
     private ChatHistory renderedHistory;
@@ -89,10 +87,17 @@ public final class BoxChatFragment extends ConversationPage {
 
     @Override public void onResume(){
         super.onResume();
-        if(args().getBoolean("requestRent")&&!memory.getBoolean("rentOpened")){
-            memory.putBoolean("rentOpened",true);
+        View origin = getView();
+        Runnable ready = () -> {
+            if (getView() != origin || !isResumed() || !args().getBoolean("requestRent")
+                    || memory.getBoolean("rentOpened")) return;
+            memory.putBoolean("rentOpened", true);
             openRentAction();
-        }
+        };
+        // Recheck after returning from cancellation or entering via Product Detail.
+        if (vm.chatTransaction(itemId()) != null && !vm.chatOwner(itemId()))
+            vm.refreshChatRental(ready);
+        else ready.run();
     }
 
     @Override public void onStop(){
@@ -127,8 +132,8 @@ public final class BoxChatFragment extends ConversationPage {
         LinearLayout peer=row();
         peerRating=meta("");
         weight(peer,peerRating);
-        peerAction=button(getString(R.string.sb_chat_block),false,this::confirmBlockChange);
-        peer.addView(peerAction);
+        peerAction=icon(R.drawable.sb_ic_info,getString(R.string.sb_chat_block),false,this::confirmBlockChange);
+        frame.header.addView(peerAction);
         add(contextCard,peer,4);
         transaction=button(getString(R.string.sb_chat_linked_transaction),true,this::openRentAction);
         transaction.setMinHeight(dp(48));
@@ -153,7 +158,36 @@ public final class BoxChatFragment extends ConversationPage {
         add(frame.above,older,4);
 
         renderLiveComposer();
+        productHeader=contextCard;
+        if(!observing){
+            observing=true;
+            host.imeVisible().observe(getViewLifecycleOwner(),visible->{
+                if(!visible)editing=false;
+                updateHeader();
+            });
+            vm.typingPeer().observe(getViewLifecycleOwner(),ignored->updateTyping());
+        }
+        updateHeader();
         refreshLive();
+    }
+
+    private void updateHeader(){
+        if(productHeader==null||frame==null)return;
+        boolean typing=editing||Boolean.TRUE.equals(host.imeVisible().getValue());
+        productHeader.setVisibility(typing?View.GONE:View.VISIBLE);
+        boolean hasControls=historyStatus.getVisibility()==View.VISIBLE
+                ||historyRetry.getVisibility()==View.VISIBLE||older.getVisibility()==View.VISIBLE;
+        frame.above.setVisibility(typing&&!hasControls?View.GONE:View.VISIBLE);
+        if(typing&&!frame.items.canScrollVertically(-1)&&frame.items.getLayoutManager() instanceof LinearLayoutManager){
+            ((LinearLayoutManager)frame.items.getLayoutManager()).scrollToPositionWithOffset(0,0);
+        }
+    }
+
+    private void updateTyping(){
+        if(peerTyping==null)return;
+        Conversation thread=state.chats.get(itemId());
+        boolean show=thread!=null&&!thread.blocked()&&Integer.valueOf(itemId()).equals(vm.typingPeer().getValue());
+        peerTyping.setVisibility(show?View.VISIBLE:View.GONE);
     }
 
     private void confirmBlockChange(){
@@ -171,7 +205,7 @@ public final class BoxChatFragment extends ConversationPage {
 
     private void openRentAction(){
         Integer linked=vm.chatTransaction(itemId());
-        if(linked!=null){open(R.id.tx_detail,linked);return;}
+        if(linked!=null && !vm.canRequestRent(itemId())){open(R.id.tx_detail,linked);return;}
         View origin=getView();
         if (origin != null && vm.canRequestRent(itemId())) chooseRentDates(origin);
     }
@@ -189,124 +223,13 @@ public final class BoxChatFragment extends ConversationPage {
                 shortNote(getString(R.string.sb_dates_error));
                 return;
             }
-            chooseRentDates(origin, ranges);
+            new RentalDateSheet(this, ranges, (start, end) -> {
+                if(getView()!=origin || !isResumed() || !vm.canRequestRent(itemId()))return;
+                vm.requestRent(itemId(),start,end,linkedId->{
+                    if(getView()==origin && isResumed())open(R.id.tx_detail,linkedId);
+                });
+            }).show();
         });
-    }
-
-    private void chooseRentDates(View origin, List<BookedRange> ranges){
-        LocalDate today=LocalDate.now(ZoneId.of("Asia/Ho_Chi_Minh"));
-        pickRentDate(R.string.sb_chat_rent_pick_start,today,null,ranges,start->{
-            LocalDate firstReturn=start.plusDays(1);
-            pickRentDate(R.string.sb_chat_rent_pick_end,firstReturn,start,ranges,end->{
-                if (overlaps(ranges,start,end)) {
-                    shortNote(getString(R.string.sb_dates_conflict));
-                    return;
-                }
-                if(start.isBefore(today)||end.isBefore(firstReturn)||end.isAfter(start.plusDays(13))){
-                    shortNote(getString(R.string.sb_chat_rent_dates));
-                    return;
-                }
-                if(getView()!=origin||!isResumed())return;
-                DateTimeFormatter dates = DateTimeFormatter.ofPattern("dd/MM/uuuu", Locale.getDefault());
-                new AlertDialog.Builder(requireContext())
-                        .setTitle(R.string.sb_chat_rent_submit)
-                        .setMessage(getString(R.string.sb_chat_rent_submit_summary, dates.format(start), dates.format(end)))
-                        .setNegativeButton(android.R.string.cancel, null)
-                        .setPositiveButton(R.string.sb_chat_rent_submit, (dialog, which) -> {
-                            if (getView() != origin || !isResumed()) return;
-                            vm.requestRent(itemId(), start, end, linkedId -> {
-                                if (getView() == origin && isResumed()) open(R.id.tx_detail, linkedId);
-                            });
-                        }).show();
-            });
-        });
-    }
-
-    private static boolean overlaps(List<BookedRange> ranges, LocalDate start, LocalDate end) {
-        for (BookedRange range : ranges) if (range.overlaps(start,end)) return true;
-        return false;
-    }
-
-    private void pickRentDate(int title, LocalDate first, LocalDate start, List<BookedRange> ranges,
-                              Consumer<LocalDate> selected) {
-        ScrollView scroll = new ScrollView(requireContext());
-        LinearLayout box = col();
-        box.setPadding(dp(8),dp(8),dp(8),dp(8));
-        scroll.addView(box);
-        AlertDialog dialog = new AlertDialog.Builder(requireContext()).setTitle(title)
-                .setView(scroll).setNegativeButton(android.R.string.cancel,null).create();
-        class Calendar {
-            YearMonth month = YearMonth.from(first);
-            final LocalDate limit = start == null ? null : start.plusDays(13);
-            void move(int delta) {
-                month = month.plusMonths(delta);
-                draw();
-            }
-            void draw() {
-                box.removeAllViews();
-                LinearLayout bar = row();
-                TextView previous = button(getString(R.string.sb_dates_previous),false,()->move(-1));
-                TextView next = button(getString(R.string.sb_dates_next),false,()->move(1));
-                previous.setEnabled(month.isAfter(YearMonth.from(first)));
-                next.setEnabled(limit == null || month.isBefore(YearMonth.from(limit)));
-                previous.setAlpha(previous.isEnabled()?1f:.45f);
-                next.setAlpha(next.isEnabled()?1f:.45f);
-                weight(bar,previous);
-                TextView label = body(getString(R.string.sb_dates_month,month.getMonthValue(),month.getYear()));
-                label.setGravity(Gravity.CENTER);
-                weight(bar,label);
-                weight(bar,next);
-                add(box,bar,0);
-                LinearLayout week = row();
-                for (java.time.DayOfWeek day : java.time.DayOfWeek.values()) {
-                    TextView name = meta(day.getDisplayName(java.time.format.TextStyle.SHORT,Locale.forLanguageTag("vi")));
-                    name.setGravity(Gravity.CENTER);
-                    weight(week,name);
-                }
-                add(box,week,8);
-                TextView hint = meta(getString(R.string.sb_dates_hint));
-                hint.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
-                int offset = month.atDay(1).getDayOfWeek().getValue()-1;
-                int cells = ((offset+month.lengthOfMonth()+6)/7)*7;
-                for (int i=0; i<cells; i++) {
-                    if (i%7==0) { week=row(); add(box,week,0); }
-                    int number = i-offset+1;
-                    if (number<1 || number>month.lengthOfMonth()) {
-                        weight(week,new View(requireContext()));
-                        continue;
-                    }
-                    LocalDate date = month.atDay(number);
-                    boolean booked = overlaps(ranges,date,date);
-                    boolean outside = date.isBefore(first) || (limit != null && date.isAfter(limit));
-                    String full = date.format(DateTimeFormatter.ofPattern("dd/MM/uuuu"));
-                    TextView cell = text(Integer.toString(number),14,booked?R.color.sb_error:R.color.sb_ink,true);
-                    cell.setGravity(Gravity.CENTER);
-                    cell.setMinHeight(dp(48));
-                    cell.setContentDescription(booked ? getString(R.string.sb_dates_unavailable,full) : full);
-                    if (outside) {
-                        cell.setAlpha(.35f);
-                        cell.setEnabled(false);
-                    } else {
-                        click(cell,0,dp(8),()->{
-                            // Tapping an unavailable date explains the conflict without selecting it.
-                            if (booked || (start != null && overlaps(ranges,start,date))
-                                    || (start == null && overlaps(ranges,date,date.plusDays(1)))) {
-                                hint.setTextColor(color(R.color.sb_error));
-                                hint.setText(R.string.sb_dates_conflict);
-                                shortNote(getString(R.string.sb_dates_conflict));
-                                return;
-                            }
-                            dialog.dismiss();
-                            selected.accept(date);
-                        });
-                    }
-                    weight(week,cell);
-                }
-                add(box,hint,8);
-            }
-        }
-        new Calendar().draw();
-        dialog.show();
     }
 
     @Override protected void refresh(){
@@ -324,19 +247,42 @@ public final class BoxChatFragment extends ConversationPage {
     }
 
     private void renderLiveComposer(){
+        // Keep the composer separate from the typing bubble on the chat canvas.
+        frame.footer.setBackground(null);
+        frame.footer.setElevation(0);
+        peerTyping=typingBubble();
+        peerTyping.setPaddingRelative(dp(14),dp(5),dp(14),dp(4));
+        peerTyping.setVisibility(View.GONE);
+        frame.footer.addView(peerTyping, LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT);
+        LinearLayout composer = col();
+        composer.setBackgroundResource(R.color.sb_paper);
+        add(frame.footer,composer,0);
         preview=col();
-        add(frame.footer,preview,3);
+        add(composer,preview,3);
         sending=meta(getString(R.string.sb_chat_attachment_import_failed));
         sending.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
-        add(frame.footer,sending,3);
-        sendProgress=inlineLoading(frame.footer,3);
-        liveComposer=ComponentComposerBinding.inflate(getLayoutInflater(),frame.footer,false);
+        add(composer,sending,3);
+        sendProgress=inlineLoading(composer,3);
+        liveComposer=ComponentComposerBinding.inflate(getLayoutInflater(),composer,false);
         EditText input=liveComposer.messageInput;
         input.setText(memory.getString("draft",""));
         input.addTextChangedListener(new TextWatcher(){
             @Override public void beforeTextChanged(CharSequence s,int start,int count,int after){}
-            @Override public void onTextChanged(CharSequence s,int start,int before,int count){memory.putString("draft",s.toString());}
+            @Override public void onTextChanged(CharSequence s,int start,int before,int count){
+                memory.putString("draft",s.toString());
+                vm.composing(itemId(),input.hasFocus()&&s.toString().trim().length()>0);
+            }
             @Override public void afterTextChanged(Editable value){}
+        });
+        input.setOnFocusChangeListener((v,focused)->{
+            editing=focused;
+            if(!focused)vm.composing(itemId(),false);
+            updateHeader();
+        });
+        input.setOnClickListener(v->{
+            editing=true;
+            updateHeader();
         });
         input.setOnEditorActionListener((view,action,event)->{
             if(action!=EditorInfo.IME_ACTION_SEND)return false;
@@ -345,19 +291,11 @@ public final class BoxChatFragment extends ConversationPage {
         });
         liveComposer.sendMessage.setOnClickListener(view->submit());
         liveComposer.attachImage.setVisibility(View.VISIBLE);
-        liveComposer.attachImage.setOnClickListener(view->{
-            boolean owner=vm.chatOwner(itemId());
-            String[] labels=owner?new String[]{
-                    getString(R.string.sb_chat_attach),getString(R.string.sb_chat_attach_receipt),
-                    getString(R.string.sb_chat_attach_qr)
-            }:new String[]{getString(R.string.sb_chat_attach),getString(R.string.sb_chat_attach_receipt)};
-            String[] types={"IMAGE","RECEIPT","QR"};
-            choose(getString(R.string.sb_chat_attachments),labels,index->chooseImage(types[index]));
-        });
+        liveComposer.attachImage.setOnClickListener(view->chooseImage());
         replyBar = col();
         replySet = 0;
-        add(frame.footer,replyBar,0);
-        add(frame.footer,liveComposer.getRoot(),2);
+        add(composer,replyBar,0);
+        add(composer,liveComposer.getRoot(),2);
     }
 
     private void updateReplies(boolean enabled) {
@@ -378,8 +316,7 @@ public final class BoxChatFragment extends ConversationPage {
         });
     }
 
-    private void chooseImage(String type){
-        memory.putString("pickType",type);
+    private void chooseImage(){
         picker.launch(new String[]{"image/jpeg","image/png","image/webp"});
     }
 
@@ -406,7 +343,7 @@ public final class BoxChatFragment extends ConversationPage {
                 memory.putBoolean("attachmentLocal",true);
                 memory.putString("attachmentId",draft);
                 memory.putString("attachmentCacheId",draft);
-                memory.putString("attachmentType",memory.getString("pickType","IMAGE"));
+                memory.putString("attachmentType","IMAGE");
             }else{
                 memory.putBoolean("attachmentImportFailed",true);
             }
@@ -424,6 +361,7 @@ public final class BoxChatFragment extends ConversationPage {
             input.setError(getString(R.string.sb_chat_text_too_long,SupabaseDataRepository.MAX_MESSAGE_LENGTH));
             return;
         }
+        vm.composing(itemId(),false);
         List<String> selected=memory.getStringArrayList("attachmentUris");
         if(selected!=null&&!selected.isEmpty()){
             List<ChatImageSource> sources=new ArrayList<>();
@@ -564,7 +502,7 @@ public final class BoxChatFragment extends ConversationPage {
         Conversation conversation=state.chats.get(itemId());
         boolean blocked=conversation!=null&&conversation.blocked();
         allowed=allowed&&conversation!=null&&!vm.chatsFailed();
-        peerAction.setText(conversation!=null&&conversation.blockedByMe?R.string.sb_chat_unblock:R.string.sb_chat_block);
+        peerAction.setContentDescription(getString(conversation!=null&&conversation.blockedByMe?R.string.sb_chat_unblock:R.string.sb_chat_block));
         UserRating rating=conversation==null?null:conversation.reputation;
         peerRating.setText(rating==null?getString(R.string.sb_product_rating_unavailable):
                 getString(R.string.sb_peer_rating,rating.average,rating.count));
@@ -576,8 +514,9 @@ public final class BoxChatFragment extends ConversationPage {
         sendProgress.setVisibility(busy||preparing?View.VISIBLE:View.GONE);
         sending.setVisibility(!busy&&!preparing&&importFailed?View.VISIBLE:View.GONE);
         renderPreview(busy||preparing);
-        boolean linked=vm.chatTransaction(itemId())!=null;
-        transaction.setVisibility(linked || vm.canRequestRent(itemId()) ? View.VISIBLE : View.GONE);
+        boolean canRequest = vm.canRequestRent(itemId());
+        boolean linked = !canRequest && vm.chatTransaction(itemId()) != null;
+        transaction.setVisibility(linked || canRequest ? View.VISIBLE : View.GONE);
         transaction.setText(linked ? R.string.sb_chat_linked_transaction : R.string.sb_chat_rent_submit);
         transaction.setEnabled(allowed&&(!blocked||linked)&&!vm.loadingChatRent(itemId()));
         int status=error;
@@ -592,6 +531,9 @@ public final class BoxChatFragment extends ConversationPage {
         pageLoading(vm.updatingInbox() || (history==null&&error==0));
         older.setVisibility(history!=null&&history.hasOlder?View.VISIBLE:View.GONE);
         older.setEnabled(!vm.loadingChatHistory(itemId()));
+        if(blocked)vm.composing(itemId(),false);
+        updateTyping();
+        updateHeader();
         if(history!=null&&history==renderedHistory&&renderedRevision==vm.imageRevision())return;
         renderedRevision=vm.imageRevision();
         List<ImageSend> pendingImages=vm.pendingImages(itemId());
@@ -707,7 +649,9 @@ public final class BoxChatFragment extends ConversationPage {
             attLp.topMargin=dp(4);
             mediaGroup.addView(att,attLp);
         }
-        View captionBubble=bubble(message.bubble);
+        String caption=message.bubble.text;
+        boolean imageOnly=caption==null||caption.trim().isEmpty()||"Hình ảnh".equalsIgnoreCase(caption.trim());
+        View captionBubble=imageOnly?meta(message.bubble.time):bubble(message.bubble);
         LinearLayout.LayoutParams capLp=new LinearLayout.LayoutParams(-2,-2);
         capLp.topMargin=dp(4);
         mediaGroup.addView(captionBubble,capLp);
@@ -763,13 +707,13 @@ public final class BoxChatFragment extends ConversationPage {
         unavailable.setVisibility(View.GONE);
         String key=message.id+":"+position;
         Bitmap cached=images.get(key);
-        if(cached!=null){showAttachment(message,picture,cached);return;}
+        if(cached!=null){showAttachment(message,position,picture,cached);return;}
         int edge=Math.max(dp(220),picture.getWidth());
         vm.loadChatImage(itemId(),message,position,bytes->decodeImage(bytes,!message.hasLegacyImage(),edge),(bitmap,error)->{
             if(!picture.isAttachedToWindow())return;
             if(bitmap!=null){
                 images.put(key,bitmap);
-                showAttachment(message,picture,bitmap);
+                showAttachment(message,position,picture,bitmap);
             }else if(error==0){
                 picture.setVisibility(View.GONE);
                 unavailable.setVisibility(View.VISIBLE);
@@ -780,20 +724,49 @@ public final class BoxChatFragment extends ConversationPage {
         });
     }
 
-    private void showAttachment(ChatMessage message,ImageView picture,Bitmap bitmap){
+    private void showAttachment(ChatMessage message,int position,ImageView picture,Bitmap bitmap){
         picture.setMinimumHeight(0);
         picture.setImageBitmap(bitmap);
         picture.setOnClickListener(view->{
+            android.app.Dialog dialog=new android.app.Dialog(requireContext(),
+                    android.R.style.Theme_Material_NoActionBar_Fullscreen);
+            android.widget.FrameLayout canvas=new android.widget.FrameLayout(requireContext());
+            canvas.setBackgroundColor(android.graphics.Color.BLACK);
             ImageView full=new ImageView(requireContext());
-            full.setAdjustViewBounds(true);
+            full.setScaleType(ImageView.ScaleType.FIT_CENTER);
             full.setImageBitmap(bitmap);
             full.setContentDescription(picture.getContentDescription());
-            new AlertDialog.Builder(requireContext()).setTitle(picture.getContentDescription()).setView(full)
-                    .setPositiveButton(android.R.string.ok,null).show();
+            canvas.addView(full,new android.widget.FrameLayout.LayoutParams(-1,-1));
+            android.widget.ImageButton close=icon(R.drawable.sb_ic_close,getString(R.string.sb_filter_close),false,dialog::dismiss);
+            close.setImageTintList(android.content.res.ColorStateList.valueOf(android.graphics.Color.WHITE));
+            close.setBackgroundColor(android.graphics.Color.TRANSPARENT);
+            canvas.addView(close,new android.widget.FrameLayout.LayoutParams(dp(48),dp(48),
+                    android.view.Gravity.TOP|android.view.Gravity.END));
+            androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(canvas,(v,insets)->{
+                var bars=insets.getInsets(androidx.core.view.WindowInsetsCompat.Type.systemBars()
+                        |androidx.core.view.WindowInsetsCompat.Type.displayCutout());
+                v.setPadding(bars.left,bars.top,bars.right,bars.bottom);
+                return insets;
+            });
+            dialog.setContentView(canvas);
+            dialog.setOnDismissListener(d->{if(viewer==dialog)viewer=null;});
+            viewer=dialog;
+            dialog.show();
+            int edge=Math.min(1280,getResources().getDisplayMetrics().heightPixels);
+            if(Math.max(bitmap.getWidth(),bitmap.getHeight())<edge){
+                vm.loadChatImage(itemId(),message,position,bytes->decodeImage(bytes,!message.hasLegacyImage(),edge),
+                        (large,error)->{if(viewer==dialog&&large!=null)full.setImageBitmap(large);});
+            }
         });
     }
 
     @Override public void onDestroyView(){
+        editing=false;
+        observing=false;
+        peerTyping=null;
+        productHeader=null;
+        if(viewer!=null)viewer.dismiss();
+        viewer=null;
         replyBar = null;
         liveComposer=null;
         renderedHistory=null;

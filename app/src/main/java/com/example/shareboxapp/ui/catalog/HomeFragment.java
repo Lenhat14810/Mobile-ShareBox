@@ -83,6 +83,8 @@ public final class HomeFragment extends Page {
         featured("Sản phẩm mới đăng", products.stream().filter(p -> !p.hot() && p.recent())
                 .sorted(Comparator.comparing((Product p) -> p.posted).reversed()).collect(Collectors.toList()));
         featured("Khám phá thêm", products.stream().filter(p -> !p.hot() && !p.recent()).collect(Collectors.toList()));
+        frame.content.setPaddingRelative(frame.content.getPaddingStart(), frame.content.getPaddingTop(),
+                frame.content.getPaddingEnd(), Math.max(frame.content.getPaddingBottom(), dp(96)));
 
         if(aiBot == null && host.showsHomeAiShortcut()){
             aiBot = new FloatingAiBotHelper(requireContext(), this, memory, () -> open(R.id.ai_chat));
@@ -179,7 +181,13 @@ public final class HomeFragment extends Page {
         weight(bar, heading);
         bar.addView(textAction("Xem tất cả", () -> host.openTab(R.id.explore)));
         add(frame.content, bar, 12);
-        embedded(frame.content, data.subList(0, Math.min(4, data.size())), 2, p -> productCard(p, true, false, () -> {}));
+        addProductRows(frame.content, data);
+    }
+
+    private void addProductRows(LinearLayout parent, List<Product> products) {
+        for (List<Product> row : productRows(products)) {
+            add(parent, productStrip(row, p -> productCard(p, true, false, () -> {}), 8), 4);
+        }
     }
 
     private void suggest(LinearLayout group, String query, Consumer<String> search){
@@ -209,6 +217,6 @@ public final class HomeFragment extends Page {
         List<Product> results = available(state, query);
         add(group, title(results.size() + " sản phẩm cho “" + query + "”"), 12);
         if(results.isEmpty()) empty(group, "⌕", "Không tìm thấy sản phẩm", "Thử từ khóa khác hoặc xem tất cả sản phẩm.", "Xem tất cả", () -> host.openTab(R.id.explore));
-        else embedded(group, results, 2, p -> productCard(p, true, false, () -> {}));
+        else addProductRows(group, results);
     }
 }

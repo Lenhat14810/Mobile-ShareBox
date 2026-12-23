@@ -117,11 +117,12 @@ public final class SupabaseDataRepository {
     }
 
     public static final class Recommendations {
-        public final String status;
+        public final String status, reply;
         public final JSONObject criteria;
         public final List<Recommendation> matches;
 
-        Recommendations(String status,JSONObject criteria,List<Recommendation> matches){
+        Recommendations(String status,String reply,JSONObject criteria,List<Recommendation> matches){
+            this.reply=reply;
             this.status=status;
             this.criteria=criteria;
             this.matches=matches;
@@ -192,6 +193,15 @@ public final class SupabaseDataRepository {
         public final long fee, deposit;
         public final boolean owner;
         public final String status;
+        private final Instant responseDeadline;
+
+        public boolean allowsNextRequest() {
+            return "CANCELLED".equals(status) || "REJECTED".equals(status)
+                    || "EXPIRED".equals(status) || "COMPLETED".equals(status)
+                    || ("PENDING".equals(status) && responseDeadline != null
+                        && !Instant.now().isBefore(responseDeadline));
+        }
+
         public final List<Obligation> obligations=new ArrayList<>();
 
         Rental(int id,int productId,JSONObject row,String uid) throws Exception {
@@ -205,6 +215,11 @@ public final class SupabaseDataRepository {
             deposit=amount(row,"deposit_amount");
             owner=uid.equals(ownerId);
             status=row.getString("status");
+            JSONObject terms = row.optJSONObject("terms_snapshot");
+            boolean needsResponse = row.optBoolean("owner_response_required",
+                    terms != null && terms.optBoolean("owner_response_required"));
+            responseDeadline = needsResponse && !row.isNull("request_deadline_at")
+                    ? OffsetDateTime.parse(row.getString("request_deadline_at")).toInstant() : null;
         }
     }
 
@@ -724,7 +739,7 @@ public final class SupabaseDataRepository {
         return amount.appendTail(result).toString();
     }
 
-    public Recommendations recommend(String auth,String uid,String question,JSONObject context) throws Exception {
+    public Recommendations recommend(String auth,String uid,String question,JSONObject context,JSONArray history) throws Exception {
         LocalDate today = LocalDate.now(ZoneId.of("Asia/Ho_Chi_Minh"));
         String normalized = com.example.shareboxapp.data.Models.search(question);
         LocalDate from = null, through = null;
@@ -737,7 +752,11 @@ public final class SupabaseDataRepository {
             from = normalized.contains("hom nay") || !normalized.contains("ngay mai") ? today : today.plusDays(1);
             through = normalized.contains("ngay mai") ? today.plusDays(1) : from;
         }
-        var response=RecommendationsApi.recommend(auth,explicitBudget(question),context);
+        var response=RecommendationsApi.recommend(auth,explicitBudget(question),context,history);
+        if(response.criteria.has("start_date")){
+            from=response.criteria.isNull("start_date")?null:LocalDate.parse(response.criteria.getString("start_date"));
+            through=from==null?null:LocalDate.parse(response.criteria.getString("end_date"));
+        }
         List<Recommendation> matches=new ArrayList<>();
         if(!response.matches.isEmpty()){
             var products=publishedProducts(auth,uid,response.matches.keySet());
@@ -754,7 +773,8 @@ public final class SupabaseDataRepository {
             }
         }
         String status="matches".equals(response.status)&&matches.isEmpty()?"empty":response.status;
-        return new Recommendations(status,response.criteria,matches);
+        String reply=response.reply;
+        return new Recommendations(status,reply,response.criteria,matches);
     }
 
     private Recommendation withAvailability(String auth, String remote, String reason, Product product, LocalDate from, LocalDate through) throws Exception {

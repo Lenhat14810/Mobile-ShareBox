@@ -26,7 +26,7 @@ import java.util.function.Consumer;
 
 public final class SupabaseSessionViewModel extends AndroidViewModel {
     private static final int EMAIL_RETRY_SECONDS = 60;
-    public enum Stage { SIGNED_OUT, CHECKING, VERIFY_EMAIL, RECOVERY_CODE, RECOVERY_PASSWORD, RETRY, READY }
+    public enum Stage { SIGNED_OUT, CHECKING, VERIFY_EMAIL, RECOVERY_CODE, RECOVERY_PASSWORD, SETUP_PASSWORD, RETRY, READY }
 
     public static final class State {
         public final Stage stage;
@@ -203,7 +203,7 @@ public final class SupabaseSessionViewModel extends AndroidViewModel {
         State session = current();
         String callback = hasTicket ? ticket : code;
         boolean verifiedLogin = session.stage == Stage.SIGNED_OUT && session.message == R.string.sb_auth_email_confirmed;
-        if (session.stage == Stage.READY || verifiedLogin || confirmingEmail
+        if (session.stage == Stage.READY || session.stage == Stage.SETUP_PASSWORD || verifiedLogin || confirmingEmail
                 || (callback != null && callback.equals(completedEmailCallback))) {
             return true;
         }
@@ -373,22 +373,77 @@ public final class SupabaseSessionViewModel extends AndroidViewModel {
         run(() -> {
             SupabaseSessionRepository r = repo();
             try {
-                return r.restore();
+                return r.restoreForEntry();
             } catch (ApiFailure error) {
                 if (error.invalidSession() || "email_not_confirmed".equals(error.code)) r.clearSession();
                 throw error;
             }
-        }, (account, error) -> {
+        }, (entry, error) -> {
             if (error instanceof ApiFailure && ((ApiFailure) error).invalidSession()) {
                 publish(Stage.SIGNED_OUT, false, R.string.sb_auth_session_expired, true, email, null);
             } else if (error instanceof ApiFailure && "email_not_confirmed".equals(((ApiFailure) error).code)) {
                 publish(Stage.SIGNED_OUT, false, R.string.sb_auth_still_unverified, true, email, null);
             } else if (error != null) {
                 publish(Stage.RETRY, false, errorMessage(error), true, email, null);
-            } else if (account == null) {
+            } else if (entry == null) {
                 restoreEmailWaiting(email);
+            } else if (entry.setupRequired) {
+                boolean unconfirmed = current().stage == Stage.SETUP_PASSWORD;
+                publish(Stage.SETUP_PASSWORD, false, unconfirmed ? R.string.sb_google_setup_error : 0,
+                        unconfirmed, entry.account.profile.email, null);
             } else {
-                publish(Stage.READY, false, 0, false, account.profile.email, account);
+                publish(Stage.READY, false, 0, false, entry.account.profile.email, entry.account);
+            }
+        });
+    }
+
+    public void setupGooglePassword(String password, Runnable requestReauth) {
+        saveGooglePassword(password, null, null, requestReauth);
+    }
+
+    public void retryGooglePassword(String password, String token, String nonce) {
+        saveGooglePassword(password, token, nonce, null);
+    }
+
+    private void saveGooglePassword(String password, String token, String nonce, Runnable requestReauth) {
+        State session = current();
+        if (session.stage != Stage.SETUP_PASSWORD || session.busy) return;
+        int validation = com.example.shareboxapp.ui.auth.PasswordValidator.error(password);
+        if (validation != 0) {
+            publish(Stage.SETUP_PASSWORD, false, validation, true, session.email, null);
+            return;
+        }
+        publish(Stage.SETUP_PASSWORD, true, 0, false, session.email, null);
+        run(() -> {
+            if (token != null) repo().reauthenticateGoogle(token, nonce);
+            repo().setupGooglePassword(password);
+            return null;
+        }, (ignored, error) -> {
+            if (error instanceof ApiFailure) {
+                ApiFailure failure = (ApiFailure) error;
+                boolean reauth = "reauthentication_needed".equals(failure.code);
+                if (failure.invalidSession() && token == null) {
+                    signOut();
+                    return;
+                }
+                int message = errorMessage(failure);
+                if (reauth || "reauthentication_not_valid".equals(failure.code))
+                    message = R.string.sb_google_reauth_required;
+                else if ("google_account_mismatch".equals(failure.code))
+                    message = R.string.sb_google_reauth_mismatch;
+                else if ("validation_failed".equals(failure.code) || "current_password_required".equals(failure.code))
+                    message = R.string.sb_google_password_rejected;
+                else if (failure.status == 403) message = R.string.sb_google_password_denied;
+                else if (failure.status == 401) message = R.string.sb_auth_google_token_rejected;
+                else if (message == R.string.sb_auth_operation_failed)
+                    message = failure.status == 422 ? R.string.sb_google_password_rejected : R.string.sb_google_setup_error;
+                publish(Stage.SETUP_PASSWORD, false, message, true, session.email, null);
+                if (reauth && requestReauth != null) requestReauth.run();
+            } else if (error != null) {
+                // A lost PUT response may mean the password was saved. Check again before asking for it.
+                publish(Stage.RETRY, false, errorMessage(error), true, session.email, null);
+            } else {
+                restore();
             }
         });
     }

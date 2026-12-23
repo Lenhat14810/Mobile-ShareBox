@@ -34,7 +34,7 @@ public final class AccountActivityApi {
     }
 
     public static List<JSONObject> transactions(String auth) throws IOException, JSONException {
-        return rows(auth, "transactions", "id,product_id,requester_id,owner_id,start_date,end_date,rental_fee,deposit_amount,status",
+        return rows(auth, "transactions", "id,product_id,requester_id,owner_id,start_date,end_date,rental_fee,deposit_amount,status,request_deadline_at,owner_response_required:terms_snapshot->>owner_response_required",
                 "created_at.desc,id.asc", Collections.emptyMap());
     }
 

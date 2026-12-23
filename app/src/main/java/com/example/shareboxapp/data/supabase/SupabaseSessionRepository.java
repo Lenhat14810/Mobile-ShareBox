@@ -227,6 +227,15 @@ public final class SupabaseSessionRepository {
     }
 
     public void signInWithGoogleIdToken(String idToken, String rawNonce) throws Exception {
+        exchangeGoogleToken(idToken, rawNonce, null);
+    }
+
+    public void reauthenticateGoogle(String idToken, String rawNonce) throws Exception {
+        String uid = authenticated(AuthApi::user).getString("id");
+        exchangeGoogleToken(idToken, rawNonce, uid);
+    }
+
+    private void exchangeGoogleToken(String idToken, String rawNonce, String expectedUid) throws Exception {
         if (idToken == null || idToken.isEmpty() || rawNonce == null || rawNonce.isEmpty()) {
             throw new ApiFailure(400, "google_token_missing");
         }
@@ -236,8 +245,12 @@ public final class SupabaseSessionRepository {
             if (accessToken.isEmpty() || value(response, "refresh_token").isEmpty()) {
                 throw new ApiFailure(0, "google_session_missing");
             }
-            verifyUser(response.getJSONObject("user"));
-            AuthApi.reactivate(accessToken);
+            JSONObject user = response.getJSONObject("user");
+            verifyUser(user);
+            if (expectedUid != null && !expectedUid.equals(user.getString("id"))) {
+                throw new ApiFailure(403, "google_account_mismatch");
+            }
+            if (expectedUid == null) AuthApi.reactivate(accessToken);
             saveTokens(response);
         } catch (Exception error) {
             revoke(accessToken);
@@ -284,6 +297,39 @@ public final class SupabaseSessionRepository {
             }
         }
         return verifiedAccount(null);
+    }
+
+    public static final class Entry {
+        public final Account account;
+        public final boolean setupRequired;
+
+        private Entry(Account account, boolean setupRequired) {
+            this.account = account;
+            this.setupRequired = setupRequired;
+        }
+    }
+
+    public Entry restoreForEntry() throws Exception {
+        Account account = restore();
+        if (account == null) return null;
+        boolean required = authenticated(AuthApi::passwordSetupRequired);
+        String pending = "google-phone:" + account.id;
+        if (required) {
+            // This preference only schedules a phone check. Auth decides whether a password exists.
+            reminders.edit().putBoolean(pending, true).apply();
+        } else if (reminders.getBoolean(pending, false)) {
+            String phone = authenticated(auth -> ProfileApi.phone(auth, account.id));
+            reminders.edit().remove(pending).putBoolean(account.id, phone.trim().isEmpty()).apply();
+        }
+        return new Entry(account, required);
+    }
+
+    public void setupGooglePassword(String password) throws Exception {
+        authenticated(auth -> {
+            // Avoid overwriting a password already saved on another device or after a lost response.
+            if (AuthApi.passwordSetupRequired(auth)) AuthApi.updateSessionPassword(auth, password);
+            return null;
+        });
     }
 
     public interface AuthenticatedWork<T> {

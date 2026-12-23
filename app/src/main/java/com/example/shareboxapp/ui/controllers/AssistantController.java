@@ -31,6 +31,7 @@ public final class AssistantController {
     private String sessionUid;
 
     private List<Recommendation> latestMatches = Collections.emptyList();
+    private final java.util.Deque<Map<String,String>> history = new java.util.ArrayDeque<>();
     private JSONObject criteria = new JSONObject();
     private String retryPrompt;
     private int errorRes;
@@ -49,6 +50,7 @@ public final class AssistantController {
 
     public void reset() {
         recommendations.clear();
+        history.clear();
         latestMatches = Collections.emptyList();
         criteria = new JSONObject();
         retryPrompt = null;
@@ -71,9 +73,12 @@ public final class AssistantController {
 
     public boolean askCatalog(String input) {
         if (stateSupplier.get().assistantBusy) return false;
+        var previousHistory = new java.util.ArrayDeque<>(history);
+        history.clear();
         JSONObject previous = criteria;
         criteria = new JSONObject();
         if (ask(input)) return true;
+        history.addAll(previousHistory);
         criteria = previous;
         return false;
     }
@@ -97,23 +102,34 @@ public final class AssistantController {
         if (data != null && canRetry()) requestRecommendations(retryPrompt);
     }
 
+    private void remember(String role, String text) {
+        Map<String,String> entry = new HashMap<>();
+        entry.put("role", role);
+        entry.put("text", text);
+        history.addLast(entry);
+        while (history.size() > 8) history.removeFirst();
+    }
+
     private void requestRecommendations(String question) {
         SupabaseDataRepository source = data;
         String uid = sessionUid;
         JSONObject currentCriteria = criteria;
+        var context = new org.json.JSONArray(history);
         State state = stateSupplier.get();
         retryPrompt = null;
         errorRes = 0;
         state.assistantBusy = true;
         notifyChanged();
 
-        auth.loadData(uid, token -> source.recommend(token, uid, question, currentCriteria), (result, error) -> {
+        auth.loadData(uid, token -> source.recommend(token, uid, question, currentCriteria, context), (result, error) -> {
             if (source != data) return;
             state.assistantBusy = false;
             if (error == null) {
                 criteria = result.criteria;
                 Message reply = Message.text(
-                    auth.getApplication().getString(assistantResult(result.status)), false, ShareBoxViewModel.clock());
+                    result.reply.isEmpty() ? auth.getApplication().getString(assistantResult(result.status)) : result.reply, false, ShareBoxViewModel.clock());
+                remember("user", question);
+                remember("assistant", reply.text);
                 state.assistant.add(reply);
                 latestMatches = result.matches;
                 recommendations.put(reply, result.matches);
@@ -156,6 +172,8 @@ public final class AssistantController {
                 int label = items.isEmpty() ? R.string.sb_smart_none : R.string.sb_ai_matches;
                 Message reply = Message.text(auth.getApplication().getString(label),false,ShareBoxViewModel.clock());
                 state.assistant.add(reply);
+                remember("user", auth.getApplication().getString(R.string.sb_smart_when));
+                remember("assistant", reply.text);
                 recommendations.put(reply,items);
             }
             notifyChanged();

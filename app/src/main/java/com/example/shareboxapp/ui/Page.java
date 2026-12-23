@@ -209,11 +209,19 @@ public abstract class Page extends Fragment {
         return bar;
     }
 
+    protected ImageButton backArrow() {
+        ImageButton arrow = icon(R.drawable.sb_ic_back, getString(R.string.sb_detail_back), false, this::back);
+        android.util.TypedValue ripple = new android.util.TypedValue();
+        requireContext().getTheme().resolveAttribute(android.R.attr.selectableItemBackgroundBorderless, ripple, true);
+        arrow.setBackgroundResource(ripple.resourceId);
+        return arrow;
+    }
+
     protected void header() { header(screenTitle()); }
     protected TextView header(String title) {
         LinearLayout row = frame.header;
         row.setVisibility(View.VISIBLE);
-        row.addView(icon(R.drawable.sb_ic_back, "Quay lại", this::back));
+        row.addView(backArrow());
         TextView label = text(title, 20, R.color.sb_ink, true);
         LinearLayout.LayoutParams width = new LinearLayout.LayoutParams(0, -2, 1);
         width.leftMargin = dp(8);
@@ -361,7 +369,7 @@ public abstract class Page extends Fragment {
         circle.setLayoutParams(new LinearLayout.LayoutParams(dp(size), dp(size)));
         circle.setBackground(shape(color(R.color.sb_tint), 100));
         circle.setClipToOutline(true);
-        TextView letters = avatar(initials);
+        TextView letters = avatar(initials == null || initials.trim().isEmpty() ? initials(getString(R.string.app_name)) : initials);
         letters.setTextSize(size / 3f);
         circle.addView(letters, new FrameLayout.LayoutParams(-1, -1));
         if (source != null && (source.startsWith("https://")
@@ -420,6 +428,45 @@ public abstract class Page extends Fragment {
         return row;
     }
     protected <T> void list(RecyclerView list, List<T> data, int columns, Function<T, View> factory) { widgets.list(list, data, columns, factory); }
+    protected List<List<Product>> productRows(List<Product> products) {
+        List<List<Product>> rows = new ArrayList<>();
+        for (int start = 0; start < products.size(); start += 7) {
+            rows.add(products.subList(start, Math.min(start + 7, products.size())));
+        }
+        return rows;
+    }
+
+    protected View productStrip(List<Product> products, Function<Product, View> card, int bottom) {
+        RecyclerView strip = new RecyclerView(requireContext());
+        strip.setLayoutManager(new androidx.recyclerview.widget.LinearLayoutManager(
+                requireContext(), RecyclerView.HORIZONTAL, false));
+        strip.setPaddingRelative(0, 0, dp(24), 0);
+        strip.setClipToPadding(false);
+        strip.setAdapter(new Rows<>(products, card, dp(5), dp(184)));
+        FrameLayout row = new FrameLayout(requireContext());
+        row.setPadding(0, 0, 0, dp(bottom));
+        row.addView(strip, new FrameLayout.LayoutParams(-1, -2));
+        if (products.size() > 1) {
+            ImageButton next = icon(R.drawable.sb_scroll_cue, getString(R.string.sb_next_products), false,
+                    () -> strip.smoothScrollBy(dp(194), 0));
+            next.setPadding(dp(15), dp(15), dp(15), dp(15));
+            next.setAlpha(.78f);
+            next.setImageTintList(null);
+            next.setVisibility(View.INVISIBLE);
+            // Keep the row action below the favorite control and above the product caption.
+            FrameLayout.LayoutParams action = new FrameLayout.LayoutParams(dp(48), dp(48),
+                    Gravity.END | Gravity.TOP);
+            action.topMargin = dp(86);
+            row.addView(next, action);
+            strip.addOnScrollListener(new RecyclerView.OnScrollListener() {
+                @Override public void onScrolled(@NonNull RecyclerView list, int dx, int dy) {
+                    next.setVisibility(list.canScrollHorizontally(1) ? View.VISIBLE : View.INVISIBLE);
+                }
+            });
+        }
+        return row;
+    }
+
     protected <T> void embedded(LinearLayout parent, List<T> data, int columns, Function<T, View> factory) {
         RecyclerView list = new RecyclerView(requireContext());
         list.setNestedScrollingEnabled(false);
@@ -435,11 +482,19 @@ public abstract class Page extends Fragment {
     protected String date(LocalDate date) { return date.format(DateTimeFormatter.ofPattern("dd/MM/yyyy")); }
     protected void missing(String title) { header(title); empty(frame.content, "!", title, "Vui lòng quay lại và thử lại.", "Quay lại", this::back); }
     protected static final class Rows<T> extends RecyclerView.Adapter<Rows.Holder> {
-        final List<T> data; final Function<T, View> factory; final int margin;
-        public Rows(List<T> data, Function<T, View> factory, int margin) { this.data = new ArrayList<>(data); this.factory = factory; this.margin = margin; }
+        final List<T> data; final Function<T, View> factory; final int margin, width;
+        public Rows(List<T> data, Function<T, View> factory, int margin) {
+            this(data, factory, margin, -1);
+        }
+        Rows(List<T> data, Function<T, View> factory, int margin, int width) {
+            this.width = width;
+            this.data = new ArrayList<>(data);
+            this.factory = factory;
+            this.margin = margin;
+        }
         @NonNull @Override public Holder onCreateViewHolder(@NonNull ViewGroup parent, int viewType) {
             FrameLayout container = new FrameLayout(parent.getContext());
-            RecyclerView.LayoutParams lp = new RecyclerView.LayoutParams(-1, -2);
+            RecyclerView.LayoutParams lp = new RecyclerView.LayoutParams(width, -2);
             lp.setMargins(margin, margin, margin, margin);
             container.setLayoutParams(lp);
             return new Holder(container);

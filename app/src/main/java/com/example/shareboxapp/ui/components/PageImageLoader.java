@@ -95,7 +95,8 @@ public final class PageImageLoader {
         Bitmap cached = AVATARS.get(source);
         if (cached != null) target.setImageBitmap(cached);
         else {
-            if (target.getDrawable() == null) target.setImageResource(R.drawable.sb_image_loading);
+            // Keep the initials underneath visible while the public avatar loads from disk or network.
+            target.setImageDrawable(null);
             decode(target, source, null, true);
         }
     }
@@ -130,6 +131,13 @@ public final class PageImageLoader {
     private static void decode(ImageView target, String source, String path, boolean avatar) {
         target.post(() -> {
             if (!source.equals(target.getTag())) return;
+            if (avatar) {
+                Bitmap ready = AVATARS.get(source);
+                if (ready != null) {
+                    target.setImageBitmap(ready);
+                    return;
+                }
+            }
             int size = Math.max(target.getWidth(), target.getHeight());
             if (size < 2) size = avatar ? 192 : target.getResources().getDisplayMetrics().widthPixels;
             int limit = avatar ? 256 : Math.min(1600, size);

@@ -110,6 +110,8 @@ public final class ShareBoxViewModel extends ViewModel {
     public void updateChatInbox(int id, ChatInboxAction action, int successMessage) {
         chatController.updateChatInbox(id, action, successMessage);
     }
+    public LiveData<Integer> typingPeer() { return chatController.typingPeer(); }
+    public void composing(int id,boolean active) { chatController.composing(id,active); }
     public void openLiveChat(int id) { chatController.openLiveChat(id); }
     public void closeLiveChat(int id) { chatController.closeLiveChat(id); }
     public void retryLiveChat() { chatController.retryLiveChat(); }
@@ -194,6 +196,10 @@ public final class ShareBoxViewModel extends ViewModel {
     }
 
     public boolean loadingRentals() { return rentalController.loadingRentals(); }
+    public void refreshChatRental(Runnable onLoaded) {
+        rentalController.refreshRentals(() -> feedback.setValue(R.string.sb_rental_progress_failed), onLoaded);
+    }
+
     public void refreshRentals() { rentalController.refreshRentals(null); }
 
     private final Map<Integer, SupabaseDataRepository.RatingState> transactionRatings = new LinkedHashMap<>();

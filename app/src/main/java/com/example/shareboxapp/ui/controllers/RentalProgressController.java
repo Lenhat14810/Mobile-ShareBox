@@ -225,25 +225,33 @@ public final class RentalProgressController {
     }
 
     private int pendingLists;
+    private long listRequest, listApplied;
     public boolean loadingRentals() { return pendingLists > 0 && liveRentals.isEmpty(); }
 
     public void refreshRentals(Runnable onError) {
+        refreshRentals(onError, null);
+    }
+
+    public void refreshRentals(Runnable onError, Runnable onLoaded) {
         SupabaseDataRepository source = data;
         if (source == null || auth == null) return;
         String uid = sessionUid;
+        long request = ++listRequest;
         pendingLists++;
         if (liveRentals.isEmpty()) onStateChanged.run();
         auth.loadData(uid, token -> source.rentals(token, uid), (value, error) -> {
             if (source != data) return;
             pendingLists--;
-            if (error == null) {
+            if (error == null && request > listApplied) {
+                listApplied = request;
                 liveRentals.clear();
                 liveRentals.putAll(value);
                 if (activeRental != 0 && rentalProgress == null) loadRentalProgress();
-            } else if (onError != null) {
+            } else if (error != null && onError != null) {
                 onError.run();
             }
             onStateChanged.run();
+            if (error == null && onLoaded != null) onLoaded.run();
         });
     }
 

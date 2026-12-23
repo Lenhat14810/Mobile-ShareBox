@@ -13,7 +13,7 @@ import android.app.Dialog;
 import android.view.Window;
 import androidx.appcompat.content.res.AppCompatResources;
 import androidx.recyclerview.widget.ConcatAdapter;
-import androidx.recyclerview.widget.GridLayoutManager;
+import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 import com.example.shareboxapp.R;
 import com.example.shareboxapp.ui.VoiceInputController;
@@ -45,10 +45,9 @@ public final class ExploreFragment extends Page {
     private Dialog filterDialog;
     private ImageButton gridOption,listOption;
     private Bundle cardPictures;
-    private GridLayoutManager resultsLayout;
+    private LinearLayoutManager resultsLayout;
     private ConcatAdapter resultsAdapter;
     private RecyclerView.Adapter<?> cards;
-    private boolean emptyResults;
     private final VoiceInputController voice = new VoiceInputController(this);
 
     public ExploreFragment(){super(R.layout.screen_explore);}
@@ -80,12 +79,7 @@ public final class ExploreFragment extends Page {
         filterFeedback=col();
         add(frame.above,filterFeedback,0);
         add(resultsBar,sortAndViewControls(),4);
-        resultsLayout=new GridLayoutManager(requireContext(),2);
-        resultsLayout.setSpanSizeLookup(new GridLayoutManager.SpanSizeLookup(){
-            @Override public int getSpanSize(int position){
-                return position==0||emptyResults?resultsLayout.getSpanCount():1;
-            }
-        });
+        resultsLayout=new LinearLayoutManager(requireContext());
         cards=null;
         resultsAdapter=new ConcatAdapter(singleRow(resultsBar));
         frame.items.setLayoutManager(resultsLayout);
@@ -333,14 +327,31 @@ public final class ExploreFragment extends Page {
         showViewSelection(listOption,!grid,true);
 
         if(cards!=null)resultsAdapter.removeAdapter(cards);
-        emptyResults=data.isEmpty();
-        resultsLayout.setSpanCount(grid?2:1);
-        if(emptyResults){
+        if(data.isEmpty()){
             LinearLayout message=col();
             empty(message,"⌕","Không có kết quả",
                     filtered?"Thử từ khóa khác hoặc bỏ bớt bộ lọc.":"Thử một từ khóa khác.","",null);
             cards=singleRow(message);
-        }else cards=new Rows<>(data,p->productCard(p,grid,false,()->{},cardPictures),dp(5));
+        }else if(grid){
+            Map<String,List<Product>> groups=new LinkedHashMap<>();
+            for(Product product:data){
+                groups.computeIfAbsent(product.category,key->new ArrayList<>()).add(product);
+            }
+            List<List<Product>> rows=new ArrayList<>();
+            for(List<Product> group:groups.values())rows.addAll(productRows(group));
+            cards=new Rows<>(rows,items->{
+                LinearLayout section=col();
+                String category=items.get(0).category;
+                if(c==0 && items.get(0)==groups.get(category).get(0)){
+                    TextView heading=title(category);
+                    androidx.core.view.ViewCompat.setAccessibilityHeading(heading,true);
+                    add(section,heading,12);
+                }
+                int bottom=items==rows.get(rows.size()-1)?96:8;
+                add(section,productStrip(items,p->productCard(p,true,false,()->{},cardPictures),bottom),4);
+                return section;
+            },0);
+        }else cards=new Rows<>(data,p->productCard(p,false,false,()->{},cardPictures),dp(5));
         resultsAdapter.addAdapter(cards);
         resultsLayout.scrollToPositionWithOffset(0,0);
     }
@@ -375,7 +386,7 @@ public final class ExploreFragment extends Page {
     private View viewSwitcher(){
         LinearLayout track=row();
         track.setBackground(shape(color(R.color.sb_canvas),16));
-        gridOption=viewMode(R.drawable.sb_ic_grid,"Dạng lưới",false);
+        gridOption=viewMode(R.drawable.sb_ic_grid,"Dạng thẻ ngang",false);
         listOption=viewMode(R.drawable.sb_ic_list,"Dạng danh sách",true);
         track.addView(gridOption);
         track.addView(listOption);

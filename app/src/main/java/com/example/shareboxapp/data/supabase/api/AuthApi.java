@@ -36,6 +36,8 @@ public final class AuthApi {
     interface Routes {
         @POST("functions/v1/account-deletion") Call<ResponseBody> deleteAccount(
                 @Header("Authorization") String authorization, @Body RequestBody body);
+        @POST("rest/v1/rpc/google_password_setup_required") Call<ResponseBody> passwordSetupRequired(
+                @Header("Authorization") String authorization, @Body RequestBody body);
         @POST("rest/v1/rpc/cancel_account_deletion") Call<ResponseBody> reactivate(
                 @Header("Authorization") String authorization, @Body RequestBody body);
         @POST("auth/v1/signup") Call<ResponseBody> signUp(@Query("redirect_to") String redirect,
@@ -134,7 +136,19 @@ public final class AuthApi {
     }
 
     public static void updatePassword(String token, String newPassword) throws IOException, JSONException {
-        object(ROUTES.updateUser(bearer(token), body("password", newPassword)));
+        updateSessionPassword(bearer(token), newPassword);
+    }
+
+    public static void updateSessionPassword(String authorization, String newPassword) throws IOException, JSONException {
+        object(ROUTES.updateUser(authorization, body("password", newPassword)));
+    }
+
+    public static boolean passwordSetupRequired(String authorization) throws IOException, JSONException {
+        String value = execute(ROUTES.passwordSetupRequired(authorization, body()),
+                java.util.Collections.singletonList("session_not_found")).trim();
+        if ("true".equals(value)) return true;
+        if ("false".equals(value)) return false;
+        throw new IOException("Invalid setup response");
     }
 
     public static JSONObject user(String auth) throws IOException, JSONException {

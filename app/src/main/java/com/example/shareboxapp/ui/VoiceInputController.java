@@ -1,6 +1,11 @@
 package com.example.shareboxapp.ui;
 
 import android.Manifest;
+import android.animation.ValueAnimator;
+import android.app.Dialog;
+import android.graphics.drawable.ColorDrawable;
+import android.view.Window;
+import com.example.shareboxapp.databinding.DialogVoiceInputBinding;
 import android.app.Activity;
 import android.content.Intent;
 import android.content.pm.PackageManager;
@@ -34,7 +39,8 @@ public final class VoiceInputController implements DefaultLifecycleObserver {
     private final ActivityResultLauncher<String> permission;
     private final ActivityResultLauncher<Intent> external;
     private Consumer<String> deliver;
-    private AlertDialog dialog;
+    private Dialog dialog;
+    private ValueAnimator pulse;
     private SpeechRecognizer recognizer;
     private final android.os.Handler timer = new android.os.Handler(android.os.Looper.getMainLooper());
     private final Runnable noSpeech = () -> {
@@ -111,6 +117,7 @@ public final class VoiceInputController implements DefaultLifecycleObserver {
             }
             SpeechRecognizer current = SpeechRecognizer.createSpeechRecognizer(page.requireContext());
             recognizer = current;
+            DialogVoiceInputBinding panel = DialogVoiceInputBinding.inflate(page.getLayoutInflater());
             current.setRecognitionListener(new RecognitionListener() {
                 @Override public void onReadyForSpeech(Bundle b) { if (recognizer == current) timer.removeCallbacks(unavailable); }
                 @Override public void onBeginningOfSpeech() { if (recognizer == current) timer.removeCallbacks(unavailable); }
@@ -122,7 +129,7 @@ public final class VoiceInputController implements DefaultLifecycleObserver {
                     if (current != recognizer || b == null) return;
                     timer.removeCallbacks(unavailable);
                     List<String> values = b.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
-                    if (values != null && !values.isEmpty()) dialog.setMessage(values.get(0));
+                    if (values != null && !values.isEmpty()) panel.transcript.setText(values.get(0));
                 }
                 @Override public void onResults(Bundle b) {
                     if (current == recognizer)
@@ -138,10 +145,19 @@ public final class VoiceInputController implements DefaultLifecycleObserver {
                     else fallback();
                 }
             });
-            dialog = new AlertDialog.Builder(page.requireContext()).setTitle(R.string.voice_listening)
-                    .setMessage(R.string.voice_prompt).setNegativeButton(R.string.voice_cancel, (d,i) -> close())
-                    .setPositiveButton(R.string.voice_finish, null).setOnCancelListener(d -> close()).show();
-            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+            dialog = new Dialog(page.requireContext());
+            dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
+            dialog.setContentView(panel.getRoot());
+            dialog.setOnCancelListener(d -> close());
+            Window window = dialog.getWindow();
+            window.setBackgroundDrawable(new ColorDrawable(android.graphics.Color.TRANSPARENT));
+            panel.microphone.setBackground(page.shape(page.color(R.color.sb_tint), 100));
+            panel.pulse.setBackground(page.shape(page.color(R.color.sb_accent), 100));
+            panel.pulse.setAlpha(.16f);
+            panel.cancel.setOnClickListener(v -> close());
+            panel.finish.setOnClickListener(v -> {
+                stopPulse();
+                panel.pulse.setAlpha(0f);
                 v.setEnabled(false);
                 if (recognizer != current) return;
                 timer.removeCallbacks(unavailable);
@@ -150,6 +166,21 @@ public final class VoiceInputController implements DefaultLifecycleObserver {
                 try { current.stopListening(); }
                 catch (RuntimeException failure) { fallback(); }
             });
+            dialog.show();
+            int width = page.requireView().getWidth();
+            if (width > page.dp(80)) window.setLayout(Math.min(width - page.dp(40), page.dp(380)), -2);
+            if (ValueAnimator.areAnimatorsEnabled()) {
+                pulse = ValueAnimator.ofFloat(0f, 1f);
+                pulse.setDuration(1450);
+                pulse.setRepeatCount(ValueAnimator.INFINITE);
+                pulse.addUpdateListener(animation -> {
+                    float t = (float) animation.getAnimatedValue();
+                    panel.pulse.setScaleX(.84f + .44f * t);
+                    panel.pulse.setScaleY(.84f + .44f * t);
+                    panel.pulse.setAlpha(.32f * (1f - t));
+                });
+                pulse.start();
+            }
             timer.postDelayed(unavailable, 6500);
             timer.postDelayed(noSpeech, 20000);
             current.startListening(request());
@@ -176,7 +207,13 @@ public final class VoiceInputController implements DefaultLifecycleObserver {
         if (deliver != null) Toast.makeText(page.requireContext(), message, Toast.LENGTH_LONG).show();
     }
 
+    private void stopPulse() {
+        if (pulse != null) pulse.cancel();
+        pulse = null;
+    }
+
     private void close() {
+        stopPulse();
         timer.removeCallbacks(unavailable);
         timer.removeCallbacks(noSpeech);
         SpeechRecognizer previous = recognizer;

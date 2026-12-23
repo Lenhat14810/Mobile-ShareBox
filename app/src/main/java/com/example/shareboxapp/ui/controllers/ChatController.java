@@ -143,7 +143,8 @@ public final class ChatController {
         auth.loadData(sessionUid, token -> token, (token, error) -> {
             if (source != data || scope != chatScope) return;
             realtimeAuthLoading = false;
-            if (error == null) realtime.authenticate(token, remote);
+            if (error == null) realtime.authenticate(token, remote, sessionUid, chatOwner(activeChat),
+                    typing -> typingPeer.setValue(typing && mayWrite(activeChat) ? activeChat : 0));
             else {
                 realtimeFailed = true;
                 onStateChanged.run();
@@ -225,6 +226,13 @@ public final class ChatController {
     }
 
     public boolean updatingInbox() { return !chatInboxWrites.isEmpty(); }
+
+    private final MutableLiveData<Integer> typingPeer = new MutableLiveData<>(0);
+    public androidx.lifecycle.LiveData<Integer> typingPeer() { return typingPeer; }
+
+    public void composing(int id, boolean active) {
+        if(activeChat==id) realtime.composing(active && mayWrite(id));
+    }
 
     public void openLiveChat(int id) {
         if (activeChat != id) {
@@ -421,8 +429,12 @@ public final class ChatController {
     }
 
     public boolean canRequestRent(int id) {
-        return chatThreads != null && chatThreads.ids.containsKey(id)
-                && mayWrite(id) && !chatOwner(id) && chatTransaction(id) == null;
+        if (chatThreads == null || !chatThreads.ids.containsKey(id) || !mayWrite(id) || chatOwner(id))
+            return false;
+        Integer linked = chatTransaction(id);
+        if (linked == null) return true;
+        var previous = liveRentals.get(linked);
+        return previous != null && previous.allowsNextRequest();
     }
 
     public void requestRent(int id, LocalDate start, LocalDate end, IntConsumer opened) {

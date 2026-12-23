@@ -2,7 +2,8 @@ package com.example.shareboxapp.ui.account;
 
 import android.view.View;
 import android.widget.*;
-import androidx.appcompat.app.AlertDialog;
+import android.view.Gravity;
+import com.example.shareboxapp.ui.components.ShareBoxSheet;
 import com.example.shareboxapp.R;
 import com.example.shareboxapp.BuildConfig;
 import com.example.shareboxapp.ui.Page;
@@ -42,10 +43,33 @@ abstract class AccountPage extends Page {
         }
     }
     protected void about(){
-        new AlertDialog.Builder(requireContext()).setTitle("Về ShareBox")
-                .setMessage(getString(R.string.sb_about_version,BuildConfig.VERSION_NAME))
-                .setPositiveButton("Đóng",null).show();
+        ShareBoxSheet sheet = new ShareBoxSheet(this, R.string.sb_about_title);
+        LinearLayout content = sheet.body();
+        content.setGravity(Gravity.CENTER_HORIZONTAL);
+        ImageView logo = new ImageView(requireContext());
+        logo.setImageResource(R.mipmap.ic_launcher);
+        logo.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        content.addView(logo, new LinearLayout.LayoutParams(dp(88), dp(88)));
+        TextView name = text(getString(R.string.app_name), 26, R.color.sb_ink, true);
+        name.setGravity(Gravity.CENTER);
+        add(content, name, 10);
+        TextView version = text(getString(R.string.sb_app_version, BuildConfig.VERSION_NAME), 13, R.color.sb_accent, true);
+        version.setBackground(shape(color(R.color.sb_tint), 18));
+        version.setPadding(dp(13), dp(6), dp(13), dp(6));
+        LinearLayout.LayoutParams pill = new LinearLayout.LayoutParams(-2, -2);
+        pill.topMargin = dp(8);
+        content.addView(version, pill);
+        TextView tagline = text(getString(R.string.sb_about_tagline), 15, R.color.sb_ink, true);
+        tagline.setGravity(Gravity.CENTER);
+        add(content, tagline, 20);
+        TextView description = text(getString(R.string.sb_about_description), 14, R.color.sb_muted, false);
+        description.setLineSpacing(dp(4), 1);
+        description.setGravity(Gravity.CENTER);
+        add(content, description, 10);
+        add(content, button(getString(R.string.sb_filter_close), true, sheet::dismiss), 24);
+        sheet.show();
     }
+
     protected void logout(){
         confirm("Đăng xuất?","Bạn sẽ trở về màn hình đăng nhập.","Đăng xuất",()->{
             host.authSession().signOut();

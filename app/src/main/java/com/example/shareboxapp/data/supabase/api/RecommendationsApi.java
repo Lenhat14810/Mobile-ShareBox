@@ -33,12 +33,13 @@ public final class RecommendationsApi {
     }
 
     public static final class Response {
-        public final String status;
+        public final String status, reply;
         public final JSONObject criteria;
         public final Map<String,Match> matches;
 
-        Response(String status,JSONObject criteria,Map<String,Match> matches){
+        Response(String status,String reply,JSONObject criteria,Map<String,Match> matches){
             this.status=status;
+            this.reply=reply;
             this.criteria=criteria;
             this.matches=matches;
         }
@@ -58,8 +59,8 @@ public final class RecommendationsApi {
 
     private RecommendationsApi(){}
 
-    public static Response recommend(String auth,String message,JSONObject criteria) throws Exception {
-        JSONObject result=new JSONObject(execute(API.recommend(auth,body("message",message,"criteria",criteria))));
+    public static Response recommend(String auth,String message,JSONObject criteria,JSONArray history) throws Exception {
+        JSONObject result=new JSONObject(execute(API.recommend(auth,body("message",message,"criteria",criteria,"history",history))));
         JSONArray matches=result.getJSONArray("recommendations");
         if(matches.length()>3)throw new IOException("Invalid recommendation count");
         Map<String,Match> results=new LinkedHashMap<>();
@@ -72,6 +73,6 @@ public final class RecommendationsApi {
                 throw new IOException("Invalid recommendation");
             }
         }
-        return new Response(result.getString("status"),result.getJSONObject("criteria"),results);
+        return new Response(result.getString("status"),result.optString("reply","").trim(),result.getJSONObject("criteria"),results);
     }
 }

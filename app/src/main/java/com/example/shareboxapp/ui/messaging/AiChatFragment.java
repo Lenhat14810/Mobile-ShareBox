@@ -121,7 +121,7 @@ public final class AiChatFragment extends ConversationPage {
         if(vm.assistantError() != 0) rows.add(vm.assistantError());
 
         pageList(rows, 1, row -> {
-            if(row==Row.LOADING) return loadingRow();
+            if(row==Row.LOADING) return typingBubble();
             if(row instanceof Message) return bubble((Message) row);
             if("QUICK_PROMPTS".equals(row)) return quickPromptsCard();
             if(row instanceof Recommendation) return recommendationCard((Recommendation) row);

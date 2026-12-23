@@ -61,6 +61,16 @@ public final class AuthenticationFragment extends Page {
         }
         boolean recovering=isRecovering();
         backToLogin.setEnabled(mode!=0||recovering);
+        if(renderedStage==SupabaseSessionViewModel.Stage.SETUP_PASSWORD){
+            backToLogin.setEnabled(false);
+            ComponentAuthHeaderBinding header = ComponentAuthHeaderBinding.inflate(getLayoutInflater(),frame.above,false);
+            header.authTitle.setText(R.string.sb_google_setup_title);
+            header.authSubtitle.setText(getString(R.string.sb_google_setup_hint,auth.current().email));
+            frame.above.addView(header.getRoot());
+            newPasswordForm(auth,true);
+            showAuthFeedback(auth.current());
+            return;
+        }
         if(recovering){
             recovery(auth);
             return;
@@ -81,7 +91,16 @@ public final class AuthenticationFragment extends Page {
         EditText pass=recover?null:password(R.string.sb_password_label);
         EditText again=registration?password(R.string.sb_password_confirmation_label):null;
         if(again!=null)watch(again,s->{if(!s.isEmpty()&&!s.equals(pass.getText().toString()))again.setError("Mật khẩu xác nhận không khớp");else again.setError(null);});
-        if(!registration&&!recover)add(frame.content,link("Quên mật khẩu?",Gravity.END,()->mode(2)),4);
+        if(!registration&&!recover){
+            TextView forgot = text(getString(R.string.sb_forgot_password),14,R.color.sb_ink,true);
+            click(forgot,0,()->mode(2));
+            LinearLayout.LayoutParams bounds = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+            bounds.gravity = Gravity.END;
+            bounds.topMargin = dp(10);
+            bounds.bottomMargin = dp(6);
+            frame.content.addView(forgot,bounds);
+        }
         TextView feedback=text("",13,R.color.sb_success,true);
         TextView submit=button(registration?getString(R.string.sb_auth_register):recover?getString(R.string.sb_auth_recovery_send):"Đăng nhập",true,()->{
             boolean ok=true;
@@ -213,25 +232,60 @@ public final class AuthenticationFragment extends Page {
                     ()->auth.requestPasswordReset(session.email));
             add(frame.content,authResend,8);
         }else{
-            EditText next=password(R.string.sb_auth_recovery_new_password);
-            EditText again=password(R.string.sb_password_confirmation_label);
-            sessionSubmit(R.string.sb_auth_recovery_save,()->{
-                if(auth.current().busy)return;
-                String newPassword=next.getText().toString();
-                int error=PasswordValidator.error(newPassword);
-                if(error!=0){
-                    next.setError(getString(error));
-                    return;
-                }
-                if(!newPassword.equals(again.getText().toString())){
+            newPasswordForm(auth,false);
+        }
+        showAuthFeedback(session);
+    }
+
+    private void newPasswordForm(SupabaseSessionViewModel auth, boolean setup){
+        EditText next=password(setup ? R.string.sb_password_label : R.string.sb_auth_recovery_new_password);
+        EditText again=password(R.string.sb_password_confirmation_label);
+        sessionSubmit(setup ? R.string.sb_google_setup_save : R.string.sb_auth_recovery_save,()->{
+            if(auth.current().busy)return;
+            String newPassword=next.getText().toString();
+            int error=PasswordValidator.error(newPassword);
+            if(error!=0){
+                next.setError(getString(error));
+                return;
+            }
+            if(!newPassword.equals(again.getText().toString())){
+                again.setError(getString(R.string.sb_auth_recovery_password_mismatch));
+                return;
+            }
+            keyboardHide(again);
+            if(setup) auth.setupGooglePassword(newPassword, () -> {
+                if(isResumed() && next.isAttachedToWindow() && googleRequest == null)
+                    reauthenticateForSetup(next, again);
+            });
+            else auth.completePasswordReset(newPassword);
+        });
+    }
+
+    private void reauthenticateForSetup(EditText next, EditText again){
+        SupabaseSessionViewModel auth = host.authSession();
+        CancellationSignal request = new CancellationSignal();
+        googleRequest = request;
+        authSubmit.setEnabled(false);
+        GoogleIdTokenRequest.launch(requireActivity(), request, new GoogleIdTokenRequest.Callback(){
+            @Override public void onReadingCredential(){}
+            @Override public void onToken(GoogleIdTokenRequest.Result result){
+                if(googleRequest != request)return;
+                googleRequest = null;
+                showAuthFeedback(auth.current());
+                String password = next.getText().toString();
+                if(!password.equals(again.getText().toString())){
                     again.setError(getString(R.string.sb_auth_recovery_password_mismatch));
                     return;
                 }
-                keyboardHide(again);
-                auth.completePasswordReset(newPassword);
-            });
-        }
-        showAuthFeedback(session);
+                auth.retryGooglePassword(password,result.idToken,result.rawNonce);
+            }
+            @Override public void onFailure(int message,boolean neutral){
+                if(googleRequest != request)return;
+                googleRequest = null;
+                showAuthFeedback(auth.current());
+                if(!neutral)authFeedback.setText(message);
+            }
+        });
     }
 
     private void sessionSubmit(int submitLabel,Runnable submit){
@@ -280,7 +334,7 @@ public final class AuthenticationFragment extends Page {
     private EditText password(int title){
         ComponentPasswordBinding form=ComponentPasswordBinding.inflate(getLayoutInflater(),frame.content,false);
         form.passwordLabel.setText(title);
-        if(title==R.string.sb_auth_recovery_new_password || (registrationSubmit && title==R.string.sb_password_label)){
+        if(title==R.string.sb_auth_recovery_new_password || ((registrationSubmit || renderedStage==SupabaseSessionViewModel.Stage.SETUP_PASSWORD) && title==R.string.sb_password_label)){
             form.passwordPolicy.setVisibility(View.VISIBLE);
         }
         if(title==R.string.sb_password_confirmation_label)form.passwordInput.setHint(R.string.sb_password_repeat);
