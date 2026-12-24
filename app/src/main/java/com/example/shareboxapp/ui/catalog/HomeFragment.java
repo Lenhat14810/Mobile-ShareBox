@@ -3,13 +3,9 @@ package com.example.shareboxapp.ui.catalog;
 import android.content.res.ColorStateList;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.RippleDrawable;
-import android.text.SpannableString;
-import android.text.Spanned;
 import android.text.TextUtils;
-import android.text.style.StyleSpan;
 import android.view.Gravity;
 import android.view.View;
-import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.ImageButton;
 import android.widget.LinearLayout;
@@ -17,11 +13,8 @@ import android.widget.TextView;
 import androidx.appcompat.content.res.AppCompatResources;
 import androidx.core.view.ViewCompat;
 import com.example.shareboxapp.R;
-import com.example.shareboxapp.ui.VoiceInputController;
 import com.example.shareboxapp.databinding.ComponentHomeHeroBinding;
-import com.example.shareboxapp.ui.Page;
 import com.example.shareboxapp.ui.components.FloatingAiBotHelper;
-import java.util.Arrays;
 import java.util.Comparator;
 import java.util.List;
 import java.util.function.Consumer;
@@ -29,10 +22,9 @@ import java.util.stream.Collectors;
 import static com.example.shareboxapp.data.Models.*;
 import static com.example.shareboxapp.ui.catalog.CatalogSearch.available;
 
-public final class HomeFragment extends Page {
+public final class HomeFragment extends CatalogSearchPage {
     private FloatingAiBotHelper aiBot;
 
-    private final VoiceInputController voice = new VoiceInputController(this);
 
     public HomeFragment(){super(R.layout.screen_home);}
 
@@ -46,34 +38,19 @@ public final class HomeFragment extends Page {
     @Override protected void render(){
         homeHeader();
 
-        LinearLayout suggestions = col(), results = col();
-        final EditText[] searchInput = {null};
-        final boolean[] submitting = {false};
-        final Consumer<String> submit = query -> {
-            if(searchInput[0] != null && !value(searchInput[0]).equals(query)){
-                submitting[0] = true;
-                searchInput[0].setText(query);
-                submitting[0] = false;
-                searchInput[0].setSelection(query.length());
+        LinearLayout results = col();
+        catalogSearch(frame.content, query -> {
+            if (query.isEmpty()) {
+                memory.remove("committed");
+                results.removeAllViews();
             }
-            memory.putString("query", query);
+        }, query -> {
             memory.putString("committed", query);
-            suggestions.removeAllViews();
             showResults(results, query);
-            keyboardHide(frame.content);
-        };
-        LinearLayout bar = searchBar(frame.content, getString(R.string.sb_product_search_hint), memory.getString("query", ""), query -> {
-            memory.putString("query", query);
-            if(query.isEmpty()){memory.remove("committed"); results.removeAllViews();}
-            if (!submitting[0]) suggest(suggestions, query, submit);
-        }, submit);
-        voice.attachSearch(bar, vm, submit);
-        searchInput[0] = (EditText) bar.getChildAt(1);
-        bar.getChildAt(1).setOnFocusChangeListener((v, focus) -> {if(focus) suggest(suggestions, memory.getString("query", ""), submit);});
+        });
         frame.content.setFocusableInTouchMode(true);
         frame.content.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         frame.content.requestFocus();
-        add(frame.content, suggestions, 0);
         add(frame.content, results, 0);
         showResults(results, memory.getString("committed", ""));
         hero();
@@ -188,27 +165,6 @@ public final class HomeFragment extends Page {
         for (List<Product> row : productRows(products)) {
             add(parent, productStrip(row, p -> productCard(p, true, false, () -> {}), 8), 4);
         }
-    }
-
-    private void suggest(LinearLayout group, String query, Consumer<String> search){
-        group.removeAllViews();
-        LinearLayout card = panel();
-        add(card, title(query.trim().isEmpty() ? "Tìm kiếm phổ biến" : "Gợi ý sản phẩm"), 0);
-        List<String> terms = query.trim().isEmpty() ? Arrays.asList("Máy ảnh", "Laptop", "Loa", "Máy khoan", "Xe đạp", "Giáo trình") :
-                available(state, query).stream().map(p -> p.name).limit(5).collect(Collectors.toList());
-        if(terms.isEmpty()) add(card, meta("Chưa có gợi ý khớp"), 8);
-        for(String term : terms){
-            TextView result = button(term, false, () -> search.accept(term));
-            int start = search(term).indexOf(search(query));
-            if(!query.isEmpty() && start >= 0 && start + query.length() <= term.length()){
-                SpannableString bold = new SpannableString(term);
-                bold.setSpan(new StyleSpan(android.graphics.Typeface.BOLD), start, start + query.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-                result.setText(bold);
-            }
-            add(card, result, 3);
-        }
-        if(!query.trim().isEmpty()) add(card, button("Tìm “" + query + "”", true, () -> search.accept(query)), 6);
-        add(group, card, 6);
     }
 
     private void showResults(LinearLayout group, String query){

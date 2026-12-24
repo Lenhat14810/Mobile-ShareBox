@@ -262,7 +262,10 @@ public final class MainActivity extends AppCompatActivity {
 
     private void chrome() {
         if (binding == null || model == null) return;
-        int navVisibility = !keyboard && bottom(current) && accessible(current) ? View.VISIBLE : View.GONE;
+        // Root insets already reserve the keyboard height for both search tabs.
+        boolean searchTab = current == R.id.home || current == R.id.explore;
+        int navVisibility = (searchTab || !keyboard) && bottom(current) && accessible(current)
+                ? View.VISIBLE : View.GONE;
         binding.bottomNav.setVisibility(navVisibility);
         navIcon(binding.navHome, R.drawable.sb_ic_home, R.id.home);
         navIcon(binding.navExplore, R.drawable.sb_ic_explore, R.id.explore);

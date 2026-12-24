@@ -453,6 +453,25 @@ public final class ChatController {
         return previous != null && previous.allowsNextRequest();
     }
 
+    // A product request must not open, close or subscribe to a chat screen.
+    public void requestProductRent(int productId, LocalDate start, LocalDate end, IntConsumer done) {
+        Catalog catalog = catalogSupplier.get();
+        String remote = catalog == null ? null : catalog.productIds.get(productId);
+        if (data == null || auth == null) { done.accept(R.string.sb_chat_sign_in); return; }
+        if (remote == null) { done.accept(R.string.sb_chat_listing_unavailable); return; }
+        if (!chatOpens.add(productId)) { done.accept(R.string.sb_detail_rent_busy); return; }
+        SupabaseDataRepository source = data;
+        String uid = sessionUid;
+        auth.loadData(uid, token -> source.requestProductRent(token, uid, remote, start, end), (rental, error) -> {
+            if (source != data) return;
+            chatOpens.remove(productId);
+            if (error == null) liveRentals.put(rental.id, rental);
+            reloadChats();
+            onStateChanged.run();
+            done.accept(error == null ? 0 : chatError(error, R.string.sb_chat_rent_failed));
+        });
+    }
+
     public void requestRent(int id, LocalDate start, LocalDate end, IntConsumer opened) {
         if (!canRequestRent(id)) return;
         runRentRequest(id, (source, token, uid, thread) -> source.requestRent(token, uid, thread, start, end), rental -> {

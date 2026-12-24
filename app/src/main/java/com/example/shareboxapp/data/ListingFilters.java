@@ -34,11 +34,11 @@ public final class ListingFilters {
     }
 
     public enum PriceRange {
-        BELOW_500K("Dưới 500.000 VND",0,499_999),
-        FROM_500K("500.000 – dưới 1.000.000 VND",500_000,999_999),
-        FROM_1M("1.000.000 – dưới 2.500.000 VND",1_000_000,2_499_999),
-        FROM_2_5M("2.500.000 – 5.000.000 VND",2_500_000,5_000_000),
-        ABOVE_5M("Trên 5.000.000 VND",5_000_001,Long.MAX_VALUE);
+        BELOW_100K("Dưới 100.000 VND",0,99_999),
+        FROM_100K("100.000 – dưới 200.000 VND",100_000,199_999),
+        FROM_200K("200.000 – dưới 350.000 VND",200_000,349_999),
+        FROM_350K("350.000 – 500.000 VND",350_000,500_000),
+        ABOVE_500K("Trên 500.000 VND",500_001,Long.MAX_VALUE);
 
         public final String label;
         private final long minimum,maximum;

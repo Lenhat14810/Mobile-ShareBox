@@ -33,7 +33,18 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 
 /** A bounded copy outside backups, retained through transient picker and network failures. */
-final class BoxChatDraftImage implements ChatImageSource {
+public final class BoxChatDraftImage implements ChatImageSource {
+    /** One-shot JPEG for a local image. No chat upload or persistent draft. */
+    public static byte[] classificationJpeg(Context context, Uri uri) throws IOException {
+        String draft = UUID.randomUUID().toString();
+        try {
+            BoxChatDraftImage image = new BoxChatDraftImage(context, draft, 0, uri);
+            return Files.readAllBytes(image.copyIfNeeded(512, 70).toPath());
+        } finally {
+            clearFolder(folder(context, draft));
+        }
+    }
+
     private static final long RETENTION = TimeUnit.HOURS.toMillis(2);
     private static final String CACHE_NAME = "box-chat-drafts";
     private static final ExecutorService IMPORTS = Executors.newSingleThreadExecutor();
@@ -71,6 +82,10 @@ final class BoxChatDraftImage implements ChatImageSource {
     }
 
     private File copyIfNeeded() throws IOException {
+        return copyIfNeeded(1280, 80);
+    }
+
+    private File copyIfNeeded(int maxEdge, int jpegQuality) throws IOException {
         if (destination.isFile() && destination.length() > 0 &&
                 destination.length() <= StorageApi.CHAT_IMAGE_LIMIT) {
             destination.getParentFile().setLastModified(System.currentTimeMillis());
@@ -101,7 +116,7 @@ final class BoxChatDraftImage implements ChatImageSource {
             bounds.inJustDecodeBounds = true;
             BitmapFactory.decodeFile(temp.getPath(), bounds);
             supportedMime(bounds);
-            compress(temp, bounds);
+            compress(temp, bounds, maxEdge, jpegQuality);
             Files.move(temp.toPath(), destination.toPath(), StandardCopyOption.ATOMIC_MOVE,
                     StandardCopyOption.REPLACE_EXISTING);
             return destination;
@@ -110,7 +125,7 @@ final class BoxChatDraftImage implements ChatImageSource {
         }
     }
 
-    private static void compress(File file, BitmapFactory.Options bounds) throws IOException {
+    private static void compress(File file, BitmapFactory.Options bounds, int maxEdge, int jpegQuality) throws IOException {
         int longest = Math.max(bounds.outWidth, bounds.outHeight);
         if (longest > 32768) throw invalidImage();
         Bitmap image;
@@ -118,15 +133,15 @@ final class BoxChatDraftImage implements ChatImageSource {
             image = ImageDecoder.decodeBitmap(ImageDecoder.createSource(file), (decoder, info, src) -> {
                 decoder.setAllocator(ImageDecoder.ALLOCATOR_SOFTWARE);
                 int w = info.getSize().getWidth(), h = info.getSize().getHeight();
-                float scale = Math.min(1f, 1280f / Math.max(w,h));
+                float scale = Math.min(1f, (float) maxEdge / Math.max(w,h));
                 decoder.setTargetSize(Math.max(1, Math.round(w*scale)), Math.max(1, Math.round(h*scale)));
             });
         } else {
             bounds.inJustDecodeBounds = false;
-            bounds.inSampleSize = Math.max(1, Integer.highestOneBit(longest / 1280));
+            bounds.inSampleSize = Math.max(1, Integer.highestOneBit(longest / maxEdge));
             image = BitmapFactory.decodeFile(file.getPath(), bounds);
             if (image == null) throw invalidImage();
-            float scale = Math.min(1f, 1280f / Math.max(image.getWidth(), image.getHeight()));
+            float scale = Math.min(1f, (float) maxEdge / Math.max(image.getWidth(), image.getHeight()));
             android.graphics.Matrix matrix = new android.graphics.Matrix();
             matrix.setScale(scale, scale);
             int orientation = new android.media.ExifInterface(file.getPath())
@@ -144,7 +159,7 @@ final class BoxChatDraftImage implements ChatImageSource {
             image = opaque;
         }
         try (FileOutputStream out = new FileOutputStream(file)) {
-            if (!image.compress(Bitmap.CompressFormat.JPEG, 80, out)) throw invalidImage();
+            if (!image.compress(Bitmap.CompressFormat.JPEG, jpegQuality, out)) throw invalidImage();
         } finally { image.recycle(); }
     }
 

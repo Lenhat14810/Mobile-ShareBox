@@ -11,6 +11,7 @@ import android.widget.TextView;
 import com.example.shareboxapp.R;
 import com.example.shareboxapp.data.supabase.SupabaseDataRepository.ProductFeedback;
 import com.example.shareboxapp.ui.Page;
+import com.example.shareboxapp.ui.messaging.RentalDateSheet;
 import com.example.shareboxapp.ui.components.PageImageLoader;
 import com.example.shareboxapp.ui.RatingView;
 import java.util.OptionalDouble;
@@ -136,20 +137,55 @@ public final class ProductDetailFragment extends Page {
         if(p.own){
             footer(getString(R.string.sb_detail_edit_product), true, () -> open(R.id.create_product, p.id));
         }else{
-            footer(getString(R.string.sb_chat_product_owner), true, () -> openChat(p));
-            footer(getString(R.string.sb_detail_request), false, () -> requestRental(p));
+            frame.footer.setPadding(dp(16), dp(3), dp(16), dp(8));
+            chatButton = button(getString(R.string.sb_chat_product_owner), true, () -> openChat(p));
+            add(frame.footer, chatButton, 5);
+            rentButton = button(getString(R.string.sb_detail_request), false, () -> requestRental(p));
+            addAction(frame.footer, rentButton, 5);
+            updateRentalActions();
         }
     }
 
-    private void requestRental(Product product){
+    private TextView rentButton, chatButton;
+    private boolean pickingDates, submittingRent;
+
+    private void updateRentalActions() {
+        if (rentButton == null) return;
+        boolean busy = pickingDates || submittingRent;
+        actionLoading(rentButton, busy);
+        chatButton.setEnabled(!busy);
+    }
+
+    private void requestRental(Product product) {
+        if (pickingDates || submittingRent || !isResumed()) return;
+        pickingDates = true;
+        updateRentalActions();
+        // Join an in-flight calendar read, otherwise fetch fresh availability for selection.
+        if (!loadingDates) loadDates(product.id);
+    }
+
+    private void showRentalPicker(int productId) {
+        pickingDates = false;
+        updateRentalActions();
         View origin = getView();
-        vm.startLiveChat(product.id, threadId -> {
-            if (origin == null || getView() != origin || !isResumed()) return;
-            android.os.Bundle arguments = new android.os.Bundle();
-            arguments.putInt("id", threadId);
-            arguments.putBoolean("requestRent", true);
-            host.open(R.id.chat, arguments);
-        });
+        if (origin == null || !isResumed() || getParentFragmentManager().isStateSaved()) return;
+        if (ranges == null) {
+            shortNote(getString(R.string.sb_dates_error));
+            return;
+        }
+        new RentalDateSheet(this, ranges, (start, end) -> {
+            if (getView() != origin || !isResumed() || submittingRent) return;
+            submittingRent = true;
+            updateRentalActions();
+            vm.requestProductRent(productId, start, end, error -> {
+                if (getView() != origin) return;
+                submittingRent = false;
+                updateRentalActions();
+                if (!isResumed()) return;
+                shortNote(getString(error == 0 ? R.string.sb_detail_rent_sent : error));
+                if (error == R.string.sb_chat_rent_unavailable && !loadingDates) loadDates(productId);
+            });
+        }).show();
     }
 
     private View skeleton(LinearLayout parent, int width) {
@@ -219,6 +255,8 @@ public final class ProductDetailFragment extends Page {
     }
 
     @Override public void onDestroyView() {
+        rentButton = chatButton = null;
+        pickingDates = submittingRent = false;
         calendarText = null;
         calendarSpinner = null;
         super.onDestroyView();
@@ -236,6 +274,7 @@ public final class ProductDetailFragment extends Page {
             ranges = result;
             if (calendarText == null) return;
             showRanges();
+            if (pickingDates) showRentalPicker(product);
         });
     }
 

@@ -154,6 +154,12 @@ public final class ShareBoxViewModel extends ViewModel {
         return chatController.sendLiveChat(id, messageId, text);
     }
     public boolean canRequestRent(int id) { return chatController.canRequestRent(id); }
+    public void requestProductRent(int productId, LocalDate start, LocalDate end, IntConsumer done) {
+        chatController.requestProductRent(productId, start, end, error -> {
+            if (error == 0 || error == R.string.sb_chat_rent_link_conflict) rentalController.invalidateRentals();
+            done.accept(error);
+        });
+    }
     public void requestRent(int id, LocalDate start, LocalDate end, IntConsumer opened) {
         chatController.requestRent(id, start, end, opened);
     }
