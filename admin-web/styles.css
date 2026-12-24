@@ -55,7 +55,7 @@ svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.75;strok
 .workspace{flex:1;min-width:0;height:100%;overflow-y:auto;overscroll-behavior:contain;padding:30px clamp(16px,3vw,54px) 40px}
 .top,header,.tools{justify-content:space-between}
 .top{margin-bottom:22px}
-#message{margin-top:5px;font-size:13px}
+#updatedAt,#message:not(:empty){margin-top:5px;font-size:13px}
 #refresh,#addCategory,footer button{display:inline-flex;align-items:center;justify-content:center;gap:7px;white-space:nowrap;box-shadow:var(--shadow)}
 #refresh .icon,#addCategory .icon,footer .icon{width:16px;height:16px}
 @keyframes spin{to{transform:rotate(360deg)}}
@@ -120,7 +120,6 @@ td .toggle{font:600 14px "Segoe UI",sans-serif;border:1px solid var(--border);pa
 .DELETED{color:#a62941;background:#ffe9ed}
 .admin{color:#234eaf;background:#e5efff}
 #records td:first-child:has(.product){min-width:195px}
-#activityHint{font-size:13px;padding:0 20px 16px}
 .event td:first-child{white-space:nowrap;font-variant-numeric:tabular-nums}
 .event .actor{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
 .event .actor .pill{font-size:12px;padding:2px 8px}

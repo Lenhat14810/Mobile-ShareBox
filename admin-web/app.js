@@ -81,7 +81,7 @@ function signOut(message='', explicit=false) {
     writable = false;
     release(ids.table);
     release(ids.detail);
-    for (const id of ['rows','stats','summary','decisionNote','notice','deposit','badge','message','result']) $(id).replaceChildren();
+    for (const id of ['rows','stats','summary','decisionNote','notice','deposit','badge','updatedAt','message','result']) $(id).replaceChildren();
     $('ruling').reset();
     $('decision').reset();
     $('search').value = $('status').value = '';
@@ -124,14 +124,15 @@ async function reload(success='', entering=false) {
         products = listings;
         cases = result.items;
         writable = result.writable;
-        $('message').textContent = writable ? success || 'Cập nhật lúc ' + date(Date.now()) :
+        $('message').textContent = writable ? success :
             'Chế độ chỉ đọc. Cần cài đặt admin_setup.sql để xử lý và xem đầy đủ hồ sơ.';
-        if (!users || !products) $('message').textContent += ' · Thiếu dữ liệu quản trị. Kiểm tra kết nối và admin_users_products.sql.';
-        if (!logged) $('message').textContent += ' · Không ghi được nhật ký đăng nhập. Kiểm tra kết nối và cấu hình nhật ký.';
-        if (!groups) $('message').textContent += ' · Không tải được danh mục. Kiểm tra migration quản trị.';
+        if (!users || !products) $('message').textContent += ($('message').textContent ? ' · ' : '') + 'Thiếu dữ liệu quản trị. Kiểm tra kết nối và admin_users_products.sql.';
+        if (!logged) $('message').textContent += ($('message').textContent ? ' · ' : '') + 'Không ghi được nhật ký đăng nhập. Kiểm tra kết nối và cấu hình nhật ký.';
+        if (!groups) $('message').textContent += ($('message').textContent ? ' · ' : '') + 'Không tải được danh mục. Kiểm tra migration quản trị.';
         $('login').hidden = true;
         $('dashboard').hidden = false;
         render();
+        stampRefresh();
         if (refreshTimer === null) refreshTimer = setInterval(autoRefresh, 30000);
     } catch (error) {
         if (request !== epoch) return;
@@ -206,6 +207,11 @@ for (const [kind,label] of Object.entries(activityLabels))
     $('activityType').add(new Option(label,kind));
 
 let activities = null, logMessage = '', logRequest = 0;
+function stampRefresh() {
+    const {hour, minute, day, month, year} = Object.fromEntries(clock.formatToParts(new Date()).map(p => [p.type, p.value]));
+    $('updatedAt').textContent = 'Cập nhật lúc ' + hour + ':' + minute + ' ' + day + '/' + month + '/' + year.slice(-2);
+}
+
 async function loadActivity(opening = false) {
     const id = ++logRequest;
     const empty = !Array.isArray(activities) || activities.length === 0;
@@ -217,6 +223,7 @@ async function loadActivity(opening = false) {
         const rows = await api.activityLog();
         if (id !== logRequest) return;
         activities = rows;
+        if (view === 'activity') stampRefresh();
         logMessage = 'Chưa có hoạt động.';
     } catch (error) {
         if (id !== logRequest) return;
@@ -591,7 +598,7 @@ function render() {
     $('addCategory').disabled=!categories;
     $('userState').hidden=!isUser;
     $('targetType').hidden=!log;
-    $('activityHead').hidden = $('activityHint').hidden = $('activityType').hidden = !log;
+    $('activityHead').hidden = $('activityType').hidden = !log;
     $('title').textContent = titles[view];
     for (const key of Object.keys(titles)) {
         const button = $(key+'Tab');
