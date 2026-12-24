@@ -23,6 +23,7 @@ import androidx.appcompat.widget.AppCompatEditText;
 import androidx.core.view.ViewCompat;
 import androidx.fragment.app.Fragment;
 import androidx.recyclerview.widget.RecyclerView;
+import androidx.swiperefreshlayout.widget.CircularProgressDrawable;
 import androidx.swiperefreshlayout.widget.SwipeRefreshLayout;
 import com.example.shareboxapp.MainActivity;
 import com.example.shareboxapp.R;
@@ -90,7 +91,15 @@ public abstract class Page extends Fragment {
     private void configurePullToRefresh(SwipeRefreshLayout swipe) {
         ScreenFrameBinding screen = frame;
         swipe.setColorSchemeColors(color(R.color.sb_accent));
-        swipe.setProgressBackgroundColorSchemeColor(color(R.color.sb_paper));
+        swipe.setProgressBackgroundColorSchemeColor(android.graphics.Color.TRANSPARENT);
+        // SwipeRefreshLayout elevates its indicator independently of the background color.
+        for (int i = 0; i < swipe.getChildCount(); i++) {
+            View child = swipe.getChildAt(i);
+            if (child instanceof ImageView && ((ImageView) child).getDrawable() instanceof CircularProgressDrawable) {
+                child.setElevation(0f);
+                child.setOutlineProvider(null);
+            }
+        }
         swipe.setOnChildScrollUpCallback((layout, child) -> {
             View scroller = screen.items.getVisibility() == View.VISIBLE ? screen.items : screen.scroll;
             return scroller.canScrollVertically(-1);

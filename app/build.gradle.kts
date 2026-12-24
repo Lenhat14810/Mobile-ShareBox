@@ -55,8 +55,8 @@ android {
         applicationId = "com.example.shareboxapp"
         minSdk = 26
         targetSdk = 37
-        versionCode = 3
-        versionName = "1.0.4"
+        versionCode = 4
+        versionName = "1.0.5"
         buildConfigField("String", "SUPABASE_URL", "\"$supabaseUrl\"")
         buildConfigField("String", "SUPABASE_PUBLISHABLE_KEY", "\"$supabaseKey\"")
         buildConfigField("String", "SUPABASE_SESSION_SUFFIX", "\"${sessionFileSuffix(supabaseUrl)}\"")
