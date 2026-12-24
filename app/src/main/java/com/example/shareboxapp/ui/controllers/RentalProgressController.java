@@ -59,7 +59,10 @@ public final class RentalProgressController {
 
     public void clearAll() {
         reset();
-        pendingLists = 0;
+        listLoading = listDirty = false;
+        loadedAt = listError = 0;
+        failures.clear();
+        successes.clear();
         liveRentals.clear();
     }
 
@@ -112,7 +115,7 @@ public final class RentalProgressController {
         rentalProgressLoading = true;
         onStateChanged.run();
         String uid = sessionUid;
-        auth.loadData(uid, token -> source.rentalProgress(token, rental.remoteId, uid), (result, error) -> {
+        auth.loadRead(uid, token -> source.rentalProgress(token, rental.remoteId, uid), (result, error) -> {
             if (scope != rentalScope) return;
             rentalProgressLoading = false;
             if (error == null) {
@@ -216,7 +219,7 @@ public final class RentalProgressController {
             rentalProgressDirty = false;
             if (error == null) {
                 rentalProgress = result;
-                refreshRentals(null);
+                invalidateRentals();
             } else {
                 rentalProgressWriteError = rentalProgressError(error);
             }
@@ -224,34 +227,55 @@ public final class RentalProgressController {
         });
     }
 
-    private int pendingLists;
-    private long listRequest, listApplied;
-    public boolean loadingRentals() { return pendingLists > 0 && liveRentals.isEmpty(); }
-
-    public void refreshRentals(Runnable onError) {
-        refreshRentals(onError, null);
+    private boolean listLoading, listDirty;
+    private int listError;
+    private long loadedAt;
+    private final java.util.List<Runnable> failures = new java.util.ArrayList<>();
+    private final java.util.List<Runnable> successes = new java.util.ArrayList<>();
+    public boolean loadingRentals() { return listLoading && liveRentals.isEmpty(); }
+    public int listError() { return listError; }
+    public void ensureRentals() {
+        if (loadedAt == 0 || android.os.SystemClock.elapsedRealtime() - loadedAt >= 30_000)
+            refreshRentals(null);
     }
+    public void invalidateRentals() {
+        if (listLoading) listDirty = true;
+        else refreshRentals(null);
+    }
+    public void refreshRentals(Runnable onError) { refreshRentals(onError, null); }
 
     public void refreshRentals(Runnable onError, Runnable onLoaded) {
         SupabaseDataRepository source = data;
-        if (source == null || auth == null) return;
+        if (source == null || auth == null) {
+            if (onError != null) onError.run();
+            return;
+        }
+        if (onError != null) failures.add(onError);
+        if (onLoaded != null) successes.add(onLoaded);
+        if (listLoading) return;
+        listLoading = true;
+        listError = 0;
         String uid = sessionUid;
-        long request = ++listRequest;
-        pendingLists++;
         if (liveRentals.isEmpty()) onStateChanged.run();
-        auth.loadData(uid, token -> source.rentals(token, uid), (value, error) -> {
+        auth.loadRead(uid, token -> source.rentals(token, uid), (value, error) -> {
             if (source != data) return;
-            pendingLists--;
-            if (error == null && request > listApplied) {
-                listApplied = request;
+            listLoading = false;
+            if (listDirty) {
+                listDirty = false;
+                refreshRentals(null);
+                return;
+            }
+            if (error == null) {
+                loadedAt = android.os.SystemClock.elapsedRealtime();
                 liveRentals.clear();
                 liveRentals.putAll(value);
-                if (activeRental != 0 && rentalProgress == null) loadRentalProgress();
-            } else if (error != null && onError != null) {
-                onError.run();
-            }
+                if (liveRentals.containsKey(activeRental) && rentalProgress == null) loadRentalProgress();
+            } else listError = SupabaseSessionViewModel.loadError(error);
+            java.util.List<Runnable> callbacks = new java.util.ArrayList<>(error == null ? successes : failures);
+            failures.clear();
+            successes.clear();
             onStateChanged.run();
-            if (error == null && onLoaded != null) onLoaded.run();
+            callbacks.forEach(Runnable::run);
         });
     }
 

@@ -121,6 +121,11 @@ public final class StorageApi {
     }
 
     public static java.util.List<String> signedGallery(String auth, java.util.List<String> paths) throws IOException, JSONException {
+        return signedGallery(auth, paths, false);
+    }
+
+    public static java.util.List<String> signedGallery(String auth, java.util.List<String> paths, boolean partial)
+            throws IOException, JSONException {
         java.util.List<String> urls = new java.util.ArrayList<>();
         if (paths.isEmpty()) return urls;
         okio.ByteString session = okio.ByteString.encodeUtf8(auth).sha256();
@@ -136,6 +141,7 @@ public final class StorageApi {
             java.util.Map<String, String> fresh = signPhotos(auth, missing);
             for (String path : missing) {
                 String url = fresh.get(path);
+                if (url == null && partial) continue;
                 if (url == null) throw new ApiFailure(400, "image_sign");
                 GALLERY.put(path, new SignedPhoto(url, session, expires));
                 tokens.put(path, url);
@@ -155,7 +161,7 @@ public final class StorageApi {
             java.util.Map<String,String> tokens=new java.util.HashMap<>();
             for(int i=0;i<rows.length();i++){
                 JSONObject row=rows.getJSONObject(i);
-                String path=row.getString("path"), signed=row.optString("signedURL");
+                String path=row.optString("path"), signed=row.optString("signedURL");
                 if(signed.startsWith("/object/sign/product-media/"+path+"?token="))
                     tokens.put(path,URL.newBuilder().encodedPath("/storage/v1"+signed.substring(0,signed.indexOf('?')))
                             .encodedQuery(signed.substring(signed.indexOf('?')+1)).build().toString());

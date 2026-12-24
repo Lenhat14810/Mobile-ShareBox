@@ -64,7 +64,7 @@ public final class FinanceFragment extends Page {
                 if (failed) loadHistory();
                 refresh();
             }),8);
-            return;
+            if (summary == null) return;
         }
         if (summary == null) {
             pageLoading(true);
@@ -88,6 +88,7 @@ public final class FinanceFragment extends Page {
         List<Entry> rows = summary.recent;
         if (period != 0) {
             if (history == null) {
+                if (failed) return;
                 if (!fetching) loadHistory();
                 inlineLoading(box,8);
                 return;

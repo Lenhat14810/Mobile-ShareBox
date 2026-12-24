@@ -20,7 +20,7 @@ public final class NotificationsFragment extends Page {
 
     @Override
     protected void reloadPage(Consumer<Boolean> done) {
-        vm.refreshHome(done);
+        vm.refreshNotifications(done);
     }
 
     @Override
@@ -55,6 +55,7 @@ public final class NotificationsFragment extends Page {
                 .filter(n -> filter == 0 || n.type.ordinal() + 1 == filter)
                 .collect(Collectors.toList());
 
+        if (vm.loadingNotices()) { pageLoading(true); return; }
         if (rows.isEmpty()) {
             String emptyTitle = filter == 0 ? "Chưa có thông báo" : "Không có thông báo mục này";
             String emptyBody = filter == 0

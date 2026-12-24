@@ -130,6 +130,7 @@ abstract class TransactionPage extends Page {
 
     void liveDetail(boolean payment){
         Rental rental = vm.liveRentals.get(itemId());
+        if (rental == null && vm.loadingRentals()) { header(); pageLoading(true); return; }
         if(rental == null){missing("Không tìm thấy giao dịch"); return;}
         header();
         LinearLayout summary = panel();

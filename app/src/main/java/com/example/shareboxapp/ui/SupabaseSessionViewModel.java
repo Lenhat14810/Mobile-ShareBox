@@ -54,6 +54,8 @@ public final class SupabaseSessionViewModel extends AndroidViewModel {
     private final MutableLiveData<State> state = new MutableLiveData<>();
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
     private final Handler main = new Handler(Looper.getMainLooper());
+    private final ExecutorService reads = Executors.newFixedThreadPool(3);
+    private volatile int readScope;
     private int operation;
     private long emailRetryAt;
     private Uri pendingEmailLink;
@@ -87,6 +89,62 @@ public final class SupabaseSessionViewModel extends AndroidViewModel {
     }
 
     public State current() { return state.getValue(); }
+
+    public static int loadError(Exception error) {
+        if (error instanceof java.io.InterruptedIOException) return R.string.sb_timeout_retry;
+        if (error instanceof ApiFailure) {
+            int status = ((ApiFailure) error).status;
+            if (status == 429) return R.string.sb_limit_retry;
+            if (status == 403) return R.string.sb_access_retry;
+            if (status >= 500) return R.string.sb_server_retry;
+        }
+        return R.string.sb_live_retry;
+    }
+
+    // Only idempotent reads use this pool. Token rotation and writes stay serialized.
+    public <T> void loadRead(String uid, SupabaseSessionRepository.AuthenticatedWork<T> work, Completion<T> done) {
+        State session = current();
+        if (session.stage != Stage.READY || session.account == null || !session.account.id.equals(uid)) {
+            done.complete(null, new ApiFailure(401, "session_not_found"));
+            return;
+        }
+        int scope = readScope;
+        reads.execute(() -> {
+            if (scope != readScope) return;
+            T value = null;
+            Exception failure = null;
+            try {
+                String token = readToken(scope, null);
+                try {
+                    value = work.run(token);
+                } catch (ApiFailure rejected) {
+                    if (rejected.status != 401) throw rejected;
+                    value = work.run(readToken(scope, token));
+                }
+            } catch (Exception e) {
+                failure = e;
+            }
+            T result = value;
+            Exception error = failure;
+            main.post(() -> {
+                if (scope != readScope || current().account == null || !uid.equals(current().account.id)) return;
+                if (error instanceof ApiFailure && ((ApiFailure) error).invalidSession()) signOut();
+                else done.complete(result, error);
+            });
+        });
+    }
+
+    private String readToken(int scope, String rejected) throws Exception {
+        try {
+            return worker.submit(() -> {
+                if (scope != readScope) throw new ApiFailure(401, "session_not_found");
+                return repo().readAuthorization(rejected);
+            }).get();
+        } catch (java.util.concurrent.ExecutionException e) {
+            if (e.getCause() instanceof Exception) throw (Exception) e.getCause();
+            throw e;
+        }
+    }
 
     public <T> void loadData(String uid, SupabaseSessionRepository.AuthenticatedWork<T> work, Completion<T> done) {
         State current = current();
@@ -567,6 +625,7 @@ public final class SupabaseSessionViewModel extends AndroidViewModel {
 
     private void publish(Stage stage, boolean busy, int message, boolean failure, String email, Account account) {
         if (!busy || stage != Stage.SIGNED_OUT) googleSigningIn = false;
+        if (stage != Stage.READY) readScope++;
         state.setValue(new State(stage, busy, message, failure, email, account, emailRequestCoolingDown()));
     }
 
@@ -634,6 +693,8 @@ public final class SupabaseSessionViewModel extends AndroidViewModel {
         operation++;
         SupabaseSessionRepository currentRepo = repository;
         if (currentRepo != null) worker.execute(currentRepo::clearPasswordReset);
+        readScope++;
+        reads.shutdownNow();
         worker.shutdown();
         main.removeCallbacksAndMessages(null);
     }

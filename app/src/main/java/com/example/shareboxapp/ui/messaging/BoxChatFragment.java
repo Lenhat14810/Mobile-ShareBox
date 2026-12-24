@@ -520,6 +520,8 @@ public final class BoxChatFragment extends ConversationPage {
         transaction.setText(linked ? R.string.sb_chat_linked_transaction : R.string.sb_chat_rent_submit);
         transaction.setEnabled(allowed&&(!blocked||linked)&&!vm.loadingChatRent(itemId()));
         int status=error;
+        if (status==0 && vm.chatHistory(itemId())==null && !vm.loadingChatHistory(itemId())
+                && !vm.loadingChats()) status=R.string.sb_chat_history_failed;
         if(status==0&&vm.realtimeFailed())status=R.string.sb_chat_realtime_failed;
         if(status==0&&vm.chatReadNeedsRetry(itemId()))status=R.string.sb_chat_read_retry;
         historyRetry.setVisibility(status==0?View.GONE:View.VISIBLE);
@@ -528,7 +530,7 @@ public final class BoxChatFragment extends ConversationPage {
         if(status!=0)historyStatus.setText(status);
 
         ChatHistory history=vm.chatHistory(itemId());
-        pageLoading(vm.updatingInbox() || (history==null&&error==0));
+        pageLoading(history==null && status==0 && (vm.loadingChatHistory(itemId()) || vm.loadingChats()));
         older.setVisibility(history!=null&&history.hasOlder?View.VISIBLE:View.GONE);
         older.setEnabled(!vm.loadingChatHistory(itemId()));
         if(blocked)vm.composing(itemId(),false);

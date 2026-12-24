@@ -42,7 +42,28 @@ public final class ShareBoxViewModel extends ViewModel {
     private SupabaseDataRepository.Catalog catalog;
     private SupabaseDataRepository.Inbox inbox;
     private final ShareBoxSystemNotifier systemNotifier = new ShareBoxSystemNotifier();
-    private int noticeRequest, noticeApplied;
+    private boolean noticeLoading, noticeDirty;
+    private int noticeScope;
+    private final List<Consumer<Boolean>> noticeCallbacks = new ArrayList<>();
+    private long catalogAt, noticesAt, resumedAt, catalogRevision;
+    private int catalogError, noticeError;
+    public long catalogRevision() { return catalogRevision; }
+    public int catalogError() { return catalogError; }
+    public boolean loadingNotices() { return noticeLoading && inbox == null; }
+    public int noticeError() { return noticeError; }
+    public int rentalListError() { return rentalController.listError(); }
+    public void ensureCatalog() {
+        if (catalog == null || stale(catalogAt)) refreshCatalog();
+    }
+    public void ensureNotifications() {
+        if (inbox == null || stale(noticesAt)) refreshNotifications(null);
+    }
+    public void resumeData() {
+        if (stale(resumedAt)) reload();
+    }
+    private static boolean stale(long time) {
+        return time == 0 || android.os.SystemClock.elapsedRealtime() - time >= 30_000;
+    }
 
     public Notice notificationTarget(String remote) {
         if (inbox == null) return null;
@@ -66,17 +87,13 @@ public final class ShareBoxViewModel extends ViewModel {
     private final SupabaseRealtime noticeRealtime = new SupabaseRealtime(
             this::onLiveNoticeArrived,
             this::connectNoticeRealtime,
-            connected -> {},
-            () -> {
-                if (data != null && sessionUid != null) refreshNotifications(ok -> {});
-            }
+            connected -> {}
     );
 
     private final Set<Integer> favoriteWrites = new HashSet<>();
-    private boolean loading;
-    private boolean loadFailed;
     private boolean catalogLoading;
-    private boolean catalogLoadFailed;
+    private int catalogWrites;
+    private final Map<String, List<Consumer<SupabaseDataRepository.ProductFeedback>>> reviewRequests = new LinkedHashMap<>();
     private final List<Consumer<Boolean>> catalogRefreshCallbacks = new ArrayList<>();
     private boolean listingCategoriesLoading;
     private final MutableLiveData<ListingCategories> listingCategories = new MutableLiveData<>();
@@ -95,9 +112,9 @@ public final class ShareBoxViewModel extends ViewModel {
     public LiveData<Integer> cloudFeedback() { return feedback; }
     public void clearFeedback() { feedback.setValue(null); }
     public boolean initialCatalogLoading() {
-        return catalog == null && (loading || catalogLoading);
+        return catalog == null && catalogLoading;
     }
-    public boolean loadFailed() { return loadFailed || catalogLoadFailed; }
+    public void retryNotifications() { refreshNotifications(null); }
     private void cloudChanged() { changed(); cloud.setValue(cloud.getValue() + 1); }
 
     // =========================================================================
@@ -105,6 +122,7 @@ public final class ShareBoxViewModel extends ViewModel {
     // =========================================================================
 
     public boolean updatingInbox() { return chatController.updatingInbox(); }
+    public void ensureChats() { chatController.ensureChats(); }
     public void reloadChats() { chatController.reloadChats(); }
     public void reloadChats(Consumer<Boolean> done) { chatController.reloadChats(done); }
     public void updateChatInbox(int id, ChatInboxAction action, int successMessage) {
@@ -200,6 +218,7 @@ public final class ShareBoxViewModel extends ViewModel {
         rentalController.refreshRentals(() -> feedback.setValue(R.string.sb_rental_progress_failed), onLoaded);
     }
 
+    public void ensureRentals() { rentalController.ensureRentals(); }
     public void refreshRentals() { rentalController.refreshRentals(null); }
 
     private final Map<Integer, SupabaseDataRepository.RatingState> transactionRatings = new LinkedHashMap<>();
@@ -218,7 +237,7 @@ public final class ShareBoxViewModel extends ViewModel {
         if(data==null || auth==null || rental==null || ratingSubmitting.contains(id) || !loadingRatings.add(id))return;
         failedRatings.remove(id);
         SupabaseDataRepository source=data;
-        auth.loadData(sessionUid,token->source.transactionRatings(token,rental),(rows,error)->{
+        auth.loadRead(sessionUid,token->source.transactionRatings(token,rental),(rows,error)->{
             if(source!=data)return;
             loadingRatings.remove(id);
             if(error==null)transactionRatings.put(id,rows);
@@ -287,12 +306,21 @@ public final class ShareBoxViewModel extends ViewModel {
         String uid = sessionUid;
         SupabaseDataRepository source = data;
         catalogLoading = true;
-        if (catalog == null && !loading) cloudChanged();
-        auth.loadData(uid, token -> source.catalog(token, uid), (value, error) -> {
+        if (catalog == null) cloudChanged();
+        int writes = catalogWrites;
+        auth.loadRead(uid, token -> source.catalog(token, uid), (value, error) -> {
             if (source != data) return;
             catalogLoading = false;
-            catalogLoadFailed = error != null;
-            if (!catalogLoadFailed) {
+            // A listing or favorite was saved while this snapshot was in transit.
+            if (writes != catalogWrites) {
+                refreshCatalog();
+                return;
+            }
+            catalogRevision++;
+            catalogError = error == null ? 0 : SupabaseSessionViewModel.loadError(error);
+            if (error == null) {
+                catalogAt = android.os.SystemClock.elapsedRealtime();
+                if (!value.missingMedia.isEmpty()) catalogError = R.string.sb_media_retry;
                 catalog = value;
                 state.products.clear(); state.products.addAll(value.products);
                 state.favorites.clear(); state.favorites.addAll(value.favorites);
@@ -310,47 +338,73 @@ public final class ShareBoxViewModel extends ViewModel {
 
     public void refreshHome(Consumer<Boolean> done) {
         if (data == null) { done.accept(false); return; }
-        refreshCatalog(catalogUpdated -> refreshNotifications(noticesUpdated -> auth.refreshProfile(profileUpdated -> {
-            cloudChanged();
-            done.accept(catalogUpdated && noticesUpdated && profileUpdated);
-        })));
+        // All three completions are delivered on the main thread.
+        Consumer<Boolean> completion = new Consumer<Boolean>() {
+            int left = 3;
+            boolean ok = true;
+            @Override public void accept(Boolean success) {
+                ok &= Boolean.TRUE.equals(success);
+                if (--left == 0) done.accept(ok);
+            }
+        };
+        refreshCatalog(completion);
+        refreshNotifications(completion);
+        auth.refreshProfile(updated -> {
+            if (updated) cloudChanged();
+            completion.accept(updated);
+        });
     }
 
-    private void refreshNotifications(Consumer<Boolean> done) {
+    public void refreshNotifications(Consumer<Boolean> done) {
+        if (data == null || sessionUid == null) { if (done != null) done.accept(false); return; }
+        if (done != null) noticeCallbacks.add(done);
+        if (noticeLoading) return;
+        noticeLoading = true;
+        if (inbox == null) cloudChanged();
         SupabaseDataRepository source = data;
         String uid = sessionUid;
-        int request = ++noticeRequest;
-        auth.loadData(uid, token -> source.notifications(token, uid), (value, error) -> {
+        auth.loadRead(uid, token -> source.notifications(token, uid), (value, error) -> {
             if (source != data) return;
-            if (error == null && request > noticeApplied) {
-                noticeApplied = request;
+            noticeLoading = false;
+            noticeError = error == null ? 0 : SupabaseSessionViewModel.loadError(error);
+            if (error == null) {
+                noticesAt = android.os.SystemClock.elapsedRealtime();
+                java.util.EnumSet<NoticeType> added = java.util.EnumSet.noneOf(NoticeType.class);
+                if (inbox != null) for (Notice row : value.notices)
+                    if (!inbox.noticeIds.containsKey(row.id)) added.add(row.type);
                 inbox = value;
                 systemNotifier.sync(auth.getApplication(), value);
                 state.notices.clear(); state.notices.addAll(value.notices);
+                if (added.remove(NoticeType.CHAT)) chatController.reloadChats();
+                if (added.remove(NoticeType.RATING)) {
+                    source.invalidateFeedback();
+                    catalogRevision++;
+                    auth.refreshProfile(updated -> cloudChanged());
+                }
+                if (!added.isEmpty()) {
+                    rentalController.invalidateRentals();
+                    if (financeSummary != null || financeLoading) refreshFinance();
+                }
             }
-            done.accept(error == null);
             cloudChanged();
+            finishRefresh(noticeCallbacks, error == null);
+            if (noticeDirty) { noticeDirty = false; refreshNotifications(null); }
         });
     }
 
     private void onLiveNoticeArrived() {
-        if (data == null || sessionUid == null) return;
-        refreshNotifications(ok -> {
-            if(ok && auth!=null && state.notices.stream().anyMatch(n->!n.read && n.type==NoticeType.RATING))
-                auth.refreshProfile(updated->cloudChanged());
-        });
-        chatController.reloadChats();
-        rentalController.refreshRentals(null);
-        refreshFinance();
+        if (noticeLoading) noticeDirty = true;
+        else refreshNotifications(null);
     }
 
     public void connectNoticeRealtime() {
         if (data == null || auth == null || sessionUid == null || noticeRealtimeAuthLoading) return;
         noticeRealtimeAuthLoading = true;
+        int scope = noticeScope;
         SupabaseDataRepository source = data;
         String uid = sessionUid;
         auth.loadData(uid, token -> token, (token, error) -> {
-            if (source != data || !Objects.equals(uid, sessionUid)) return;
+            if (scope != noticeScope || source != data || !Objects.equals(uid, sessionUid)) return;
             noticeRealtimeAuthLoading = false;
             if (error == null) {
                 noticeRealtime.authenticateNotifications(token, uid);
@@ -361,21 +415,18 @@ public final class ShareBoxViewModel extends ViewModel {
     }
 
     public void disconnectNoticeRealtime() {
+        noticeScope++;
         noticeRealtimeAuthLoading = false;
         noticeRealtime.close();
     }
 
     public void reload() {
-        if (sessionUid == null || loading) return;
-        loading = true;
-        loadFailed = false;
-        cloudChanged();
-        refreshCatalog();
-        refreshNotifications(success -> { if (!success) loadFailed = true; });
-        refreshFinance();
-        rentalController.refreshRentals(() -> { loadFailed = true; cloudChanged(); });
-        loading = false;
-        chatController.reloadChats();
+        if (sessionUid == null || data == null) return;
+        resumedAt = android.os.SystemClock.elapsedRealtime();
+        ensureCatalog();
+        ensureNotifications();
+        rentalController.ensureRentals();
+        chatController.ensureChats();
     }
 
     public void productFeedback(int id, Consumer<SupabaseDataRepository.ProductFeedback> done) {
@@ -387,8 +438,14 @@ public final class ShareBoxViewModel extends ViewModel {
             done.accept(null);
             return;
         }
-        auth.loadData(uid, token -> source.feedback(token, product, owner), (feedback, error) -> {
-            if (source == data && uid.equals(sessionUid)) done.accept(error == null ? feedback : null);
+        List<Consumer<SupabaseDataRepository.ProductFeedback>> waiting =
+                reviewRequests.computeIfAbsent(product, key -> new ArrayList<>());
+        waiting.add(done);
+        if (waiting.size() > 1) return;
+        auth.loadRead(uid, token -> source.feedback(token, product, owner), (feedback, error) -> {
+            if (source != data || reviewRequests.remove(product) != waiting) return;
+            for (Consumer<SupabaseDataRepository.ProductFeedback> callback : waiting)
+                callback.accept(error == null ? feedback : null);
         });
     }
 
@@ -400,34 +457,37 @@ public final class ShareBoxViewModel extends ViewModel {
             done.accept(null);
             return;
         }
-        auth.loadData(uid, token -> source.bookedRanges(token, product), (ranges, error) -> {
+        auth.loadRead(uid, token -> source.bookedRanges(token, product), (ranges, error) -> {
             if (source == data && uid.equals(sessionUid)) done.accept(error == null ? ranges : null);
         });
     }
 
     public FinanceSummary financeSummary;
     public boolean financeFailed;
-    private int financeVersion;
+    private boolean financeLoading, financeDirty;
 
     public void refreshFinance() {
         SupabaseDataRepository source = data;
         String uid = sessionUid;
         if (source == null || auth == null || uid == null) return;
-        int version = ++financeVersion;
+        if (financeLoading) { financeDirty = true; return; }
+        financeLoading = true;
         financeFailed = false;
-        auth.loadData(uid, source::summary, (value, error) -> {
-            if (source != data || version != financeVersion) return;
+        auth.loadRead(uid, source::summary, (value, error) -> {
+            if (source != data) return;
+            financeLoading = false;
             financeFailed = error != null || value == null;
-            financeSummary = financeFailed ? null : value;
+            if (!financeFailed) financeSummary = value;
             cloudChanged();
+            if (financeDirty) { financeDirty = false; refreshFinance(); }
         });
     }
 
     public void financeHistory(Consumer<List<Entry>> done) {
         SupabaseDataRepository source = data;
         String uid = sessionUid;
-        if (source == null || uid == null || auth == null) return;
-        auth.loadData(uid, token -> source.finance(token, uid), (entries, error) -> {
+        if (source == null || uid == null || auth == null) { done.accept(null); return; }
+        auth.loadRead(uid, token -> source.finance(token, uid), (entries, error) -> {
             if (source == data) done.accept(error == null ? entries : null);
         });
     }
@@ -466,11 +526,13 @@ public final class ShareBoxViewModel extends ViewModel {
         catalog = null;
         inbox = null;
         favoriteWrites.clear();
-        loading = false;
-        loadFailed = false;
-        catalogLoading = false;
-        catalogLoadFailed = false;
+        catalogLoading = noticeLoading = noticeDirty = financeLoading = financeDirty = false;
+        catalogAt = noticesAt = resumedAt = 0;
+        catalogRevision++;
+        catalogError = noticeError = 0;
+        noticeCallbacks.clear();
         catalogRefreshCallbacks.clear();
+        reviewRequests.clear();
         listingCategoriesLoading = false;
         listingCategories.setValue(null);
         clearFeedback();
@@ -496,12 +558,16 @@ public final class ShareBoxViewModel extends ViewModel {
             if (source != data) return;
             favoriteWrites.remove(id);
             if (error != null) { feedback.setValue(R.string.sb_live_operation_failed); return; }
+            catalogRevision++;
+            catalogWrites++;
             if (selected) state.favorites.add(id); else state.favorites.remove(id);
             cloudChanged();
         });
     }
 
     private void listing(Product p) {
+        catalogWrites++;
+        catalogRevision++;
         for (int i = 0; i < state.products.size(); i++) {
             if (state.products.get(i).id == p.id) { state.products.set(i, p); cloudChanged(); return; }
         }
@@ -536,7 +602,7 @@ public final class ShareBoxViewModel extends ViewModel {
         SupabaseDataRepository source = data;
         listingCategoriesLoading = true;
         listingCategories.setValue(null);
-        auth.loadData(sessionUid, source::activeCategories, (names, error) -> {
+        auth.loadRead(sessionUid, source::activeCategories, (names, error) -> {
             if (source != data) return;
             listingCategoriesLoading = false;
             listingCategories.setValue(error == null ? new ListingCategories(names, 0) :
@@ -564,6 +630,10 @@ public final class ShareBoxViewModel extends ViewModel {
         String uid = sessionUid;
         String remote = creating ? draftId : catalog == null ? null : catalog.productIds.get(p.id);
         Product original = creating ? null : state.product(p.id);
+        if (!statusOnly && !creating && catalog != null && catalog.missingMedia.contains(remote)) {
+            done.accept(R.string.sb_media_retry);
+            return;
+        }
         if (!p.own || remote == null || (!creating && (original == null || !original.own || original.status == Status.REMOVED))) {
             done.accept(R.string.sb_live_operation_failed);
             return;
@@ -639,6 +709,7 @@ public final class ShareBoxViewModel extends ViewModel {
         auth.loadData(uid, token -> { source.markRead(token, uid, remote); return null; }, (ignored, error) -> {
             if (source != data) return;
             if (error != null) { feedback.setValue(R.string.sb_live_operation_failed); return; }
+            if (noticeLoading) noticeDirty = true;
             for (Notice row : state.notices) if (notice == null || row.id == notice.id) row.read = true;
             systemNotifier.sync(auth.getApplication(), inbox);
             cloudChanged();

@@ -49,6 +49,7 @@ public abstract class Page extends Fragment {
 
     private PageWidgets widgets;
     private ProductCardRenderer cardRenderer;
+    private java.util.List<?> lastCatalogState;
     private final int layout;
 
     protected Page(int layout) { super(layout); this.layout = layout; }
@@ -67,7 +68,19 @@ public abstract class Page extends Fragment {
         render();
         if (view instanceof SwipeRefreshLayout) configurePullToRefresh((SwipeRefreshLayout) view);
         if (cloudScreen()) {
-            vm.cloudChanges().observe(getViewLifecycleOwner(), revision -> refresh());
+            lastCatalogState = null;
+            vm.cloudChanges().observe(getViewLifecycleOwner(), revision -> {
+                if (layout == R.layout.screen_home || layout == R.layout.screen_explore
+                        || layout == R.layout.screen_product) {
+                    boolean home = layout == R.layout.screen_home;
+                    java.util.List<?> key = java.util.Arrays.asList(vm.catalogRevision(), vm.initialCatalogLoading(),
+                            home ? vm.state.profile.name : null, home ? vm.state.profile.photo : null,
+                            home ? vm.state.notices.stream().filter(n -> !n.read).count() : 0, vm.state.dark);
+                    if (key.equals(lastCatalogState)) return;
+                    lastCatalogState = key;
+                }
+                refresh();
+            });
             vm.cloudFeedback().observe(getViewLifecycleOwner(), message -> {
                 if (message != null) { shortNote(getString(message)); vm.clearFeedback(); }
             });
@@ -152,6 +165,10 @@ public abstract class Page extends Fragment {
         slot.getChildAt(1).setVisibility(active ? View.VISIBLE : View.GONE);
     }
 
+    private void retryLoad(int message, Runnable retry) {
+        if (message != 0) add(frame.above, button(getString(message), false, retry), 8);
+    }
+
     protected void refresh() {
         if (frame == null) return;
         state = vm.state;
@@ -168,7 +185,12 @@ public abstract class Page extends Fragment {
                 frame.items.setVisibility(View.GONE);
                 pageLoading(true);
             }
-            else if (vm.loadFailed()) add(frame.above, button(getString(R.string.sb_live_retry), false, vm::reload), 8);
+            else if (catalogTab || layout == R.layout.screen_product || layout == R.layout.screen_my_products
+                    || layout == R.layout.screen_wishlist) retryLoad(vm.catalogError(), vm::refreshCatalog);
+            else if (layout == R.layout.screen_notifications) retryLoad(vm.noticeError(), vm::retryNotifications);
+            else if (layout == R.layout.screen_transactions || layout == R.layout.screen_tx_detail
+                    || layout == R.layout.screen_payment || layout == R.layout.screen_profile)
+                retryLoad(vm.rentalListError(), vm::refreshRentals);
         }
         frame.scroll.post(() -> { if (frame != null) frame.scroll.scrollTo(0, top); });
     }

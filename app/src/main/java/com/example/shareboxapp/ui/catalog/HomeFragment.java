@@ -38,7 +38,7 @@ public final class HomeFragment extends Page {
 
     @Override public void onStart(){
         super.onStart();
-        vm.refreshCatalog();
+        vm.ensureCatalog();
     }
 
     @Override protected void reloadPage(Consumer<Boolean> done){vm.refreshHome(done);}

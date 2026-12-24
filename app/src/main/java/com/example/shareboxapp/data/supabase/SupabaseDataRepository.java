@@ -27,7 +27,7 @@ import static com.example.shareboxapp.data.Models.*;
 public final class SupabaseDataRepository {
     private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("HH:mm");
     public static final int MAX_MESSAGE_LENGTH = 2000;
-    private final Map<String,Integer> ids = new HashMap<>();
+    private final Map<String,Integer> ids = Collections.synchronizedMap(new HashMap<>());
 
     public static final class ProductReview {
         public final int stars;
@@ -74,22 +74,23 @@ public final class SupabaseDataRepository {
         ProductFeedback cached = feedbackCache.get(product);
         if (cached != null && android.os.SystemClock.elapsedRealtime() - cached.loadedAt < 30000L)
             return cached;
-        // The reviews RPC already joins reviewers. Fetch the optional owner fallback concurrently.
-        var reputation = java.util.concurrent.CompletableFuture.supplyAsync(() -> {
+        ProductFeedback result = new ProductFeedback(CatalogApi.publicReviews(auth, product));
+        if (result.reviews.isEmpty()) {
             try {
                 JSONObject p = ProfileApi.chatProfiles(auth, Collections.singletonList(owner)).get(owner);
                 if (p != null && p.optInt("rating_count") > 0)
-                    return new UserRating(p.getDouble("rating_average"), p.getInt("rating_count"));
-            } catch (Exception unavailable) { /* Owner reputation is optional. */ }
-            return null;
-        });
-        ProductFeedback result = new ProductFeedback(CatalogApi.publicReviews(auth, product));
-        if (result.reviews.isEmpty()) result.ownerRating = reputation.get();
+                    result.ownerRating = new UserRating(p.getDouble("rating_average"), p.getInt("rating_count"));
+            } catch (IOException | org.json.JSONException unavailable) {
+                if (unavailable instanceof ApiFailure && ((ApiFailure) unavailable).status == 401) throw unavailable;
+                return result;
+            }
+        }
         feedbackCache.put(product, result);
         return result;
     }
 
     public static final class Catalog {
+        public final Set<String> missingMedia = new HashSet<>();
         public final Map<String,String> ownerIds = new HashMap<>();
         public final List<Product> products = new ArrayList<>();
         public final Map<Integer,String> productIds = new HashMap<>();
@@ -690,7 +691,7 @@ public final class SupabaseDataRepository {
         Map<String,String> categoryNames=activeCategories(auth);
         List<JSONObject> products = CatalogApi.products(auth);
         for (JSONObject row : products) result.ownerIds.put(row.getString("id"), row.getString("owner_id"));
-        for(var entry:readProducts(auth,uid,products,categoryNames,Collections.emptySet()).entrySet()){
+        for(var entry:readProducts(auth,uid,products,categoryNames,Collections.emptySet(),result.missingMedia).entrySet()){
             Product product=entry.getValue();
             result.products.add(product);
             result.productIds.put(product.id,entry.getKey());
@@ -816,11 +817,11 @@ public final class SupabaseDataRepository {
                 categories.put(value(row,"category_id"),category.getString("name"));
             }
         }
-        return readProducts(auth,uid,products,categories,ids);
+        return readProducts(auth,uid,products,categories,ids,new HashSet<>());
     }
 
     private Map<String,Product> readProducts(String auth,String uid,List<JSONObject> products,
-            Map<String,String> categoryNames,Collection<String> mediaProductIds) throws Exception {
+            Map<String,String> categoryNames,Collection<String> mediaProductIds,Set<String> missingMedia) throws Exception {
         List<String> ownerIds=new ArrayList<>(products.stream().map(p->p.optString("owner_id"))
                 .filter(s->!s.isEmpty()).collect(java.util.stream.Collectors.toCollection(LinkedHashSet::new)));
         Map<String,String> owners=ProfileApi.displayNames(auth,ownerIds);
@@ -838,8 +839,16 @@ public final class SupabaseDataRepository {
                 ids.add(id);
             }
         }
-        List<String> signed=StorageApi.signedGallery(auth,paths);
-        for(int i=0;i<signed.size();i++) images.computeIfAbsent(ids.get(i),k->new ArrayList<>()).add(signed.get(i));
+        try {
+            List<String> signed = StorageApi.signedGallery(auth, paths, true);
+            for (int i = 0; i < signed.size(); i++) {
+                if (signed.get(i) == null) missingMedia.add(ids.get(i));
+                else images.computeIfAbsent(ids.get(i), k -> new ArrayList<>()).add(signed.get(i));
+            }
+        } catch (IOException | org.json.JSONException failure) {
+            if (failure instanceof ApiFailure && ((ApiFailure) failure).status == 401) throw failure;
+            missingMedia.addAll(ids);
+        }
         Map<String,Product> result=new LinkedHashMap<>();
         for(JSONObject row:products){
             String id=row.getString("id");
@@ -1022,7 +1031,7 @@ public final class SupabaseDataRepository {
         return result;
     }
 
-    private int id(String uuid){return ids.computeIfAbsent(uuid,key->ids.size()+1000);}
+    private synchronized int id(String uuid){return ids.computeIfAbsent(uuid,key->ids.size()+1000);}
     private static long amount(JSONObject row,String key){return new java.math.BigDecimal(row.optString(key,"0")).longValueExact();}
     private static java.time.ZonedDateTime date(JSONObject row,String key) throws Exception {
         return OffsetDateTime.parse(row.getString(key)).atZoneSameInstant(ZoneId.systemDefault());

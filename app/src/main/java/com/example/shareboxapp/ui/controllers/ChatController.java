@@ -153,6 +153,12 @@ public final class ChatController {
         });
     }
 
+    private long chatsAt;
+    public void ensureChats() {
+        if (!chatLoading && (chatThreads == null || chatsFailed || SystemClock.elapsedRealtime() - chatsAt >= 10_000))
+            reloadChats();
+    }
+
     public void reloadChats() { reloadChats(null); }
 
     public void reloadChats(Consumer<Boolean> done) {
@@ -166,9 +172,14 @@ public final class ChatController {
         String uid = sessionUid;
         State state = stateSupplier.get();
         chatLoading = true;
-        auth.loadData(uid, token -> source.threads(token, uid), (value, error) -> {
+        auth.loadRead(uid, token -> source.threads(token, uid), (value, error) -> {
             if (source != data) return;
             chatLoading = false;
+            if (chatDirty) {
+                chatDirty = false;
+                reloadChats();
+                return;
+            }
             chatsFailed = error != null;
             if (error == null) {
                 if (chatThreads != null) {
@@ -180,6 +191,8 @@ public final class ChatController {
                         }
                     });
                 }
+                boolean needConnection = activeChat != 0 && (chatThreads == null || !chatThreads.ids.containsKey(activeChat));
+                chatsAt = SystemClock.elapsedRealtime();
                 chatThreads = value;
                 for (Conversation next : value.conversations.values()) {
                     Conversation previous = state.chats.get(next.id);
@@ -188,15 +201,17 @@ public final class ChatController {
                 state.chats.clear();
                 state.chats.putAll(value.conversations);
                 onStateChanged.run();
-                loadMessages();
+                if (activeChat != 0 && value.ids.containsKey(activeChat)) {
+                    if (needConnection) connectRealtime();
+                    ChatHistory history = chatHistories.get(activeChat);
+                    Instant latest = value.latestTimes.get(activeChat);
+                    if (!historyLoads.contains(activeChat) && (history == null || (latest != null &&
+                            (history.latest() == null || latest.isAfter(history.latest().createdAt))))) loadMessages();
+                }
             } else {
                 onStateChanged.run();
-                loadMessages();
             }
-            if (chatDirty) {
-                chatDirty = false;
-                reloadChats();
-            } else finishRefresh(chatRefreshCallbacks, error == null);
+            finishRefresh(chatRefreshCallbacks, error == null);
         });
     }
 
@@ -240,7 +255,8 @@ public final class ChatController {
             activeChat = id;
             readRetries.remove(id);
         }
-        reloadChats();
+        ensureChats();
+        if (!historyLoads.contains(id)) loadMessages();
         connectRealtime();
     }
 
@@ -251,7 +267,7 @@ public final class ChatController {
         }
     }
 
-    public void retryLiveChat() { readRetries.remove(activeChat); reloadChats(); connectRealtime(); }
+    public void retryLiveChat() { refreshLiveChat(activeChat, ok -> {}); }
 
     public void refreshLiveChat(int id, Consumer<Boolean> done) {
         if (data == null || id != activeChat) { done.accept(false); return; }
@@ -307,7 +323,7 @@ public final class ChatController {
         }
         ChatMessage cursor = previous == null ? null : older ? previous.messages.get(0) : previous.latest();
         State state = stateSupplier.get();
-        auth.loadData(uid, token -> source.messages(token, uid, remote, cursor, !older && cursor != null), (value, error) -> {
+        auth.loadRead(uid, token -> source.messages(token, uid, remote, cursor, !older && cursor != null), (value, error) -> {
             if (source != data) return;
             historyLoads.remove(id);
             boolean dirty = historyDirty.remove(id);
@@ -636,7 +652,7 @@ public final class ChatController {
             return;
         }
         SupabaseDataRepository source = data;
-        auth.loadData(sessionUid, token -> decode.apply(legacy ? StorageApi.downloadLegacyChatImage(token, message.id)
+        auth.loadRead(sessionUid, token -> decode.apply(legacy ? StorageApi.downloadLegacyChatImage(token, message.id)
                 : StorageApi.downloadChatImage(token, message.id, position)), (image, error) -> {
             if (source != data || id != activeChat) return;
             done.accept(image, error == null ? 0 : chatError(error, R.string.sb_chat_image_unavailable));
@@ -669,11 +685,15 @@ public final class ChatController {
             boolean retryWasVisible = chatReadNeedsRetry(id);
             readRetries.remove(id);
             chatThreads.readTimes.merge(id, latest.createdAt, (current, seen) -> current.isAfter(seen) ? current : seen);
+            Conversation row = chatThreads.conversations.get(id);
+            if (row != null && !chatThreads.latestTimes.getOrDefault(id, Instant.EPOCH).isAfter(latest.createdAt)) {
+                retryWasVisible |= row.unread != 0;
+                row.unread = 0;
+            }
             if (retryWasVisible) onStateChanged.run();
             if (id == activeChat && chatHistories.get(id) != null && chatHistories.get(id).latest() != latest) {
                 markChatRead(source, uid, id, remote, chatHistories.get(id));
             }
-            reloadChats();
         });
     }
 

@@ -519,4 +519,9 @@
     <string name="sb_account_active">Chưa thể xóa. Hãy hoàn tất giao dịch, tất toán các khoản còn lại và giải quyết tranh chấp.</string>
     <string name="sb_account_protected">Còn dữ liệu liên quan đến người khác. Vui lòng liên hệ hỗ trợ để xóa tài khoản.</string>
     <string name="sb_account_delete_error">Chưa xác nhận được kết quả xóa. Hãy kiểm tra kết nối và trạng thái tài khoản.</string>
+    <string name="sb_timeout_retry">Kết nối quá thời gian. Thử lại</string>
+    <string name="sb_limit_retry">Có quá nhiều yêu cầu. Vui lòng đợi rồi thử lại</string>
+    <string name="sb_access_retry">Bạn chưa có quyền truy cập. Thử lại</string>
+    <string name="sb_server_retry">Dịch vụ tạm gián đoạn. Thử lại</string>
+    <string name="sb_media_retry">Chưa tải đủ ảnh. Tải lại danh sách trước khi sửa tin.</string>
 </resources>

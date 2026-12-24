@@ -457,6 +457,14 @@ public final class SupabaseSessionRepository {
                 value(result, "region"), value(result, "bio"), result.isNull("avatar_url")?null:result.getString("avatar_url"), rating, result.optBoolean("is_admin",false)));
     }
 
+    // Called only on the serialized session worker. Concurrent 401s share one rotation.
+    public String readAuthorization(String rejected) throws Exception {
+        String current = authorization();
+        if (!current.equals(rejected)) return current;
+        refreshTokens();
+        return authorization();
+    }
+
     private String authorization() throws Exception {
         if (tokens == null) throw new ApiFailure(401, "session_not_found");
         if (tokens.optLong("expires_at") <= System.currentTimeMillis() / 1000 + 60) refreshTokens();

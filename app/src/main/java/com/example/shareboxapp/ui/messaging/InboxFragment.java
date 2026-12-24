@@ -21,7 +21,7 @@ public final class InboxFragment extends Page {
     @Override public void onResume(){
         super.onResume();
         if(frame==null)return;
-        vm.reloadChats();
+        vm.ensureChats();
         var adapter=frame.items.getAdapter();
         if(adapter!=null)adapter.notifyItemRangeChanged(0,adapter.getItemCount());
     }

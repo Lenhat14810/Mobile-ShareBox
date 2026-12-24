@@ -132,8 +132,7 @@ public final class MainActivity extends AppCompatActivity {
             if (isTab(current)) tab = current;
             binding.root.post(this::processNotifications);
             chrome();
-            if (current == R.id.notifications || current == R.id.finance) model.reload();
-            if (current == R.id.chats) model.reloadChats();
+            if (current == R.id.notifications) model.ensureNotifications();
         });
         binding.navHome.setOnClickListener(v -> openTab(R.id.home));
         binding.navExplore.setOnClickListener(v -> openTab(R.id.explore));
@@ -158,7 +157,7 @@ public final class MainActivity extends AppCompatActivity {
         super.onStart();
         if (model != null && model.sessionUid() != null) {
             model.connectNoticeRealtime();
-            model.reload();
+            model.resumeData();
         }
     }
 

@@ -13,7 +13,7 @@ public final class TransactionsFragment extends TransactionPage {
 
     @Override public void onStart(){
         super.onStart();
-        vm.refreshRentals();
+        vm.ensureRentals();
     }
 
     @Override protected void render(){

@@ -185,7 +185,8 @@ public final class SupabaseRealtime {
                                     main.removeCallbacks(reconcileNotifications);
                                     main.postDelayed(reconcileNotifications, 150);
                                 } else {
-                                    invalidated.run();
+                                    main.removeCallbacks(invalidated);
+                                    main.postDelayed(invalidated, 120);
                                 }
                             }
                         }
@@ -328,6 +329,7 @@ public final class SupabaseRealtime {
         typingTopic=null;
         typingListener=null;
         typingJoinRef=null;
+        main.removeCallbacks(invalidated);
         main.removeCallbacks(reconcileNotifications);
         main.removeCallbacks(heartbeat);
         main.removeCallbacks(timeout);

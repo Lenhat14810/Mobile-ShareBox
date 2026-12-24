@@ -53,7 +53,7 @@ public final class ExploreFragment extends Page {
     public ExploreFragment(){super(R.layout.screen_explore);}
     @Override public void onStart(){
         super.onStart();
-        vm.refreshCatalog();
+        vm.ensureCatalog();
     }
     @Override protected void reloadPage(Consumer<Boolean> done){vm.refreshCatalog(done);}
     @Override protected void render(){

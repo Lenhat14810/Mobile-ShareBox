@@ -96,10 +96,11 @@ public final class ProductDetailFragment extends Page {
         add(box, calendar, 10);
         if (calendarProduct != p.id) {
             calendarProduct = p.id;
+            datesAttempted = false;
             ranges = null;
         }
         calendarText = dates;
-        if (ranges != null) showRanges();
+        if (datesAttempted && !loadingDates) showRanges();
         else if (!loadingDates) loadDates(p.id);
 
         // Thẻ Mô tả sản phẩm
@@ -208,12 +209,13 @@ public final class ProductDetailFragment extends Page {
     private int calendarProduct;
     private TextView calendarText;
     private View calendarSpinner;
-    private boolean loadingDates;
+    private boolean loadingDates, datesAttempted;
+    private long datesAt;
     private java.util.List<BookedRange> ranges;
 
     @Override public void onStart() {
         super.onStart();
-        if (calendarText != null && !loadingDates) loadDates(calendarProduct);
+        if (calendarText != null && !loadingDates && android.os.SystemClock.elapsedRealtime() - datesAt >= 30_000) loadDates(calendarProduct);
     }
 
     @Override public void onDestroyView() {
@@ -223,14 +225,16 @@ public final class ProductDetailFragment extends Page {
     }
 
     private void loadDates(int product) {
-        loadingDates = true;
+        datesAttempted = loadingDates = true;
+        datesAt = android.os.SystemClock.elapsedRealtime();
         calendarText.setVisibility(View.GONE);
         calendarSpinner.setVisibility(View.VISIBLE);
         calendarText.setClickable(false);
         vm.bookedRanges(product, result -> {
             loadingDates = false;
-            if (calendarText == null || product != calendarProduct) return;
+            if (product != calendarProduct) return;
             ranges = result;
+            if (calendarText == null) return;
             showRanges();
         });
     }
