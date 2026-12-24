@@ -28,11 +28,6 @@ public final class AiChatFragment extends ConversationPage {
     @Override protected void render(){
         header(getString(R.string.sb_smart_title));
 
-        TextView introduction = meta(getString(R.string.sb_ai_intro));
-        introduction.setBackground(shape(color(R.color.sb_tint), 12));
-        introduction.setPadding(dp(12), dp(8), dp(12), dp(8));
-        add(frame.above, introduction, 6);
-
         composer = ComponentComposerBinding.inflate(getLayoutInflater(), frame.footer, false);
         EditText input = composer.messageInput;
         input.setHint(R.string.sb_assistant_message_hint);

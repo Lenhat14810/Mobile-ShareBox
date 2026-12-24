@@ -26,6 +26,10 @@ import androidx.core.view.ViewCompat;
 import com.example.shareboxapp.R;
 import com.example.shareboxapp.data.ListingFilters.Condition;
 import com.example.shareboxapp.ui.Page;
+import com.example.shareboxapp.ui.components.ShareBoxSheet;
+import com.example.shareboxapp.data.supabase.api.ApiFailure;
+import com.example.shareboxapp.data.supabase.api.RecommendationsApi;
+import com.example.shareboxapp.ui.messaging.BoxChatDraftImage;
 import java.time.LocalDate;
 import java.util.*;
 import static com.example.shareboxapp.data.Models.*;
@@ -35,6 +39,15 @@ public final class ListingEditorFragment extends Page {
     private static final String[] CONDITION_LABELS=Arrays.stream(CONDITIONS).map(c->c.label).toArray(String[]::new);
 
     private LinearLayout categoryOptions;
+    private TextView suggestAction;
+    private EditText listingName, listingDescription;
+    private boolean suggesting, pendingCover;
+    private int coverRevision;
+    private final Runnable autoSuggest = () -> {
+        if (pendingCover && frame != null && vm.listingCategories().getValue() != null) {
+            suggestFromCover();
+        }
+    };
     private boolean observingCategories;
     private static final String PENDING_CAPTURE = "pendingCapture";
     private final ActivityResultLauncher<String> photos = registerForActivityResult(
@@ -65,27 +78,76 @@ public final class ListingEditorFragment extends Page {
         for (Uri uri : uris) {
             if (files.size() < 8 && !files.contains(uri.toString())) files.add(uri.toString());
         }
+        updatePhotos(files);
+    }
+
+    private void updatePhotos(ArrayList<String> files) {
+        List<String> previous = images();
+        String oldCover = previous.isEmpty() ? null : previous.get(0);
+        String newCover = files.isEmpty() ? null : files.get(0);
         memory.putStringArrayList("photos", files);
+        if (itemId() == 0 && !Objects.equals(oldCover, newCover)) {
+            resetSuggestion();
+            pendingCover = newCover != null;
+        }
         refresh();
+        scheduleSuggestion();
+    }
+
+    private void resetSuggestion() {
+        coverRevision++;
+        pendingCover = suggesting = false;
+        if (frame != null) frame.content.removeCallbacks(autoSuggest);
+    }
+
+    private void scheduleSuggestion() {
+        if (!pendingCover || frame == null) return;
+        frame.content.removeCallbacks(autoSuggest);
+        frame.content.postDelayed(autoSuggest, 250);
     }
 
     private void selectSource() {
         if (saving || memory.containsKey(PENDING_CAPTURE)) return;
-        choose(getString(R.string.sb_listing_images),
-                new String[]{getString(R.string.sb_image_camera), getString(R.string.sb_image_gallery)}, index -> {
-            if (index == 1) {
-                try {
-                    photos.launch("image/*");
-                } catch (android.content.ActivityNotFoundException | SecurityException error) {
-                    shortNote(getString(R.string.sb_gallery_unavailable));
-                }
-            } else if (requireContext().checkSelfPermission(Manifest.permission.CAMERA)
+        ShareBoxSheet sheet = new ShareBoxSheet(this, R.string.sb_listing_add_images);
+        LinearLayout header = row();
+        weight(header, text(getString(R.string.sb_listing_add_images), 21, R.color.sb_ink, true));
+        header.addView(icon(R.drawable.sb_ic_close, getString(R.string.sb_filter_close), false, sheet::dismiss));
+        add(sheet.body(), header, 0);
+        imageSourceRow(sheet, R.drawable.sb_ic_camera, R.string.sb_image_camera, () -> {
+            if (requireContext().checkSelfPermission(Manifest.permission.CAMERA)
                     == PackageManager.PERMISSION_GRANTED) {
                 takePhoto();
             } else {
                 cameraPermission.launch(Manifest.permission.CAMERA);
             }
         });
+        imageSourceRow(sheet, R.drawable.sb_ic_image, R.string.sb_image_gallery, () -> {
+            try {
+                photos.launch("image/*");
+            } catch (android.content.ActivityNotFoundException | SecurityException error) {
+                shortNote(getString(R.string.sb_gallery_unavailable));
+            }
+        });
+        sheet.show();
+    }
+
+    private void imageSourceRow(ShareBoxSheet sheet, int drawable, int label, Runnable launch) {
+        LinearLayout card = row();
+        card.setGravity(Gravity.CENTER_VERTICAL);
+        card.setPadding(dp(16), dp(16), dp(16), dp(16));
+        ImageView symbol = new ImageView(requireContext());
+        symbol.setImageResource(drawable);
+        symbol.setColorFilter(color(R.color.sb_accent));
+        symbol.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        LinearLayout.LayoutParams size = new LinearLayout.LayoutParams(dp(24), dp(24));
+        size.setMarginEnd(dp(14));
+        card.addView(symbol, size);
+        weight(card, text(getString(label), 16, R.color.sb_ink, true));
+        click(card, R.drawable.sb_card, getResources().getDimension(R.dimen.sb_corner), () -> {
+            sheet.dismiss();
+            launch.run();
+        });
+        add(sheet.body(), card, 12);
     }
 
     private File photoDirectory() {
@@ -157,6 +219,9 @@ public final class ListingEditorFragment extends Page {
     @Override public void onDestroyView(){
         if(discardDialog!=null)discardDialog.dismiss();
         observingCategories=false;
+        suggestAction=null;
+        listingName=listingDescription=null;
+        resetSuggestion();
         categoryOptions=null;
         super.onDestroyView();
     }
@@ -197,6 +262,85 @@ public final class ListingEditorFragment extends Page {
     private String selectedLiveCategory(Product p){
         return memory.getString("listing_category_id",initialLiveCategory(p));
     }
+    private void updateSuggestionAction() {
+        if (suggestAction == null) return;
+        actionLoading(suggestAction, suggesting);
+        boolean enabled = !suggesting && !saving && !images().isEmpty();
+        suggestAction.setEnabled(enabled);
+        suggestAction.setAlpha(enabled ? 1f : 0.5f);
+    }
+
+    private static int suggestionError(Exception error) {
+        if (error instanceof java.io.InterruptedIOException) return R.string.sb_listing_ai_timeout;
+        if (error instanceof ApiFailure) {
+            switch (((ApiFailure) error).status) {
+                case 400:
+                case 422: return R.string.sb_listing_ai_image;
+                case 429: return R.string.sb_listing_ai_limit;
+                case 504: return R.string.sb_listing_ai_timeout;
+                default: break;
+            }
+        }
+        return R.string.sb_listing_ai_error;
+    }
+
+    private void suggestFromCover() {
+        if (suggesting || saving || images().isEmpty() || suggestAction == null) return;
+        pendingCover = false;
+        frame.content.removeCallbacks(autoSuggest);
+        var options = vm.listingCategories().getValue();
+        if (options == null || options.errorMessage != 0 || options.names.isEmpty()) {
+            shortNote(getString(R.string.sb_listing_ai_categories));
+            return;
+        }
+        var auth = host.authSession();
+        var account = auth.current().account;
+        if (account == null) {
+            shortNote(getString(R.string.sb_auth_session_expired));
+            return;
+        }
+        var screen = frame;
+        var app = requireContext().getApplicationContext();
+        var categories = new ArrayList<>(options.names.values());
+        var cover = images().get(0);
+        int revision = coverRevision;
+        suggesting = true;
+        updateSuggestionAction();
+        auth.loadRead(account.id, token -> {
+            byte[] jpeg = BoxChatDraftImage.classificationJpeg(app, Uri.parse(cover));
+            return RecommendationsApi.classify(token, jpeg, categories);
+        }, (result, error) -> {
+            if (!isAdded() || frame == null || frame != screen || revision != coverRevision) return;
+            suggesting = false;
+            updateSuggestionAction();
+            if (error != null || result == null) {
+                shortNote(getString(suggestionError(error)));
+                return;
+            }
+            // Read the live inputs, including edits made while the request was in flight.
+            boolean filled = false;
+            if (listingName.length() == 0) {
+                listingName.setText(result.name);
+                filled = true;
+            }
+            if (listingDescription.length() == 0) {
+                listingDescription.setText(result.description);
+                filled = true;
+            }
+            var current = vm.listingCategories().getValue();
+            if (current != null && selectedLiveCategory(null) == null) {
+                for (var entry : current.names.entrySet()) {
+                    if (!result.category.equals(entry.getValue())) continue;
+                    memory.putString("listing_category_id", entry.getKey());
+                    renderCategoryOptions();
+                    filled = true;
+                    break;
+                }
+            }
+            shortNote(getString(filled ? R.string.sb_listing_ai_done : R.string.sb_listing_ai_preserved));
+        });
+    }
+
     private void renderCategoryOptions(){
         if(categoryOptions==null)return;
         categoryOptions.removeAllViews();
@@ -244,10 +388,22 @@ public final class ListingEditorFragment extends Page {
         LinearLayout view=frame.content;
         add(view,title(getString(R.string.sb_listing_images)),0);
         gallery(p);
+        if (p == null) {
+            suggestAction = textAction(getString(R.string.sb_listing_ai), this::suggestFromCover);
+            addAction(view, suggestAction, 0);
+            FrameLayout slot = (FrameLayout) suggestAction.getParent();
+            slot.getLayoutParams().width = LinearLayout.LayoutParams.WRAP_CONTENT;
+            slot.getLayoutParams().height = LinearLayout.LayoutParams.WRAP_CONTENT;
+            suggestAction.getLayoutParams().width = FrameLayout.LayoutParams.WRAP_CONTENT;
+            slot.setVisibility(images().isEmpty() ? View.GONE : View.VISIBLE);
+            updateSuggestionAction();
+        }
         EditText name=draft(view,"Tên sản phẩm","Ví dụ: Máy ảnh Canon EOS 200D","name",p==null?"":p.name,InputType.TYPE_CLASS_TEXT,1);
         TextView nameError=validationMessage(view,name);
         EditText desc=draft(view,"Mô tả","Tình trạng, phụ kiện đi kèm, lưu ý khi sử dụng…","description",p==null?"":p.description,InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_MULTI_LINE,3);
         TextView descError=validationMessage(view,desc);
+        listingName=name;
+        listingDescription=desc;
         Condition previous=p==null?Condition.NEW:Condition.fromStored(p.condition);
         String savedCondition=memory.getString("listing_condition");
         int condition=savedCondition==null?(previous==null?-1:previous.ordinal()):
@@ -257,7 +413,10 @@ public final class ListingEditorFragment extends Page {
         add(view,categoryOptions,0);
         if(!observingCategories){
             observingCategories=true;
-            vm.listingCategories().observe(getViewLifecycleOwner(),ignored->renderCategoryOptions());
+            vm.listingCategories().observe(getViewLifecycleOwner(), options -> {
+                renderCategoryOptions();
+                if (options != null) scheduleSuggestion();
+            });
             vm.refreshListingCategories();
         }
         renderCategoryOptions();
@@ -312,11 +471,14 @@ public final class ListingEditorFragment extends Page {
             keyboardHide(name);
             if(p==null&&!memory.containsKey("create_id"))memory.putString("create_id",UUID.randomUUID().toString());
             var requestFrame=frame;
+            resetSuggestion();
             saving=true;
+            updateSuggestionAction();
             saveProgress.setVisibility(View.VISIBLE);
             vm.saveLiveListing(result,p==null?memory.getString("create_id"):null,categoryId,false,requireContext().getContentResolver(),error->{
                 saving=false;
                 if(frame!=requestFrame)return;
+                updateSuggestionAction();
                 saveProgress.setVisibility(View.GONE);
                 if(error!=0){shortNote(getString(error));return;}
                 for(String image : selectedImages) releaseImage(image);
@@ -436,7 +598,6 @@ public final class ListingEditorFragment extends Page {
     }
     private void gallery(Product p){
         ArrayList<String> photos=images();
-        add(frame.content,meta(getString(R.string.sb_image_limits)),6);
         HorizontalScrollView scroll=new HorizontalScrollView(requireContext());scroll.setHorizontalScrollBarEnabled(false);
         LinearLayout row=row();
         row.setGravity(Gravity.TOP);
@@ -449,8 +610,7 @@ public final class ListingEditorFragment extends Page {
             final int index=i;
             addPhoto(row,p==null?Art.CAMERA:p.art,photos.get(i),index+1,()->{
                 releaseImage(photos.remove(index));
-                memory.putStringArrayList("photos",photos);
-                refresh();
+                updatePhotos(photos);
             });
         }
         scroll.addView(row);add(frame.content,scroll,6);

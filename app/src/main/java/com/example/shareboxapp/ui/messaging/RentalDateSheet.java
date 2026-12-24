@@ -25,7 +25,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.function.BiConsumer;
 
-final class RentalDateSheet {
+public final class RentalDateSheet {
     private static final ZoneId ZONE = ZoneId.of("Asia/Ho_Chi_Minh");
     private static final DateTimeFormatter DATE = DateTimeFormatter.ofPattern("dd/MM/uuuu", Locale.ROOT);
     private static final int MAX_DAYS = 14;
@@ -40,7 +40,7 @@ final class RentalDateSheet {
     private ImageButton previous, next;
     private LinearLayout grid;
 
-    RentalDateSheet(Fragment page, List<BookedRange> booked, BiConsumer<LocalDate, LocalDate> submit) {
+    public RentalDateSheet(Fragment page, List<BookedRange> booked, BiConsumer<LocalDate, LocalDate> submit) {
         sheet = new ShareBoxSheet(page, R.string.sb_dates_title);
         ui = new PageWidgets(page.requireContext(), page.getLayoutInflater());
         this.booked = booked;
@@ -51,7 +51,7 @@ final class RentalDateSheet {
         return sheet.getContext().getString(id, args);
     }
 
-    void show() {
+    public void show() {
         calendar();
         sheet.show();
     }

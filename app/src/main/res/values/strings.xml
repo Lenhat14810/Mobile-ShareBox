@@ -130,7 +130,6 @@
     <string name="sb_listing_remove_blocked">Chưa thể gỡ tin vì còn lịch thuê, giao dịch, tiền cọc, khoản thanh toán hoặc tranh chấp chưa xử lý.</string>
     <string name="sb_image_invalid">Đã lưu nội dung tin đăng. Vui lòng chọn ảnh JPG, PNG hoặc WebP tối đa 5 MB rồi lưu lại.</string>
     <string name="sb_gallery_failed">Đã lưu nội dung tin đăng. Hãy tải lại tin để kiểm tra ảnh trước khi thử lại.</string>
-    <string name="sb_image_limits">Tối đa 8 ảnh JPG, PNG hoặc WebP, mỗi ảnh tối đa 5 MB. Ảnh đầu tiên là ảnh bìa.</string>
     <string name="sb_image_position">Ảnh %1$d</string>
     <string name="sb_rating_title">Đánh giá giao dịch</string>
     <string name="sb_rating_sent">Đánh giá bạn đã gửi</string>
@@ -205,7 +204,6 @@
     <string name="sb_rental_decline">Từ chối yêu cầu thuê</string>
     <string name="sb_rental_record_expired">Ghi nhận yêu cầu hết hạn</string>
     <string name="sb_rental_write_unavailable">Tài khoản này chưa được mở thao tác giao dịch thuê.</string>
-    <string name="sb_ai_intro">Tìm đồ cho thuê theo loại, khu vực và ngân sách mỗi ngày.</string>
     <string name="sb_ai_example">Ví dụ: Tôi cần thuê máy khoan ở Hà Nội dưới 50.000 ₫ mỗi ngày.</string>
     <string name="sb_ai_matches">Tôi tìm thấy các tin phù hợp với yêu cầu của bạn.</string>
     <string name="sb_ai_no_matches">Chưa có tin cho thuê phù hợp. Bạn có thể đổi khu vực hoặc điều chỉnh ngân sách.</string>
@@ -357,6 +355,8 @@
     <string name="sb_detail_no_description">Chủ sản phẩm chưa cập nhật mô tả chi tiết.</string>
     <string name="sb_detail_owner">Người cho thuê</string>
     <string name="sb_detail_negotiate">Thương lượng lịch hẹn và bàn giao qua chat</string>
+    <string name="sb_detail_rent_sent">Đã gửi yêu cầu thuê. Bạn có thể theo dõi trong Tin nhắn.</string>
+    <string name="sb_detail_rent_busy">Đang xử lý yêu cầu cho sản phẩm này. Vui lòng đợi.</string>
     <string name="sb_detail_request">Yêu cầu giao dịch</string>
     <string name="sb_detail_edit_product">Chỉnh sửa sản phẩm</string>
     <string name="sb_typing">Đang nhập…</string>
@@ -497,6 +497,7 @@
     <string name="sb_review_member">Người dùng ShareBox</string>
     <string name="loading_content_description">Đang tải</string>
     <string name="sb_hide_ai_shortcut">Ẩn trợ lý AI</string>
+    <string name="sb_listing_add_images">Thêm hình ảnh</string>
     <string name="sb_image_camera">Chụp ảnh</string>
     <string name="sb_image_gallery">Chọn từ thư viện</string>
     <string name="sb_camera_permission">Bạn có thể cấp quyền máy ảnh trong Cài đặt hoặc chọn ảnh từ thư viện.</string>
@@ -524,4 +525,24 @@
     <string name="sb_access_retry">Bạn chưa có quyền truy cập. Thử lại</string>
     <string name="sb_server_retry">Dịch vụ tạm gián đoạn. Thử lại</string>
     <string name="sb_media_retry">Chưa tải đủ ảnh. Tải lại danh sách trước khi sửa tin.</string>
+    <string name="sb_listing_ai">Gợi ý lại từ ảnh</string>
+    <string name="sb_listing_ai_done">Đã điền gợi ý từ ảnh — vui lòng kiểm tra lại</string>
+    <string name="sb_listing_ai_preserved">Các mục đã có nội dung. Hãy để trống mục cần gợi ý lại.</string>
+    <string name="sb_listing_ai_error">Không thể nhận diện ảnh lúc này. Kiểm tra kết nối và thử lại.</string>
+    <string name="sb_listing_ai_image">Không thể đọc ảnh. Hãy chọn ảnh JPEG, PNG hoặc WebP rõ hơn.</string>
+    <string name="sb_listing_ai_timeout">Nhận diện ảnh quá thời gian. Vui lòng thử lại.</string>
+    <string name="sb_listing_ai_limit">Đã đạt giới hạn nhận diện. Vui lòng thử lại sau.</string>
+    <string name="sb_listing_ai_categories">Vui lòng tải danh mục trước khi nhận diện ảnh.</string>
+    <string name="sb_search_popular">Tìm kiếm phổ biến</string>
+    <string name="sb_search_suggested">Gợi ý sản phẩm</string>
+    <string name="sb_search_no_match">Chưa có gợi ý khớp</string>
+    <string name="sb_search_submit">Tìm “%1$s”</string>
+    <string-array name="sb_search_examples">
+        <item>Máy ảnh</item>
+        <item>Laptop</item>
+        <item>Loa</item>
+        <item>Máy khoan</item>
+        <item>Xe đạp</item>
+        <item>Giáo trình</item>
+    </string-array>
 </resources>

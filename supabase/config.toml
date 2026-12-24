@@ -7,6 +7,9 @@ verify_jwt = false
 [functions.sharebox-email-verification]
 verify_jwt = false
 
+[functions.ai-classify-product]
+verify_jwt = true
+
 [functions.sharebox-recommendations]
 verify_jwt = true
 

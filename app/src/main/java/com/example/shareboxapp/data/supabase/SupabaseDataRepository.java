@@ -498,11 +498,22 @@ public final class SupabaseDataRepository {
         return result;
     }
 
-    public ChatThreads openChat(String auth,String uid,String productId) throws Exception {
+    private JSONObject openThread(String auth,String uid,String productId) throws Exception {
         JSONObject row=ChatApi.openChat(auth,productId);
         if(!productId.equals(row.getString("product_id"))||!uid.equals(row.getString("requester_id"))){
             throw new ApiFailure(0,"chat_response_mismatch");
         }
+        return row;
+    }
+
+    public Rental requestProductRent(String auth, String uid, String productId, LocalDate start, LocalDate end)
+            throws Exception {
+        JSONObject thread = openThread(auth, uid, productId);
+        return requestRent(auth, uid, thread.getString("id"), start, end);
+    }
+
+    public ChatThreads openChat(String auth,String uid,String productId) throws Exception {
+        JSONObject row = openThread(auth, uid, productId);
         String peer=otherParticipant(row,uid);
         ChatThreads result=new ChatThreads();
         addChat(result,row,uid,ProfileApi.chatProfiles(auth,Collections.singletonList(peer)).get(peer),Instant.EPOCH);

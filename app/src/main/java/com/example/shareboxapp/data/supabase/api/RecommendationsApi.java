@@ -28,6 +28,9 @@ public final class RecommendationsApi {
             .build().create(Api.class);
 
     interface Api {
+        @POST("functions/v1/ai-classify-product")
+        Call<ResponseBody> classify(@Header("Authorization") String authorization, @Body RequestBody request);
+
         @POST("functions/v1/sharebox-recommendations")
         Call<ResponseBody> recommend(@Header("Authorization") String authorization,@Body RequestBody request);
     }
@@ -58,6 +61,29 @@ public final class RecommendationsApi {
     }
 
     private RecommendationsApi(){}
+
+    public static final class Suggestion {
+        public final String name, category, description;
+
+        private Suggestion(JSONObject result, java.util.List<String> categories) throws Exception {
+            if (result.length() != 3 || !(result.opt("name") instanceof String)
+                    || !(result.opt("category") instanceof String) || !(result.opt("description") instanceof String))
+                throw new IOException("Invalid suggestion");
+            name = result.getString("name").trim();
+            category = result.getString("category");
+            description = result.getString("description").trim();
+            if (name.isEmpty() || name.codePointCount(0, name.length()) > 60 || !categories.contains(category)
+                    || description.isEmpty() || description.length() > 600)
+                throw new IOException("Invalid suggestion");
+        }
+    }
+
+    public static Suggestion classify(String auth, byte[] jpeg, java.util.List<String> categories) throws Exception {
+        String data = android.util.Base64.encodeToString(jpeg, android.util.Base64.NO_WRAP);
+        RequestBody request = body("imageBase64", data, "mimeType", "image/jpeg",
+                "categories", new JSONArray(categories));
+        return new Suggestion(ApiResponse.object(API.classify(auth, request)), categories);
+    }
 
     public static Response recommend(String auth,String message,JSONObject criteria,JSONArray history) throws Exception {
         JSONObject result=new JSONObject(execute(API.recommend(auth,body("message",message,"criteria",criteria,"history",history))));

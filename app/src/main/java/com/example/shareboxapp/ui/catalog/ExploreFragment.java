@@ -16,11 +16,9 @@ import androidx.recyclerview.widget.ConcatAdapter;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 import com.example.shareboxapp.R;
-import com.example.shareboxapp.ui.VoiceInputController;
 import com.example.shareboxapp.data.ListingFilters.Condition;
 import com.example.shareboxapp.data.ListingFilters.Location;
 import com.example.shareboxapp.data.ListingFilters.PriceRange;
-import com.example.shareboxapp.ui.Page;
 import java.util.*;
 import java.util.function.Consumer;
 import java.util.function.IntConsumer;
@@ -28,7 +26,7 @@ import java.util.stream.Collectors;
 import static com.example.shareboxapp.data.Models.*;
 import static com.example.shareboxapp.ui.catalog.CatalogSearch.available;
 
-public final class ExploreFragment extends Page {
+public final class ExploreFragment extends CatalogSearchPage {
     private static final String[] CATEGORY={"Tất cả","Điện tử","Laptop","Đồ gia dụng","Thể thao","Dụng cụ","Điện thoại","Sách","Nội thất","Khác"};
     private static final String[] ORDER={"Mới nhất","Giá tăng dần","Giá giảm dần"};
 
@@ -48,7 +46,6 @@ public final class ExploreFragment extends Page {
     private LinearLayoutManager resultsLayout;
     private ConcatAdapter resultsAdapter;
     private RecyclerView.Adapter<?> cards;
-    private final VoiceInputController voice = new VoiceInputController(this);
 
     public ExploreFragment(){super(R.layout.screen_explore);}
     @Override public void onStart(){
@@ -58,14 +55,8 @@ public final class ExploreFragment extends Page {
     @Override protected void reloadPage(Consumer<Boolean> done){vm.refreshCatalog(done);}
     @Override protected void render(){
         frame.above.setPadding(dp(16),0,dp(16),dp(3));
-        LinearLayout search = searchBar(tabHeader(),getString(R.string.sb_product_search_hint),memory.getString("query",""),
-                s->{memory.putString("query",s);results();},null);
+        LinearLayout search = catalogSearch(tabHeader(), query -> results(), query -> {});
         search.setLayoutParams(new LinearLayout.LayoutParams(-1, -2));
-        voice.attachSearch(search, vm, query -> {
-            android.widget.EditText field = (android.widget.EditText) search.getChildAt(1);
-            field.setText(query);
-            field.setSelection(query.length());
-        });
         cardPictures=memory.getBundle("card_pictures");
         if(cardPictures==null){
             cardPictures=new Bundle();
